@@ -136,7 +136,7 @@ agent-desktop has 61 command names, 57 operational commands. The other four (`ke
 | Notifications | `list-notifications`, `dismiss-notification`, `dismiss-all-notifications`, `notification-action` |
 | Clipboard | `clipboard-get`, `clipboard-set`, `clipboard-clear` |
 | Wait | `wait` |
-| Sessions | `session`, `trace`, `cursor-overlay` |
+| Sessions | `session`, `trace`, `cursor-overlay` ([custom cursor recipe](https://agent-browser.dev/desktop/commands/system#use-a-compact-custom-cursor)) |
 | Sandboxes | `sandbox` |
 | System | `status`, `permissions`, `version`, `batch`, `skills` |
 

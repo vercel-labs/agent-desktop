@@ -98,6 +98,8 @@ Request `--cdp` only for the step that needs it. `close-app` ends the exposure. 
   edits to the same window because the lease does not make a workflow atomic.
 - Visible cursors: `session start --cursor` enables the overlay on macOS, Windows,
   and Linux X11, not Wayland. It is presentation only, sends no input, and needs no `--headed`.
+  On macOS and Windows, use `cursor-overlay enable --image PATH --hotspot X,Y --size 0.5` for a compact
+  custom PNG cursor; the hotspot marks its click point.
 - Several cursors: add `--multi-agent` when starting a cursor session and pass a distinct
   `--agent-id` per agent on its commands; this does not change session or ref ownership.
 - Review afterwards: sessions trace by default; inspect the session with `trace show`

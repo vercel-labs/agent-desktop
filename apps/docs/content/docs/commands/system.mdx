@@ -161,6 +161,19 @@ agent-desktop --session "$AGENT_DESKTOP_SESSION" cursor-overlay disable
 }
 ```
 
+### Use a compact custom cursor
+
+On macOS or Windows, create a transparent PNG containing an arrow and a small name label. If the arrow tip is one image point from the top and left edges, use `--hotspot 1,1`. With a session already running:
+
+```bash
+agent-desktop --session "$AGENT_DESKTOP_SESSION" cursor-overlay enable \
+  --image "$HOME/cursors/agent-name.png" --hotspot 1,1 --size 0.5
+```
+
+The hotspot uses image points from the top-left corner. The image and its hotspot offset scale together. PNG files must be at most 2 MiB and 1024 pixels per side. Omit `--fill` and `--rim` when using `--image`. The name drawn in the PNG stays static.
+
+For separate named cursors, start a session with `session start --cursor --multi-agent` and pass the global `--agent-id NAME` when enabling each agent's cursor.
+
 `rendered: false` means the setting was saved but nothing was drawn, as on Linux Wayland. With `--agent-id`, `enable` saves the style as that agent's profile. `disable` stops every cursor in the session; if teardown cannot be confirmed, the setting is still saved and the error's disposition is `delivery_uncertain`. How headed actions and the overlay interact is in [Headed mode](/desktop/guides/headed-mode#see-where-actions-land).
 
 ## trace
