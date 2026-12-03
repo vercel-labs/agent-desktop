@@ -18,9 +18,11 @@ in examples and verification scenarios, never in runtime special cases.
 
 ## Commands
 
-Each platform adapter compiles only on its own OS and the workspace names all three, so an unscoped `cargo build`,
-`cargo test --workspace` or `cargo clippy --all-targets` fails on every host. Scope cargo to the host's package set,
-the same set `.githooks/pre-commit` uses:
+Each platform adapter compiles only on its own OS. The workspace default members are the core crate and the CLI, so a
+bare `cargo build`, `cargo test` or `cargo clippy --all-targets`, with no `-p` and no `--workspace`, compiles the host
+adapter through the CLI's target-gated dependency and never reads the other two. Adding `--workspace` selects all
+three adapters, which fail to compile on every host. Scope the commands to the host's package set instead, the same
+set `.githooks/pre-commit` uses:
 
 ```bash
 HOST_PKGS=(-p agent-desktop-core -p agent-desktop-macos -p agent-desktop -p agent-desktop-ffi)
@@ -46,7 +48,7 @@ bash scripts/perf-baseline-compare.sh                          # macOS perf A/B 
 of your real `~/.agent-desktop`. The pre-commit hook uses it.
 
 Enable the hook once per clone with `git config core.hooksPath .githooks`. For staged Rust or TOML changes it runs the
-source-rule scripts (`check-rust-file-size.sh`, `check-no-phase-references.sh`, `check-stale-ref-constructor-misuse.sh`),
+source-rule scripts (`check-rust-file-size.sh`, `check-no-phase-references.sh`, `check-no-app-names.sh`, `check-stale-ref-constructor-misuse.sh`),
 fmt, clippy and library tests over the host set. FFI changes add the C ABI passthrough test and the cbindgen header
 check. Bypass it only in an emergency: `git commit --no-verify` or `SKIP_PRECOMMIT=1 git commit ...`.
 
@@ -198,7 +200,7 @@ remain the transitive check.
 - Codes: `PERM_DENIED`, `ELEMENT_NOT_FOUND`, `APP_NOT_FOUND`, `ACTION_FAILED`, `ACTION_NOT_SUPPORTED`, `STALE_REF`,
   `AMBIGUOUS_TARGET`, `WINDOW_NOT_FOUND`, `PLATFORM_NOT_SUPPORTED`, `TIMEOUT`, `INVALID_ARGS`,
   `NOTIFICATION_NOT_FOUND`, `SNAPSHOT_NOT_FOUND`, `SANDBOX_NOT_FOUND`, `POLICY_DENIED`, `APP_UNRESPONSIVE`,
-  `INTERNAL`.
+  `TREE_TOO_LARGE`, `INTERNAL`.
 - Exit codes: `0` success, `1` structured error, `2` argument or parse error.
 
 ## Output contract
@@ -206,12 +208,12 @@ remain the transitive check.
 Every command prints one envelope. `docs/json-output.md` holds the full contract.
 
 ```json
-{ "version": "2.6", "ok": true, "command": "snapshot",
+{ "version": "2.7", "ok": true, "command": "snapshot",
   "data": { "app": "Finder", "snapshot_id": "s8f3k2p9", "ref_count": 14, "complete": true, "tree": { } } }
 ```
 
 ```json
-{ "version": "2.6", "ok": false, "command": "click",
+{ "version": "2.7", "ok": false, "command": "click",
   "error": { "code": "STALE_REF", "message": "...", "suggestion": "...",
              "recovery": { "strategy": "refresh_snapshot_then_retry_original", "retryable": true,
                            "requires_fresh_snapshot": true },
@@ -243,6 +245,9 @@ Every command prints one envelope. `docs/json-output.md` holds the full contract
   recorded stable field, that is native id, stable name and description, counted over one complete observation of the
   window it was captured from. A ref that was not unique at capture is refused before the application is read. Zero
   live matches is `STALE_REF`, two or more is `AMBIGUOUS_TARGET`, and control values and bounds are never identity.
+  A proof that is not unique in the window may instead be unique below its nearest ancestor whose own proof is; the
+  ref then records that chain of ancestors in `scope.chain`. Resolution finds each ancestor below the one before it and
+  lands the chain and the element step by step, each step starting from the live element the step before verified.
 - All state lives under one root, `~/.agent-desktop` by default. `AGENT_DESKTOP_HOME` relocates it
   (`crates/core/src/storage/state_root.rs`). Refmaps live at `snapshots/<snapshot_id>/refmap.json`, capped at 1 MB each; the
   store keeps the newest 128 snapshots per namespace and prunes to 96. Command code goes through `RefStore`, which
