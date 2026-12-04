@@ -108,6 +108,19 @@ pub(crate) fn boolean(
     )
 }
 
+pub(crate) fn url(
+    element: &super::AXElement,
+    attribute: &str,
+    deadline: Deadline,
+) -> Result<Option<String>, AdapterError> {
+    prepare(element, deadline)?;
+    finish(
+        super::properties::attributes::copy_url_attr_result(element, attribute, deadline),
+        attribute,
+        deadline,
+    )
+}
+
 pub(crate) fn ensure_before_deadline(deadline: Deadline) -> Result<(), AdapterError> {
     if deadline.is_expired() {
         return Err(deadline_error());

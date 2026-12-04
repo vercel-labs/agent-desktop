@@ -173,6 +173,19 @@ impl ObservationOps for MacOSAdapter {
         Err(AdapterError::not_supported("get_live_value"))
     }
 
+    fn get_element_url(
+        &self,
+        handle: &NativeHandle,
+        deadline: Deadline,
+    ) -> Result<Option<String>, AdapterError> {
+        #[cfg(target_os = "macos")]
+        {
+            crate::tree::surface_read::url(ax_element(handle)?, "AXURL", deadline)
+        }
+        #[cfg(not(target_os = "macos"))]
+        Err(AdapterError::not_supported("get_element_url"))
+    }
+
     fn get_live_state(
         &self,
         handle: &NativeHandle,

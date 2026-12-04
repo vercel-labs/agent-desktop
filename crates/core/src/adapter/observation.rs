@@ -219,6 +219,19 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("get_live_value"))
     }
 
+    /// The destination a link points at, as the platform exposes it. `None`
+    /// means the element carries no destination; an adapter that cannot read
+    /// one at all answers with this default, which core reports as a missing
+    /// value rather than as an empty string, because a link with no URL and a
+    /// platform with no URL read are different answers.
+    fn get_element_url(
+        &self,
+        _handle: &NativeHandle,
+        _deadline: Deadline,
+    ) -> Result<Option<String>, AdapterError> {
+        Err(AdapterError::not_supported("get_element_url"))
+    }
+
     /// Selected text offsets in UTF-16 code units, or unavailable evidence.
     fn get_text_selection(
         &self,

@@ -12,6 +12,7 @@ mod imp {
         base::{CFType, CFTypeRef, TCFType},
         boolean::CFBoolean,
         string::CFString,
+        url::CFURL,
     };
 
     pub fn set_messaging_timeout(
@@ -57,6 +58,46 @@ mod imp {
         cf_type
             .downcast::<CFBoolean>()
             .map(|value| Some(value.into()))
+            .ok_or(MALFORMED_AX_VALUE)
+    }
+
+    /// `AXURL` is a `CFURL` where the platform publishes a link destination,
+    /// and a plain string on an element that stores one as text, so both
+    /// shapes are decoded here rather than assuming either. An element with no
+    /// destination answers `None`; a value that is neither shape is malformed
+    /// rather than empty, because "no URL" and "a URL this build cannot read"
+    /// are different answers.
+    pub(crate) fn copy_url_attr_result(
+        el: &AXElement,
+        attr: &str,
+        deadline: agent_desktop_core::Deadline,
+    ) -> Result<Option<String>, i32> {
+        let cf_attr = CFString::new(attr);
+        let (err, value) = crate::tree::properties::ax_ipc::copy_attribute_value(
+            el,
+            cf_attr.as_concrete_TypeRef(),
+            deadline,
+        );
+        if err != kAXErrorSuccess {
+            if !value.is_null() {
+                unsafe { core_foundation::base::CFRelease(value) };
+            }
+            return if is_absent_error(err) {
+                Ok(None)
+            } else {
+                Err(err)
+            };
+        }
+        if value.is_null() {
+            return Ok(None);
+        }
+        let cf_type = unsafe { CFType::wrap_under_create_rule(value) };
+        if let Some(text) = cf_type.downcast::<CFString>() {
+            return Ok(Some(text.to_string()));
+        }
+        cf_type
+            .downcast::<CFURL>()
+            .map(|url| Some(url.get_string().to_string()))
             .ok_or(MALFORMED_AX_VALUE)
     }
 
@@ -243,7 +284,8 @@ pub(crate) use super::text_attributes::{
 };
 pub(crate) use imp::{
     copy_ax_array_prefix_result, copy_bool_attr, copy_bool_attr_result,
-    copy_element_attr_answered_result, copy_element_attr_result, set_messaging_timeout,
+    copy_element_attr_answered_result, copy_element_attr_result, copy_url_attr_result,
+    set_messaging_timeout,
 };
 
 #[cfg(target_os = "macos")]
