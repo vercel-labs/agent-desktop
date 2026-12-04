@@ -66,6 +66,7 @@ fn visibility_evidence(
             enabled: Some(true),
             hidden,
             offscreen: Some(false),
+            expanded: None,
         },
         states_complete,
         bounds: Some(Rect {
@@ -350,6 +351,7 @@ fn select_evidence(role: &str, actions: Vec<String>) -> evidence::ActionabilityE
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         },
         states_complete: true,
         bounds: Some(Rect {

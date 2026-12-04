@@ -63,6 +63,7 @@ impl ObservationOps for CaretAdapter {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }
     );
     crate::adapter::saved_ref_scope!("textfield", Some("Name"));

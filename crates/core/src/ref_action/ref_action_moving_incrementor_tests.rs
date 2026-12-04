@@ -74,6 +74,7 @@ impl ObservationOps for Incrementor {
                 enabled: Some(true),
                 hidden: Some(false),
                 offscreen: Some(!scrolled),
+                expanded: None,
             },
             states_complete: true,
             bounds: Some(rectangle(scrolled)),

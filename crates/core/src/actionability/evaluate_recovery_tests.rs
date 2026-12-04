@@ -11,6 +11,7 @@ fn unsupported(action: Action, policy: InteractionPolicy) -> AdapterError {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         },
         states_complete: true,
         bounds: Some(Rect {
@@ -111,6 +112,7 @@ fn button(hidden: bool) -> ActionabilityEvidence {
             enabled: Some(true),
             hidden: Some(hidden),
             offscreen: Some(false),
+            expanded: None,
         },
         states_complete: true,
         bounds: None,

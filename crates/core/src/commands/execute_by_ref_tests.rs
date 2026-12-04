@@ -158,6 +158,7 @@ impl ObservationOps for PolicyCaptureAdapter {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }
     );
     crate::adapter::saved_ref_scope!(nodes: &[("button", Some("Target"), None), ("textfield", Some("Target"), None)]);

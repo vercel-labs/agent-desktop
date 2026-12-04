@@ -47,6 +47,7 @@ impl ObservationOps for RecordingAdapter {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }
     );
     crate::adapter::saved_ref_scope!(nodes: &[
@@ -71,6 +72,7 @@ impl ActionOps for RecordingAdapter {
                 enabled: Some(true),
                 hidden: Some(false),
                 offscreen: Some(false),
+                expanded: None,
             })
             .with_steps(vec![ActionStep::succeeded("AXPress")]))
     }

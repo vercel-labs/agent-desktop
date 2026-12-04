@@ -58,6 +58,7 @@ impl ObservationOps for ContractAdapter {
                 enabled: Some(true),
                 hidden: Some(false),
                 offscreen: Some(false),
+                expanded: None,
             },
             states_complete: true,
             bounds: self.live_bounds,
@@ -77,6 +78,7 @@ impl ObservationOps for ContractAdapter {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }))
     }
 

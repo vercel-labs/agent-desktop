@@ -182,6 +182,7 @@ fn element_state_from_attrs(
     let enabled = Some(attrs.states.enabled);
     let hidden = attrs.states.semantic.hidden;
     let offscreen = crate::tree::state_reader::offscreen(attrs.bounds, window_bounds);
+    let expanded = crate::tree::state_reader::expanded_from_attrs(&attrs);
     Ok(ElementState {
         role,
         states,
@@ -189,6 +190,7 @@ fn element_state_from_attrs(
         enabled,
         hidden,
         offscreen,
+        expanded,
     })
 }
 

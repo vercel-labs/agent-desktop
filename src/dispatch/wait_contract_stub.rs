@@ -17,6 +17,18 @@ use agent_desktop_core::{
 };
 use serde_json::json;
 
+fn stub_button_state() -> ElementState {
+    ElementState {
+        role: "button".into(),
+        states: vec![],
+        value: None,
+        enabled: Some(true),
+        hidden: Some(false),
+        offscreen: Some(false),
+        expanded: None,
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct WaitStub {
     pub(crate) windows: Mutex<VecDeque<Result<Vec<WindowInfo>, AdapterError>>>,
@@ -108,14 +120,7 @@ impl ObservationOps for WaitStub {
                 description: LocatorField::Absent,
                 identifiers: IdentifierEvidence::absent().with_element_token("wait-contract-node"),
             },
-            state: ElementState {
-                role: "button".into(),
-                states: vec![],
-                value: None,
-                enabled: Some(true),
-                hidden: Some(false),
-                offscreen: Some(false),
-            },
+            state: stub_button_state(),
             states_complete: true,
             bounds: Some(Rect {
                 x: 1.0,
@@ -132,14 +137,7 @@ impl ObservationOps for WaitStub {
         _handle: &NativeHandle,
         _deadline: Deadline,
     ) -> Result<Option<ElementState>, AdapterError> {
-        Ok(Some(ElementState {
-            role: "button".into(),
-            states: vec![],
-            value: None,
-            enabled: Some(true),
-            hidden: Some(false),
-            offscreen: Some(false),
-        }))
+        Ok(Some(stub_button_state()))
     }
 
     fn get_live_value(

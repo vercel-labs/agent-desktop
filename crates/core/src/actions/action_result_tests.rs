@@ -8,6 +8,7 @@ fn state(value: Option<&str>) -> ElementState {
         enabled: None,
         hidden: None,
         offscreen: None,
+        expanded: None,
     }
 }
 

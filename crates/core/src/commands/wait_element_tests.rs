@@ -161,6 +161,7 @@ fn element_wait_explicit_session_snapshot_with_matching_session_context() {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }),
         value: None,
         bounds: None,

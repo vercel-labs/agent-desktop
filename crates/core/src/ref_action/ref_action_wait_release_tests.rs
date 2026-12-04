@@ -81,6 +81,7 @@ impl ObservationOps for DisabledAfterLeaseAdapter {
                 enabled: Some(call <= self.prelease_calls),
                 hidden: Some(false),
                 offscreen: Some(false),
+                expanded: None,
             },
             states_complete: true,
             bounds: Some(bounds()),

@@ -15,6 +15,7 @@ fn evidence(offscreen: Option<bool>, bounds: Option<Rect>) -> ActionabilityEvide
             enabled: Some(true),
             hidden: Some(false),
             offscreen,
+            expanded: None,
         },
         states_complete: true,
         bounds,

@@ -68,6 +68,7 @@ pub(crate) fn live_state(
         enabled: enabled(read),
         hidden: projected.hidden,
         offscreen: projected.offscreen,
+        expanded: None,
     })
 }
 

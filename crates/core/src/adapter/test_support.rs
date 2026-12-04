@@ -18,6 +18,7 @@ macro_rules! complete_live_observation {
                 enabled: Some(true),
                 hidden: Some(false),
                 offscreen: Some(false),
+                expanded: None,
             }
         );
     };
@@ -233,6 +234,7 @@ pub(crate) fn recorded_action_state(requests: &[crate::ActionRequest]) -> crate:
         enabled: Some(true),
         hidden: Some(false),
         offscreen: Some(false),
+        expanded: None,
     }
 }
 

@@ -72,6 +72,7 @@ impl ObservationOps for FocusAdapter {
                 enabled: Some(self.enabled),
                 hidden: Some(false),
                 offscreen: (!self.application_menu).then_some(false),
+                expanded: None,
             },
             states_complete: true,
             bounds: Some(if self.application_menu && self.pointer_menu.is_none() {

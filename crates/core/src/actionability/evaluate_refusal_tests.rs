@@ -25,6 +25,7 @@ fn evidence(role: &str, actions: &[&str]) -> ActionabilityEvidence {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         },
         states_complete: true,
         bounds: Some(Rect {

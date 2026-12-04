@@ -127,3 +127,62 @@ fn expanded_is_applicable_and_false_for_a_collapsed_token_on_every_token_set() {
         assert_eq!(answer["result"], result, "{tokens:?}");
     }
 }
+fn live_expanded(expanded: Option<bool>) -> LiveStateAdapter {
+    LiveStateAdapter {
+        state: Mutex::new(Some(ElementState {
+            role: "button".into(),
+            states: Vec::new(),
+            value: None,
+            enabled: Some(true),
+            expanded,
+            hidden: Some(false),
+            offscreen: Some(false),
+        })),
+        bounds: Mutex::new(None),
+        bounds_supported: false,
+        state_supported: true,
+    }
+}
+
+/// `entry` saves a `checkbox` with no actions, so none of the eligibility
+/// disjuncts can answer for it: only the reported value can.
+fn expanded_answer(adapter: &LiveStateAdapter) -> Value {
+    let snapshot_id = save_entry(entry(vec![], None, vec![]));
+    execute(
+        IsArgs {
+            timeout_ms: None,
+            ref_id: format!("@{}:e1", snapshot_id),
+            property: IsProperty::Expanded,
+        },
+        adapter,
+        &CommandContext::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn collapsed_control_reports_applicable_and_false() {
+    let _guard = HomeGuard::new();
+    let result = expanded_answer(&live_expanded(Some(false)));
+
+    assert_eq!(result["applicable"], true);
+    assert_eq!(result["result"], false);
+}
+
+#[test]
+fn expanded_control_reports_applicable_and_true() {
+    let _guard = HomeGuard::new();
+    let result = expanded_answer(&live_expanded(Some(true)));
+
+    assert_eq!(result["applicable"], true);
+    assert_eq!(result["result"], true);
+}
+
+#[test]
+fn unread_expanded_value_stays_inapplicable() {
+    let _guard = HomeGuard::new();
+    let result = expanded_answer(&live_expanded(None));
+
+    assert_eq!(result["applicable"], false);
+    assert_eq!(result["result"], false);
+}

@@ -237,6 +237,7 @@ impl ObservationOps for DisabledPolicyBlockedAdapter {
                 enabled: Some(false),
                 hidden: Some(false),
                 offscreen: Some(false),
+                expanded: None,
             },
             states_complete: true,
             bounds: Some(crate::Rect {

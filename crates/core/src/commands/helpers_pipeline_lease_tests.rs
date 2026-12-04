@@ -61,6 +61,7 @@ impl ObservationOps for CountingPipelineAdapter {
                 enabled: Some(true),
                 hidden: Some(false),
                 offscreen: Some(false),
+                expanded: None,
             },
             states_complete: true,
             bounds: Some(crate::Rect {

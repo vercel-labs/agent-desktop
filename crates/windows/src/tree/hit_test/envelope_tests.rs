@@ -159,6 +159,7 @@ fn live_button(enabled: bool, bounds: Rect) -> LiveElement {
             enabled: Some(enabled),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         },
         states_complete: true,
         bounds: Some(bounds),
@@ -241,7 +242,6 @@ fn click(adapter: &EnvelopeAdapter, request: ActionRequest) -> AdapterError {
     let entry = entry_for(&adapter.live);
     ref_action::execute_entry(adapter, &entry, request).expect_err("expected actionability failure")
 }
-
 #[test]
 fn disabled_timeout_zero_reports_enabled_fail_envelope() {
     let adapter = EnvelopeAdapter::new(live_button(false, area(40.0, 20.0)));

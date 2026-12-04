@@ -293,6 +293,7 @@ pub(crate) fn live_state(read: &LiveRead) -> Result<ElementState, AdapterError> 
         enabled,
         hidden: None,
         offscreen,
+        expanded: None,
     })
 }
 

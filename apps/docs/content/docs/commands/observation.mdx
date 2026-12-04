@@ -168,7 +168,7 @@ agent-desktop is @s30sxlstqzdq8x:e45 --property enabled
 }
 ```
 
-`applicable: false` means the property does not apply or could not be read, so `result: false` then means unknown, not disabled or unchecked. Errors are the same as [`get`](#get).
+`applicable: false` means the property does not apply or could not be read, so `result: false` then means unknown, not disabled or unchecked. For `expanded`, a control the platform reports as collapsed is `applicable: true` with `result: false`. Errors are the same as [`get`](#get).
 
 ## screenshot
 

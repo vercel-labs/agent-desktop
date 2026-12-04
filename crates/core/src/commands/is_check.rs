@@ -76,13 +76,16 @@ pub fn execute(
             state::has_state(&state.states, CHECKED),
         ),
         IsProperty::Expanded => (
-            crate::tree::roles::is_expandable_role(&entry.identity.role)
+            state.expanded.is_some()
+                || crate::tree::roles::is_expandable_role(&entry.identity.role)
                 || state::expansion(&state.states).is_some()
                 || crate::actions::capability::contains_any(
                     &entry.capabilities.available_actions,
                     crate::actions::capability::EXPANDED_APPLICABILITY,
                 ),
-            state::expansion(&state.states) == Some(true),
+            state
+                .expanded
+                .unwrap_or(state::expansion(&state.states) == Some(true)),
         ),
         IsProperty::Selected => (true, state::has_state(&state.states, SELECTED)),
     };
@@ -112,6 +115,7 @@ fn state_from_ref_entry(entry: &RefEntry) -> ElementState {
         enabled: None,
         hidden: None,
         offscreen: None,
+        expanded: None,
     }
 }
 

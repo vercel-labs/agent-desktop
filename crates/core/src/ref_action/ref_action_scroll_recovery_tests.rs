@@ -62,6 +62,7 @@ impl ObservationOps for ScrollRecoveryAdapter {
                 enabled: Some(true),
                 hidden: Some(false),
                 offscreen: Some(offscreen),
+                expanded: None,
             },
             states_complete: false,
             bounds: Some(bounds()),

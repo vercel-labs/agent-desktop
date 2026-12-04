@@ -62,6 +62,7 @@ impl ObservationOps for ScreenshotMutationAdapter {
                 enabled: Some(read == 1),
                 hidden: Some(false),
                 offscreen: Some(false),
+                expanded: None,
             },
             states_complete: true,
             bounds: Some(crate::Rect {

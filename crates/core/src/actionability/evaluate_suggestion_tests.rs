@@ -11,6 +11,7 @@ fn select_error(role: &str) -> AdapterError {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         },
         states_complete: true,
         bounds: Some(Rect {
@@ -41,6 +42,7 @@ fn click_error(enabled: Option<bool>, offscreen: Option<bool>) -> AdapterError {
             enabled,
             hidden: Some(false),
             offscreen,
+            expanded: None,
         },
         states_complete: true,
         bounds: Some(Rect {

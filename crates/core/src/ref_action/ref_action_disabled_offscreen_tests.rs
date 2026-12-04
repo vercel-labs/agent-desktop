@@ -37,6 +37,7 @@ impl ObservationOps for DisabledBelowTheFold {
                 enabled: Some(false),
                 hidden: Some(false),
                 offscreen: Some(!scrolled),
+                expanded: None,
             },
             states_complete: true,
             bounds: Some(bounds()),

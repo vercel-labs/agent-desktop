@@ -93,6 +93,7 @@ impl ObservationOps for DispatchGuardAdapter {
                 enabled: Some(true),
                 hidden: Some(self.mode == "hidden_after_scroll"),
                 offscreen: (self.mode != "zero_geometry").then_some(self.mode == "offscreen_slow"),
+                expanded: None,
             },
             states_complete: true,
             bounds: Some(live_bounds),

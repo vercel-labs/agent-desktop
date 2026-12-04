@@ -48,6 +48,7 @@ fn target(role: &str, actions: &[&str]) -> (RefEntry, GeometryAdapter) {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: None,
+            expanded: None,
         },
         states_complete: true,
         bounds: Some(bounds),

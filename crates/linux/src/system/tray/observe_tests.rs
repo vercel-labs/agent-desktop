@@ -26,6 +26,7 @@ fn live(bounds: Option<Rect>) -> LiveElement {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(true),
+            expanded: None,
         },
         states_complete: true,
         bounds,

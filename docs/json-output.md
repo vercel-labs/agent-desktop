@@ -305,7 +305,7 @@ The 2.7 envelope keeps every current name. 2.0 is a future breaking release that
 | Window container | `window` in launch, snapshot, wait --window, and open-system-surface; `focused` object in focus-window | `window` |
 | Open surface | `surface` in wait --surface: the `id`, `type` and `title` of the first open surface of the asked kind; its timeout carries `last_observed` | `surface` |
 | Focus state | `is_focused` in window records; `focused` element token; `result` in is focused; `focused` boolean in hover and drag | Window `focused`; element token `focused`; hover and drag `window_focused` |
-| Element state | `states` tokens in snapshot and find; get --property states returns tokens in `value`; ref-action `post_state` has `states` plus `enabled`, `hidden`, `offscreen` booleans | `states` tokens, including `enabled` when evidenced |
+| Element state | `states` tokens in snapshot and find; get --property states returns tokens in `value`; ref-action `post_state` has `states` plus `enabled`, `expanded`, `hidden`, `offscreen` booleans | `states` tokens, including `enabled` when evidenced |
 | Predicate answer | `property`, `result`, `applicable` in is; wait --element `observed` uses `exists`, `enabled`, `visible`, `actionable`, or `matched` with value evidence | No common name specified |
 | Element ref | `ref_id` in snapshot and find; `ref` in get, is, wait, and trace events | `ref_id`, qualified |
 | Element name | `name` in snapshot and find; get --property title reads the element name | `name`; keep `title` as an alias for one minor release |

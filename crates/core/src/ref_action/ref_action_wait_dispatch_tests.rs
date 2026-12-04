@@ -81,6 +81,7 @@ impl ObservationOps for DispatchReadAdapter {
             ),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }
     );
 }

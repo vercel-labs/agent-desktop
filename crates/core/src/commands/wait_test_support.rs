@@ -77,6 +77,7 @@ impl ObservationOps for PredicateAdapter {
                 enabled: None,
                 hidden: None,
                 offscreen: None,
+                expanded: None,
             }),
             states_complete: true,
             bounds: self.bounds,

@@ -218,6 +218,7 @@ fn an_unread_expanded_attribute_is_not_complete_state_evidence() {
         enabled: Some(true),
         hidden: Some(false),
         offscreen: Some(false),
+        expanded: None,
     };
 
     assert!(!states_are_complete(&element("disclosure"), false));

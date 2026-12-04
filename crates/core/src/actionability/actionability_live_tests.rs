@@ -16,6 +16,18 @@ struct LiveAdapter {
     actions: Option<Vec<String>>,
 }
 
+fn button_state() -> ElementState {
+    ElementState {
+        role: "button".into(),
+        states: Vec::new(),
+        value: None,
+        enabled: Some(true),
+        hidden: Some(false),
+        offscreen: Some(false),
+        expanded: None,
+    }
+}
+
 impl ObservationOps for LiveAdapter {
     fn get_live_element(
         &self,
@@ -24,14 +36,7 @@ impl ObservationOps for LiveAdapter {
     ) -> Result<LiveElement, AdapterError> {
         Ok(LiveElement {
             identity: crate::adapter::live_identity("OK"),
-            state: self.state.clone().unwrap_or_else(|| ElementState {
-                role: "button".into(),
-                states: Vec::new(),
-                value: None,
-                enabled: Some(true),
-                hidden: Some(false),
-                offscreen: Some(false),
-            }),
+            state: self.state.clone().unwrap_or_else(button_state),
             states_complete: true,
             bounds: self.bounds,
             available_actions: self.actions.clone().unwrap_or_default(),
@@ -88,14 +93,7 @@ impl ObservationOps for CombinedLiveAdapter {
     ) -> Result<LiveElement, AdapterError> {
         Ok(LiveElement {
             identity: crate::adapter::live_identity("OK"),
-            state: ElementState {
-                role: "button".into(),
-                states: vec![],
-                value: None,
-                enabled: Some(true),
-                hidden: Some(false),
-                offscreen: Some(false),
-            },
+            state: button_state(),
             states_complete: true,
             bounds: Some(Rect {
                 x: 1.0,
@@ -200,6 +198,7 @@ impl ObservationOps for DeadLiveElementAdapter {
                 enabled: Some(true),
                 hidden: Some(false),
                 offscreen: Some(false),
+                expanded: None,
             },
             states_complete: true,
             bounds: None,
@@ -266,14 +265,7 @@ fn live_actionability_overrides_stale_snapshot_state() {
     let mut stale = entry();
     stale.capabilities.states.push("disabled".into());
     let adapter = LiveAdapter {
-        state: Some(ElementState {
-            role: "button".into(),
-            states: vec![],
-            value: None,
-            enabled: Some(true),
-            hidden: Some(false),
-            offscreen: Some(false),
-        }),
+        state: Some(button_state()),
         bounds: stale.geometry.bounds,
         actions: Some(vec![capability::CLICK.into()]),
     };
@@ -317,14 +309,7 @@ fn live_actionability_uses_actions_gained_after_snapshot() {
     let mut stale = entry();
     stale.capabilities.available_actions = vec![];
     let adapter = LiveAdapter {
-        state: Some(ElementState {
-            role: "button".into(),
-            states: vec![],
-            value: None,
-            enabled: Some(true),
-            hidden: Some(false),
-            offscreen: Some(false),
-        }),
+        state: Some(button_state()),
         bounds: stale.geometry.bounds,
         actions: Some(vec![capability::CLICK.into()]),
     };

@@ -199,6 +199,7 @@ mod tests {
                 enabled: Some(true),
                 hidden: Some(false),
                 offscreen: Some(false),
+                expanded: None,
             });
         let c_result = action_result_to_c(&core_result);
         unsafe {

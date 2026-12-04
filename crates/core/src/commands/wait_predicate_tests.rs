@@ -55,6 +55,7 @@ impl ObservationOps for FlippingPredicateAdapter {
                 enabled: Some(true),
                 hidden: Some(false),
                 offscreen: Some(false),
+                expanded: None,
             },
             states_complete: true,
             bounds: live_bounds(),
@@ -75,6 +76,7 @@ impl ObservationOps for FlippingPredicateAdapter {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }))
     }
 
@@ -128,6 +130,7 @@ fn element_wait_enabled_predicate_uses_live_state() {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }),
         value: None,
         bounds: live_bounds(),
@@ -185,6 +188,7 @@ fn element_wait_timeout_reports_last_actionability_observation() {
             enabled: Some(false),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }),
         value: None,
         bounds: live_bounds(),
@@ -225,6 +229,7 @@ fn element_wait_actionable_uses_live_state() {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }),
         value: None,
         bounds: live_bounds(),
@@ -308,6 +313,7 @@ fn element_wait_actionable_type_fails_on_uneditable_role() {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }),
         value: None,
         bounds: live_bounds(),

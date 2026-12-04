@@ -33,6 +33,7 @@ impl ObservationOps for SlowFirstKeystroke {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }
     );
     crate::adapter::saved_ref_scope!("textfield", Some("Target"));

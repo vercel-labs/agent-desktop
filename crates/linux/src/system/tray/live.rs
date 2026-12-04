@@ -15,6 +15,7 @@ pub(super) fn entry_state(entry: &LayoutEntry, role: &str, passive: bool) -> Ele
         enabled: Some(entry.enabled),
         hidden: Some(passive),
         offscreen: None,
+        expanded: None,
     }
 }
 
@@ -43,6 +44,7 @@ pub(crate) fn element(
                 enabled: Some(true),
                 hidden: Some(evidence.passive),
                 offscreen: None,
+                expanded: None,
             },
             capability::actions(&evidence.methods),
         )

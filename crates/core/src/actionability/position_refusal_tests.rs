@@ -39,6 +39,7 @@ fn on_screen_without_bounds(bounds: Option<Rect>) -> ActionabilityEvidence {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         },
         states_complete: true,
         bounds,

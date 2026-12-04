@@ -18,6 +18,7 @@ fn offscreen_refusal_does_not_claim_movement_from_one_live_sample() {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(true),
+            expanded: None,
         }),
         bounds: Some(Rect {
             x: -183.0,
@@ -190,6 +191,7 @@ fn a_recycled_identifier_with_changed_text_is_stale_before_dispatch() {
                     enabled: Some(true),
                     hidden: Some(false),
                     offscreen: Some(false),
+                    expanded: None,
                 },
                 states_complete: true,
                 bounds: entry().geometry.bounds,

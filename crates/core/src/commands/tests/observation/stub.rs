@@ -168,6 +168,7 @@ pub(super) fn live_state(states: &[&str]) -> ElementState {
         enabled: Some(true),
         hidden: Some(false),
         offscreen: Some(false),
+        expanded: None,
     }
 }
 

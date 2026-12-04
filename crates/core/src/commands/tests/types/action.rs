@@ -4,7 +4,7 @@ use serde_json::json;
 #[rustfmt::skip]
 fn full_result() -> ActionResult {
     let mut result = ActionResult::delivered_unverified("set-value")
-        .with_state(ElementState { role: "checkbox".into(), states: vec!["checked".into()], value: Some("1".into()), enabled: Some(true), hidden: Some(false), offscreen: Some(false) })
+        .with_state(ElementState { role: "checkbox".into(), states: vec!["checked".into()], value: Some("1".into()), enabled: Some(true), hidden: Some(false), offscreen: Some(false), expanded: None })
         .with_steps(vec![ActionStep::attempted("focus"), ActionStep::succeeded("write").with_mechanism(StepMechanism::SemanticApi).with_verified(true)])
         .with_details(json!({"verification_scope": "element_value"}))
         .with_verified_delivery();
@@ -20,8 +20,9 @@ fn element_state_shapes() {
     golden!(
         include_str!("../../../../../../tests/fixtures/contract/types-element-state.json"),
         json!({
-            "minimal": ElementState { role: "button".into(), states: Vec::new(), value: None, enabled: None, hidden: None, offscreen: None },
-            "observed_false_flags": ElementState { role: "button".into(), states: Vec::new(), value: Some(String::new()), enabled: Some(false), hidden: Some(true), offscreen: Some(true) },
+            "minimal": ElementState { role: "button".into(), states: Vec::new(), value: None, enabled: None, expanded: None, hidden: None, offscreen: None },
+            "observed_collapsed": ElementState { role: "button".into(), states: Vec::new(), value: None, enabled: None, expanded: Some(false), hidden: None, offscreen: None },
+            "observed_false_flags": ElementState { role: "button".into(), states: Vec::new(), value: Some(String::new()), enabled: Some(false), expanded: None, hidden: Some(true), offscreen: Some(true) },
         })
     );
 }

@@ -9,6 +9,10 @@ pub struct ElementState {
     pub value: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub enabled: Option<bool>,
+    /// The expanded value the platform reported, when it reported one. `None`
+    /// means the value was not readable, which is not the same as collapsed.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub expanded: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub hidden: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none", default)]

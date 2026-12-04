@@ -81,6 +81,7 @@ impl ObservationOps for BusyAtDispatchPreflightAdapter {
             enabled: Some(true),
             hidden: Some(false),
             offscreen: Some(false),
+            expanded: None,
         }
     });
     crate::adapter::saved_ref_scope!("button", Some("Run"));
