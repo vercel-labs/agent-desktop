@@ -17,6 +17,7 @@ pub(crate) mod shell;
 pub(crate) mod signal;
 pub(crate) mod test_support;
 pub(crate) mod tray;
+pub(crate) mod wayland_link;
 pub(crate) mod window;
 pub(crate) mod x11;
 

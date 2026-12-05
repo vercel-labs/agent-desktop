@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::delivery_channel::DeliveryChannel;
 use agent_desktop_core::{MouseButton, MouseEvent, MouseEventKind, Point};
 
 #[test]
@@ -13,6 +14,7 @@ fn the_event_count_keeps_the_verification_scope_the_report_carried() {
         OperationReport::pointer_dispatched(&event, true),
         &Delivery {
             delivered_events: 2,
+            channel: DeliveryChannel::Xtest,
         },
     );
     let details = report.result.details.expect("details");
