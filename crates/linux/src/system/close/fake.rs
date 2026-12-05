@@ -69,6 +69,9 @@ pub(super) struct Fake {
     pub(super) nested_complete: bool,
     pub(super) nested_times_out: bool,
     pub(super) gone_after: Option<Duration>,
+    pub(super) contested: usize,
+    pub(super) foreign: bool,
+    pub(super) closed: RefCell<Vec<u32>>,
 }
 
 impl Fake {
@@ -97,6 +100,9 @@ impl Fake {
             nested_complete: true,
             nested_times_out: false,
             gone_after: None,
+            contested: 0,
+            foreign: false,
+            closed: RefCell::new(Vec::new()),
         }
     }
 
@@ -189,8 +195,9 @@ impl World for Fake {
         })
     }
 
-    fn request_close(&self, _window: u32) -> Result<(), ControlError> {
+    fn request_close(&self, window: u32) -> Result<(), ControlError> {
         self.note("close");
+        self.closed.borrow_mut().push(window);
         let result = {
             let mut results = self.closes.borrow_mut();
             if results.is_empty() {
@@ -235,5 +242,13 @@ impl World for Fake {
 
     fn timeout_error(&self) -> AdapterError {
         AdapterError::timeout("Operation exceeded its deadline")
+    }
+
+    fn contested_windows(&self) -> usize {
+        self.contested
+    }
+
+    fn has_foreign_route(&self) -> bool {
+        self.foreign
     }
 }

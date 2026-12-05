@@ -55,6 +55,8 @@ pub(super) struct World {
     pub(super) menu_open: bool,
     pub(super) app_frame_active: bool,
     pub(super) twins: Option<Twins>,
+    pub(super) foreign: Option<Result<Activation, AdapterError>>,
+    pub(super) foreign_calls: Cell<u32>,
     pub(super) frame_facts: Option<FrameFacts>,
 }
 
@@ -116,6 +118,8 @@ impl World {
             menu_open: false,
             app_frame_active: false,
             twins: None,
+            foreign: None,
+            foreign_calls: Cell::new(0),
             frame_facts: None,
         }
     }
@@ -229,6 +233,11 @@ impl FocusWorld for World {
 
     fn overview_open(&self) -> Option<bool> {
         self.overview
+    }
+
+    fn foreign_focus(&self, _win: &WindowInfo) -> Option<Result<Activation, AdapterError>> {
+        self.foreign_calls.set(self.foreign_calls.get() + 1);
+        self.foreign.clone()
     }
 
     fn modal_over(&self, _client: u32) -> Option<String> {

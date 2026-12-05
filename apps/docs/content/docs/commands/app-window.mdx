@@ -144,7 +144,7 @@ agent-desktop close-app <APP | --app APP> [--window-id ID] [--force]
 
 On macOS a headless graceful close sends the quit request, and a save prompt opens in the app's own window behind the window in front. On Windows the close is posted to the app's windows, and if a window of the app takes the foreground, as a save prompt can, the command gives the foreground back to the window that had it. Linux checks focus first, as described above.
 
-Platform limits: graceful close needs an X11 client on Linux, and the protected processes differ by OS. See [macOS](/desktop/platforms/macos), [Windows](/desktop/platforms/windows), and [Linux](/desktop/platforms/linux).
+Platform limits: graceful close on Linux needs an X11 client or a Wayland compositor with the foreign toplevel protocol (measured on Hyprland), and the protected processes differ by OS. See [macOS](/desktop/platforms/macos), [Windows](/desktop/platforms/windows), and [Linux](/desktop/platforms/linux).
 
 ## list-apps
 
@@ -271,7 +271,7 @@ Pass at least one flag; with none the command fails with `INVALID_ARGS`. `data.f
 
 The example above is trimmed to four fields. Errors: `WINDOW_NOT_FOUND` when nothing matches, `AMBIGUOUS_TARGET` when several windows still match, and `ACTION_FAILED` when the OS never reports the window focused.
 
-Platform limits: Linux needs X11. See [Linux](/desktop/platforms/linux) and [Windows](/desktop/platforms/windows).
+Platform limits: Linux needs X11 or a Wayland compositor with the foreign toplevel protocol (measured on Hyprland). See [Linux](/desktop/platforms/linux) and [Windows](/desktop/platforms/windows).
 
 ## resize-window
 

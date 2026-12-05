@@ -21,7 +21,10 @@ impl Standing {
     /// unknown dialog state; every other failure leaves `nested` unknown.
     pub(super) fn of(world: &impl World, windows: Vec<Toplevel>) -> Result<Self, AdapterError> {
         let nested = match world.nested_dialogs() {
-            Ok(dialogs) => Some(dialogs),
+            Ok(mut dialogs) => {
+                dialogs.titles.extend(world.foreign_dialogs());
+                Some(dialogs)
+            }
             Err(error) if error.code == ErrorCode::Timeout => return Err(error),
             Err(_) => None,
         };
