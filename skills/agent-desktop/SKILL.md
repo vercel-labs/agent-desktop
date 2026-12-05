@@ -4,8 +4,7 @@ tags: computer-use, desktop-automation, accessibility, ai-agent, gui-automation,
 requirements:
   - agent-desktop
 description: >
-  Operate desktop apps on macOS, Windows, and Linux through native accessibility
-  trees with agent-desktop. Use for desktop GUI tasks: observe controls, click,
+  Operate desktop apps on macOS, Windows, and Linux through native accessibility trees with agent-desktop. Use for desktop GUI tasks: observe controls, click,
   edit fields, navigate menus, manage windows, launch apps, or read notifications.
 ---
 
@@ -105,6 +104,7 @@ Request `--cdp` only for the step that needs it. `close-app` ends the exposure. 
   or make a self-contained viewer with `trace export`.
 - Launch takes `--arg <value>` (repeatable; `--arg=-x` for a leading `-`), `--env KEY=VALUE` (no repeated key) and `--cwd <dir>`.
   `wait --window <title>` needs part of the title; with none, put `wait --event window-opened --app "<app>"` after the opener in one batch.
+- `resize-window` `--width` and `--height` are points on macOS and pixels on Windows and Linux. A verified report names that unit in `details.units`: `points`, `px`, or `pixels`.
 - `--stdin` keeps a trailing newline in the value. Send exact text with `printf '%s' "<text>"`; PowerShell appends a line ending to piped strings.
 - Saving into a folder: a Save panel's name field takes a file name, not a path (macOS shows `/` as `:`). Pick the folder with the
   Where pop-up, which needs headed mode, so ask first. Check the file on disk. `--trace PATH` needs a private file you own,
