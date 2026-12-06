@@ -230,6 +230,7 @@ fn descriptor_fields_present_serialize_under_documented_names() {
         role_description: Some("Push button".into()),
         placeholder: Some("Enter name".into()),
         dom_classes: vec!["btn".into(), "primary".into()],
+        shortcut: Some("cmd+shift+p".into()),
         ..Default::default()
     };
     let json = serde_json::to_string(&node).unwrap();
@@ -238,6 +239,7 @@ fn descriptor_fields_present_serialize_under_documented_names() {
     assert!(json.contains("\"role_description\":\"Push button\""));
     assert!(json.contains("\"placeholder\":\"Enter name\""));
     assert!(json.contains("\"dom_classes\":[\"btn\",\"primary\"]"));
+    assert!(json.contains("\"shortcut\":\"cmd+shift+p\""));
 }
 
 /// Empty `dom_classes` is omitted rather than serialized as an empty array,
@@ -289,6 +291,7 @@ fn descriptor_fields_roundtrip_both_ways() {
         role_description: Some("List item".into()),
         placeholder: None,
         dom_classes: vec!["leaf".into()],
+        shortcut: Some("cmd+k".into()),
         ..Default::default()
     };
     let json = serde_json::to_string(&original).unwrap();
@@ -298,4 +301,5 @@ fn descriptor_fields_roundtrip_both_ways() {
     assert_eq!(back.role_description, original.role_description);
     assert_eq!(back.placeholder, original.placeholder);
     assert_eq!(back.dom_classes, original.dom_classes);
+    assert_eq!(back.shortcut, original.shortcut);
 }
