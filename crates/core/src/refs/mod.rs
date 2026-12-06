@@ -1,17 +1,15 @@
-use crate::AppError;
 pub(crate) use crate::RefEntry;
+use crate::{AppError, refs::ref_map_wire::RefMapWire};
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
 use std::cell::RefCell;
-use std::collections::HashMap;
-use std::collections::hash_map::RandomState;
+use std::collections::{HashMap, HashSet, hash_map::RandomState};
 use std::hash::BuildHasher;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type RefPath = SmallVec<[usize; 8]>;
-
 pub(crate) const MAX_REFMAP_BYTES: u64 = 1_048_576;
 static SNAPSHOT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -37,6 +35,7 @@ pub fn validate_ref_id(ref_id: &str) -> Result<(), AppError> {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(into = "RefMapWire", try_from = "RefMapWire")]
 pub struct RefMap {
     inner: HashMap<String, RefEntry>,
     counter: u32,
@@ -103,24 +102,38 @@ impl RefMap {
             .filter_map(|entry| entry.identity.retained_object.as_deref())
     }
 
+    /// Removes the refs a drill-down replaces: the entries rooted at `root`, the
+    /// entries the same capture recorded below the root's own path, and -
+    /// transitively - everything those entries rooted, so a re-drill of an
+    /// ancestor leaves no ref of a nested drill behind. The selected root always
+    /// survives.
     pub fn remove_by_root_ref(&mut self, root: &str) {
-        let root_entry = self.inner.get(root).cloned();
-        self.inner.retain(|ref_id, entry| {
+        let root_entry = self.inner.get(root);
+        let mut removed: HashSet<String> = HashSet::new();
+        for (ref_id, entry) in &self.inner {
             if ref_id == root {
-                return true;
+                continue;
             }
             let owned = entry.scope.root_ref.as_deref() == Some(root);
-            let descendant = root_entry.as_ref().is_some_and(|parent| {
-                entry.process == parent.process
-                    && entry.source == parent.source
-                    && (parent.scope.root_ref.is_none() || parent.scope.path_is_absolute)
-                    && (entry.scope.root_ref.is_none() || entry.scope.path_is_absolute)
-                    && entry.scope.path.starts_with(&parent.scope.path)
-                    && (entry.scope.path.len() > parent.scope.path.len()
-                        || entry.scope.root_ref.is_some())
-            });
-            !owned && !descendant
-        });
+            let replaced = root_entry.is_some_and(|parent| same_capture_descendant(entry, parent));
+            if owned || replaced {
+                removed.insert(ref_id.clone());
+            }
+        }
+        let mut pending: Vec<String> = removed.iter().cloned().collect();
+        while let Some(owner) = pending.pop() {
+            for (ref_id, entry) in &self.inner {
+                if removed.contains(ref_id)
+                    || ref_id == root
+                    || entry.scope.root_ref.as_deref() != Some(owner.as_str())
+                {
+                    continue;
+                }
+                removed.insert(ref_id.clone());
+                pending.push(ref_id.clone());
+            }
+        }
+        self.inner.retain(|ref_id, _| !removed.contains(ref_id));
     }
 
     pub fn validate(&self) -> Result<(), AppError> {
@@ -150,12 +163,9 @@ impl RefMap {
     pub(crate) fn serialize_with_size_check(&self) -> Result<String, AppError> {
         self.validate()?;
         let json = serde_json::to_string(self)?;
-        if json.len() as u64 > MAX_REFMAP_BYTES {
-            return Err(crate::AdapterError::internal("RefMap exceeds 1MB size limit on write")
-                .with_suggestion(
-                    "Narrow the observation: snapshot with --skeleton, --max-depth, or --root @ref, or use find with a tighter query or --limit",
-                )
-                .into());
+        let serialized_bytes = json.len() as u64;
+        if serialized_bytes > MAX_REFMAP_BYTES {
+            return Err(refmap_cap::tree_too_large(self, serialized_bytes).into());
         }
         Ok(json)
     }
@@ -180,6 +190,22 @@ impl Default for RefMap {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Whether `entry` sits below `parent` within one capture's path coordinates.
+///
+/// The ref that allocated a set of entries names that capture: the window walk
+/// records none, and a drill records the ref it drilled, which also makes its
+/// paths absolute. An entry another capture observed - another region's drill,
+/// or a node the tree has since moved under these coordinates - never compares
+/// equal however its path reads.
+fn same_capture_descendant(entry: &RefEntry, parent: &RefEntry) -> bool {
+    entry.process == parent.process
+        && entry.source == parent.source
+        && entry.scope.root_ref == parent.scope.root_ref
+        && entry.scope.path_is_absolute == parent.scope.path_is_absolute
+        && entry.scope.path.len() > parent.scope.path.len()
+        && entry.scope.path.starts_with(&parent.scope.path)
 }
 
 fn refmap_path() -> Result<PathBuf, AppError> {
@@ -218,7 +244,6 @@ fn base36(mut value: u64) -> String {
         let pad = MIN_LEN - digits;
         i -= pad;
     }
-
     String::from_utf8_lossy(&buf[i..]).into_owned()
 }
 
@@ -314,7 +339,7 @@ fn validate_home_dir(home: &Path) -> bool {
     if !meta.is_dir() {
         return false;
     }
-    crate::storage::state_root::is_owned_by_current_user(&meta)
+    crate::storage::state_root::portable_directory_owner_matches(home, &meta).unwrap_or(true)
 }
 
 #[cfg(test)]
@@ -326,6 +351,7 @@ pub(crate) fn home_override_active() -> bool {
     HOME_OVERRIDE.with(|cell| cell.borrow().is_some())
 }
 
+pub(crate) mod identity_proof;
 pub mod ref_alloc;
 pub(crate) mod ref_alloc_config;
 pub(crate) mod ref_alloc_options;
@@ -333,16 +359,24 @@ pub(crate) mod ref_alloc_scope;
 pub(crate) mod ref_alloc_source;
 pub(crate) mod ref_allocation;
 pub(crate) mod ref_capabilities;
+pub(crate) mod ref_capture_proof;
 pub(crate) mod ref_entry;
 pub(crate) mod ref_entry_identity;
+pub(crate) mod ref_full_predicate;
 pub(crate) mod ref_geometry;
 pub mod ref_identity;
 pub(crate) mod ref_identity_match;
+pub(crate) mod ref_live_predicate;
+pub(crate) mod ref_map_wire;
 pub(crate) mod ref_process;
 pub(crate) mod ref_resolve_deadline;
+pub(crate) mod ref_root_read;
 pub(crate) mod ref_scope;
+pub(crate) mod ref_scope_resolve;
+pub(crate) mod ref_skeleton_anchors;
 pub(crate) mod ref_source;
 pub(crate) mod ref_token;
+pub(crate) mod refmap_cap;
 pub(crate) mod refs_lock;
 pub mod refs_store;
 #[cfg(test)]
@@ -350,14 +384,15 @@ pub(crate) mod refs_test_support;
 pub(crate) mod refs_validate;
 pub(crate) mod resolve_attempt_outcome;
 pub mod resolve_errors;
-#[cfg(test)]
-#[path = "refs_tests.rs"]
-mod tests;
-
+pub mod resolve_retry;
+pub mod resolve_saved_ref;
+pub(crate) mod scope_chain;
 #[cfg(test)]
 #[path = "refs_serde_tests.rs"]
 mod serde_tests;
-
 #[cfg(test)]
 #[path = "refs_size_tests.rs"]
 mod size_tests;
+#[cfg(test)]
+#[path = "refs_tests.rs"]
+mod tests;

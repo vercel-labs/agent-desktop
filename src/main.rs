@@ -3,11 +3,10 @@
 mod batch;
 mod cli;
 mod cli_args;
-#[cfg(target_os = "macos")]
-mod command_host;
 mod command_policy;
 mod diagnostic;
 mod dispatch;
+mod mcp;
 mod visual_debug;
 
 /// Shared blanket-default `PlatformAdapter` test double, sourced once from
@@ -24,19 +23,16 @@ use agent_desktop_core::{
     response::output::{ErrorPayload, Response},
     session::resolve_active_session,
 };
-use clap::{CommandFactory, Parser};
+use clap::{CommandFactory, FromArgMatches};
 use cli::{Cli, Commands};
 use cli_args::skills::SkillsAction;
+use diagnostic::report_output_failure;
 use std::io::{BufWriter, Write};
 use std::process::ExitCode;
 
 const EXIT_INVALID_ARGS: u8 = 2;
 
 fn main() -> ExitCode {
-    #[cfg(target_os = "macos")]
-    if command_host::is_host_process() {
-        unsafe { libc::umask(0o077) };
-    }
     let code = run_command();
     #[cfg(target_os = "linux")]
     agent_desktop_linux::end_input_session();
@@ -60,14 +56,7 @@ fn run_command() -> ExitCode {
         return ExitCode::from(exit_code);
     }
     #[cfg(target_os = "macos")]
-    if command_host::is_host_process() {
-        init_tracing(false);
-        return match command_host::run() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(AppError::Io(error)) => report_output_failure(error),
-            Err(error) => finish("host", Err(error)),
-        };
-    }
+    agent_desktop_macos::stop_legacy_command_hosts();
     run()
 }
 
@@ -92,38 +81,24 @@ fn run() -> ExitCode {
         agent_desktop_windows::WindowsPrivateFile,
     ));
 
-    let mut cli = match Cli::try_parse() {
+    let matches = match root_command().try_get_matches() {
+        Ok(matches) => matches,
+        Err(e) => return report_parse_failure(e),
+    };
+    if let Some(("mcp", mcp_matches)) = matches.subcommand() {
+        return mcp::serve(mcp_matches);
+    }
+    let mut cli = match Cli::from_arg_matches(&matches) {
         Ok(c) => c,
-        Err(e) => {
-            if matches!(
-                e.kind(),
-                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
-            ) {
-                return match e.print() {
-                    Ok(()) => ExitCode::SUCCESS,
-                    Err(write_err) => report_output_failure(write_err),
-                };
-            }
-            let summary = diagnostic::clap_error_summary(&e.to_string());
-            let error = AppError::invalid_input(diagnostic::bounded_text(&summary, 512));
-            let command_name = diagnostic::clap_command_name(std::env::args().skip(1));
-            return if let Err(write_err) = emit_response(&Response::err(
-                &command_name,
-                ErrorPayload::from_app_error(&error),
-            )) {
-                report_output_failure(write_err)
-            } else {
-                ExitCode::from(EXIT_INVALID_ARGS)
-            };
-        }
+        Err(e) => return report_parse_failure(e),
     };
 
     init_tracing(cli.visual_debug.verbose);
 
-    let cmd = match cli.command.take() {
+    let mut cmd = match cli.command.take() {
         Some(c) => c,
         None => {
-            return match Cli::command().print_help() {
+            return match root_command().print_help() {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(write_err) => report_output_failure(write_err),
             };
@@ -131,18 +106,55 @@ fn run() -> ExitCode {
     };
 
     let cmd_name = cmd.name();
-    #[cfg(target_os = "macos")]
-    if !cmd.needs_caller_process() {
-        return match command_host::forward(&cli, &cmd) {
-            Ok(response) => match emit_response(&response) {
-                Err(error) => report_output_failure(error),
-                Ok(()) if response["ok"] == true => ExitCode::SUCCESS,
-                Ok(()) => ExitCode::FAILURE,
-            },
-            Err(error) => finish(cmd_name, Err(error)),
+    if let Commands::Sandbox(args) = &cmd
+        && let cli_args::sandbox::SandboxActionCli::Exec(exec) = &args.action
+    {
+        return dispatch::sandbox::run_exec(&cli, exec, cmd_name, &build_adapter());
+    }
+    let stdin = cli_args::stdin::input(&mut cmd).is_some();
+    if let Err(error) = cli_args::stdin::resolve_stdin_text(&mut cmd, std::io::stdin().lock()) {
+        return finish(cmd_name, Err(error));
+    }
+    finish(
+        cmd_name,
+        cli_args::stdin::redact_result(execute(cli, cmd), stdin),
+    )
+}
+
+/// The parsed command tree: every `Commands` variant plus `mcp`, which serves them.
+fn root_command() -> clap::Command {
+    Cli::command().subcommand(mcp::command())
+}
+
+fn report_parse_failure(e: clap::Error) -> ExitCode {
+    if matches!(
+        e.kind(),
+        clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+    ) {
+        return match e.print() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(write_err) => report_output_failure(write_err),
         };
     }
-    finish(cmd_name, execute(cli, cmd))
+    let rendered = e.to_string();
+    let summary = diagnostic::clap_error_summary(&rendered);
+    let command_name = diagnostic::clap_command_name(std::env::args().skip(1));
+    let message = diagnostic::bounded_text(&summary, 512);
+    let error = match diagnostic::clap_error_suggestion(&rendered, &command_name) {
+        Some(suggestion) => AppError::invalid_input_with_suggestion(
+            message,
+            diagnostic::bounded_text(&suggestion, 512),
+        ),
+        None => AppError::invalid_input(message),
+    };
+    if let Err(write_err) = emit_response(&Response::err(
+        &command_name,
+        ErrorPayload::from_app_error(&error),
+    )) {
+        report_output_failure(write_err)
+    } else {
+        ExitCode::from(EXIT_INVALID_ARGS)
+    }
 }
 
 fn execute(cli: Cli, cmd: Commands) -> Result<serde_json::Value, AppError> {
@@ -197,10 +209,6 @@ fn execute_with_deadline(
             let mut context = context
                 .with_agent_id(agent_id)
                 .map_err(pre_dispatch_error)?;
-            #[cfg(target_os = "macos")]
-            if command_host::is_host_process() {
-                context = context.with_pinned_session_namespace();
-            }
             if let Some(deadline) = deadline {
                 context = context.with_inherited_deadline(deadline);
             }
@@ -268,19 +276,13 @@ fn execute_with_adapter(
 
     let adapter = build_adapter();
     let adapter: &dyn agent_desktop_core::PlatformAdapter = &adapter;
-    let report = if command_policy::requires_permission_report(&cmd) {
-        match deadline
+    let report = command_policy::admit(&cmd, || {
+        deadline
             .map_or_else(agent_desktop_core::Deadline::standard, Ok)
             .map_err(AppError::from)
             .and_then(|deadline| adapter.permission_report(deadline).map_err(AppError::from))
-        {
-            Ok(report) => report,
-            Err(err) => return Err(pre_dispatch_error(err)),
-        }
-    } else {
-        agent_desktop_core::PermissionReport::default()
-    };
-    command_policy::preflight(&cmd, &report)?;
+            .map_err(pre_dispatch_error)
+    })?;
     command_policy::preflight_context(&cmd, context)?;
 
     if debug.debug && report.screen_recording_denied() {
@@ -340,11 +342,6 @@ fn response(cmd_name: &str, result: Result<serde_json::Value, AppError>) -> Resp
         Ok(data) => Response::ok(cmd_name, data),
         Err(error) => Response::err(cmd_name, ErrorPayload::from_app_error(&error)),
     }
-}
-
-fn report_output_failure(write_err: std::io::Error) -> ExitCode {
-    eprintln!("agent-desktop: failed to write response to stdout: {write_err}");
-    ExitCode::FAILURE
 }
 
 fn emit_response(response: &impl serde::Serialize) -> std::io::Result<()> {

@@ -74,7 +74,7 @@ ready=""
 tries=0
 for _ in $(seq 1 20); do
     tries=$((tries + 1))
-    "$bin" focus-window --app "$app" >/dev/null 2>&1 || true
+    "$bin" focus-window --app "$app" --headed >/dev/null 2>&1 || true
     if find_target button primary-button >/dev/null; then
         ready=1
         break
@@ -141,6 +141,9 @@ check_fixture_contention || { finish; exit 1; }
 source "$here/scenarios/trace_performance.sh"
 # shellcheck source=tests/e2e/scenarios/notifications.sh
 source "$here/scenarios/notifications.sh"
+check_fixture_contention || { finish; exit 1; }
+# shellcheck source=tests/e2e/scenarios/os_surfaces.sh
+source "$here/scenarios/os_surfaces.sh"
 
 note "Multi-agent cursor probe"
 if [ "$fixture_owned" -eq 0 ] || "$bin" close-app "$app" --force >/dev/null 2>&1; then

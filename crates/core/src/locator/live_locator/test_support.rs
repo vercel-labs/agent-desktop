@@ -52,6 +52,7 @@ pub(crate) fn node(
         completeness: super::ObservationCompleteness::new(true),
         children_count: None,
         ref_id: None,
+        native_id_is_positional: false,
     }
 }
 
@@ -64,14 +65,39 @@ pub(crate) fn tree(
         assert_eq!(node.document_order as usize, index);
         assert!(node.children.iter().all(|child| *child as usize > index));
     }
-    ObservedTree {
+    let logical_depths = depths_of(&nodes, &roots);
+    let mut observed = ObservedTree {
         nodes,
         roots,
         source: ObservationSource::Window {
             window: window(),
             surface: crate::SnapshotSurface::Window,
+            renderer_accessibility_forced: false,
         },
         stats: LocatorStats::default(),
         structurally_complete,
+        logical_depths,
+    };
+    observed.mark_positional_native_ids();
+    observed
+}
+
+/// The logical depth of every fixture node: none of them is a layout wrapper,
+/// so each level costs one. A fixture that needs a wrapper patches the entry.
+fn depths_of(nodes: &[ObservedNode], roots: &[u32]) -> Vec<u8> {
+    let mut depths: Vec<u8> = vec![0; nodes.len()];
+    let mut pending = roots.to_vec();
+    while let Some(index) = pending.pop() {
+        let Some(node) = nodes.get(index as usize) else {
+            continue;
+        };
+        let below = depths[index as usize].saturating_add(1);
+        for child in &node.children {
+            if let Some(depth) = depths.get_mut(*child as usize) {
+                *depth = below;
+                pending.push(*child);
+            }
+        }
     }
+    depths
 }

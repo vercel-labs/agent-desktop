@@ -66,6 +66,7 @@ impl ObservationOps for TransientOcclusionAdapter {
             Ok(HitTestResult::ReachesTarget)
         }
     }
+    crate::adapter::saved_ref_scope!("button", Some("Item"));
 }
 
 impl ActionOps for TransientOcclusionAdapter {}
@@ -103,8 +104,8 @@ impl SystemOps for TransientOcclusionAdapter {
         &self,
         _window: &crate::WindowInfo,
         _lease: &crate::InteractionLease,
-    ) -> Result<(), AdapterError> {
-        Ok(())
+    ) -> Result<crate::DeliverySemantics, AdapterError> {
+        Ok(crate::DeliverySemantics::delivered_unverified())
     }
 }
 

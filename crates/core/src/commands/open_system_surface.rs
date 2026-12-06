@@ -10,7 +10,8 @@ pub struct OpenSystemSurfaceArgs {
 }
 
 /// Opens a shell surface and answers with the identity of the window the
-/// surface actually presents: the same `w-<hwnd>` identity the observation
+/// surface actually presents, left out when a process with no window presents
+/// it: the same `w-<hwnd>` identity the observation
 /// stack roots, so `snapshot --surface <kind>` consumes it with no second
 /// lookup. The answer comes from the adapter's kind
 /// table, never from `supported_surfaces()`: that list says which kinds a
@@ -19,6 +20,10 @@ pub struct OpenSystemSurfaceArgs {
 /// set would refuse a build-conditional kind with a bare "not supported"
 /// carrying neither the build nor the alternative, and would make the
 /// adapter's own informative refusal unreachable.
+///
+/// `disposition` says what the open did: `not_delivered` when the surface was
+/// already presented and the adapter raised nothing, `delivered_verified` when
+/// it raised the surface and then observed it presented.
 ///
 /// The interaction policy travels explicitly because the floor that refuses
 /// a caller whose policy forbids the foreground to move is enforced by the
@@ -32,11 +37,13 @@ pub fn execute(
     let deadline = crate::Deadline::standard()?;
     let policy = context.physical_input_policy();
     let lease = adapter.acquire_interaction_lease(deadline)?;
-    let window = adapter.open_system_surface(args.surface, policy, &lease)?;
-    Ok(json!({
-        "surface": args.surface.as_str(),
-        "window": window,
-    }))
+    let opening = adapter.open_system_surface(args.surface, policy, &lease)?;
+    let mut data = json!({ "surface": args.surface.as_str() });
+    if !opening.window().is_process_owner() {
+        data["window"] = json!(opening.window());
+    }
+    data["disposition"] = serde_json::to_value(opening.disposition())?;
+    Ok(data)
 }
 
 #[cfg(test)]

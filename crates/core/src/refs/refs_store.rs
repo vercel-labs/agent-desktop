@@ -4,10 +4,12 @@ use crate::{
     refs::refs_lock::RefStoreLock,
     refs::{RefMap, new_snapshot_id, validate_snapshot_id, write_private_file},
 };
+use latest_snapshot::{LatestSnapshot, classify_latest};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 const LATEST_SNAPSHOT_FILE: &str = "latest_snapshot_id";
+const LATEST_READ_ATTEMPTS: usize = 4;
 
 /// Refs are invalidated by the next UI change, so retention only has to cover
 /// the handful of snapshots an agent drills through within one interaction.
@@ -48,11 +50,9 @@ impl RefStore {
     }
 
     /// Recovery-path variant of [`save_new_snapshot`]: the ref-store write
-    /// lock is acquired with a deadline detached from any inherited (and
-    /// possibly already-expired) command deadline. Used by post-timeout
-    /// diagnostic persistence, which runs after the operation's own deadline
-    /// has expired and must not collapse to an immediate `lock_timeout` that
-    /// would replace the intended `wait_timeout` envelope.
+    /// lock is acquired with a deadline detached from any inherited command
+    /// deadline. Use it to persist an already-built partial snapshot or a
+    /// post-timeout wait result after its command deadline expires.
     pub(crate) fn save_new_snapshot_detached(&self, refmap: &RefMap) -> Result<String, AppError> {
         self.with_write_lock_detached(|| self.save_new_snapshot_unlocked_with_id(refmap))
     }
@@ -155,6 +155,26 @@ impl RefStore {
 
     pub fn latest_snapshot_id(&self) -> Result<Option<String>, AppError> {
         self.read_latest_snapshot_id()
+    }
+
+    /// Reads the latest snapshot as one of `Absent` or `Present`. A snapshot
+    /// pruned between the pointer read and the load is read again when the
+    /// pointer moved, because a newer snapshot replaced it, and is `Absent`
+    /// when the pointer did not move. A snapshot that cannot be read is the
+    /// returned error.
+    pub(crate) fn read_latest_snapshot(&self) -> Result<LatestSnapshot, AppError> {
+        let mut pointer = self.read_latest_snapshot_id()?;
+        for _ in 0..LATEST_READ_ATTEMPTS {
+            if let Some(state) = classify_latest(pointer.clone(), |id| self.load_snapshot(id))? {
+                return Ok(state);
+            }
+            let current = self.read_latest_snapshot_id()?;
+            if current == pointer {
+                return Ok(LatestSnapshot::Absent);
+            }
+            pointer = current;
+        }
+        Ok(LatestSnapshot::Absent)
     }
 
     pub fn retained_object_tokens(&self) -> Result<std::collections::HashSet<String>, AppError> {
@@ -292,6 +312,9 @@ impl RefStore {
 /// helper is reachable from other commands that need the same TTL sweep.
 #[path = "refs_store_prune.rs"]
 pub(crate) mod prune;
+
+#[path = "latest_snapshot.rs"]
+pub(crate) mod latest_snapshot;
 
 #[cfg(test)]
 #[path = "refs_store_tests.rs"]

@@ -1,3 +1,5 @@
+pub(crate) mod held_keys;
+pub(crate) mod key_plan;
 #[cfg(target_os = "macos")]
 pub(super) mod keyboard_event;
 pub(crate) mod keyboard_layout;
@@ -12,14 +14,8 @@ pub(crate) fn synthesize_key(
     deadline: Deadline,
 ) -> Result<(), AdapterError> {
     tracing::debug!(target_pid, "keyboard: synthesize atomic key press");
-    let key_code = crate::input::keyboard::keyboard_map::key_name_to_code(&combo.key)?;
-    crate::input::keyboard::keyboard_event::post_key(
-        key_code,
-        crate::input::mouse::event_flags(&combo.modifiers),
-        target_pid,
-        deadline,
-        (0, 1),
-    )
+    let steps = key_plan::plan_steps(combo)?;
+    keyboard_event::post_key(&steps, target_pid, deadline)
 }
 
 #[cfg(target_os = "macos")]
@@ -37,7 +33,8 @@ pub(crate) fn reject_standalone_key_state(
     }))
     .with_suggestion(
         "Use the atomic 'press' command; spanning key holds require a daemon-owned session that can release keys after disconnect",
-    ))
+    )
+    .unsent())
 }
 
 #[cfg(target_os = "macos")]
@@ -60,38 +57,6 @@ pub(crate) fn preflight_text(text: &str, deadline: Deadline) -> Result<(), Adapt
     crate::input::keyboard::keyboard_event::preflight_text(text, deadline)
 }
 
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn synthesize_key(
-    _combo: &KeyCombo,
-    _target_pid: Option<i32>,
-    _deadline: Deadline,
-) -> Result<(), AdapterError> {
-    Err(AdapterError::not_supported("synthesize_key"))
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn reject_standalone_key_state(
-    _combo: &KeyCombo,
-    _down: bool,
-) -> Result<(), AdapterError> {
-    Err(AdapterError::not_supported("key_state"))
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn synthesize_text(
-    _text: &str,
-    _target_pid: i32,
-    _deadline: Deadline,
-    _verify_target: impl FnMut(Deadline) -> Result<(), AdapterError>,
-) -> Result<(), AdapterError> {
-    Err(AdapterError::not_supported("synthesize_text"))
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn preflight_text(_text: &str, _deadline: Deadline) -> Result<(), AdapterError> {
-    Err(AdapterError::not_supported("synthesize_text"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,5 +74,9 @@ mod tests {
 
         assert_eq!(error.code, ErrorCode::ActionNotSupported);
         assert_eq!(error.details.unwrap()["raw_input_emitted"], false);
+        assert_eq!(
+            error.disposition,
+            agent_desktop_core::DeliverySemantics::not_delivered()
+        );
     }
 }

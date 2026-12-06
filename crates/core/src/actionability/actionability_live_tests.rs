@@ -233,6 +233,7 @@ fn entry() -> RefEntry {
             value: None,
             description: None,
             native_id: None,
+            proof: crate::IdentityProof::Unique,
         },
         geometry: crate::RefGeometry {
             bounds_space: None,
@@ -249,11 +250,13 @@ fn entry() -> RefEntry {
             source_window_title: None,
             source_window_bounds_hash: None,
             source_surface: SnapshotSurface::Window,
+            renderer_accessibility_forced: false,
         },
         scope: crate::RefScope {
             root_ref: None,
             path_is_absolute: true,
             path: smallvec::SmallVec::new(),
+            chain: Default::default(),
         },
     }
 }
@@ -389,3 +392,6 @@ mod semantic_geometry_tests;
 
 #[path = "actionability_live_failure_tests.rs"]
 mod failure_tests;
+
+#[path = "actionability_live_value_free_tests.rs"]
+mod value_free_tests;

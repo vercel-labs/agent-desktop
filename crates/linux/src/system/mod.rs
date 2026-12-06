@@ -15,6 +15,7 @@ pub(crate) mod process;
 pub(crate) mod registry;
 pub(crate) mod shell;
 pub(crate) mod signal;
+pub(crate) mod test_support;
 pub(crate) mod tray;
 pub(crate) mod window;
 pub(crate) mod x11;
@@ -28,7 +29,6 @@ pub(crate) use bus::{
 };
 pub(crate) use bus::{REGISTRY_ROOT_PATH, REGISTRY_SERVICE};
 
-pub(crate) use app::app_ops::{inventory as app_inventory, scoped as apps_scoped};
 pub(crate) use display::{list_displays, list_wayland_displays};
 pub(crate) use menu::surfaces::list_surfaces;
 pub(crate) use window::window_ops::{focused_window, list_windows};

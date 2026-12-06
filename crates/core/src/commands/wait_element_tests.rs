@@ -41,6 +41,7 @@ impl ObservationOps for LiveErrorPredicateAdapter {
     ) -> Result<Option<ElementState>, AdapterError> {
         Err(AdapterError::permission_denied())
     }
+    crate::adapter::saved_ref_scope!("button", Some("Run"));
 }
 
 impl ActionOps for LiveErrorPredicateAdapter {}
@@ -66,6 +67,7 @@ fn snapshot_pinned_missing_ref_matches_get_recovery() {
 
     let get_error = crate::commands::get::execute(
         crate::commands::get::GetArgs {
+            timeout_ms: None,
             ref_id: format!("@{}:e2", snapshot_id),
             property: crate::commands::get::GetProperty::Value,
         },
@@ -91,7 +93,7 @@ impl ObservationOps for LateObservationAdapter {
     ) -> Result<NativeHandle, AdapterError> {
         if self.delay_resolution {
             while !deadline.is_expired() {
-                std::thread::sleep(deadline.remaining());
+                crate::wait::deadline::sleep(deadline.remaining());
             }
         }
         Ok(NativeHandle::null())
@@ -104,10 +106,11 @@ impl ObservationOps for LateObservationAdapter {
     ) -> Result<Option<String>, AdapterError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         while !deadline.is_expired() {
-            std::thread::sleep(deadline.remaining());
+            crate::wait::deadline::sleep(deadline.remaining());
         }
         Ok(Some("ready".into()))
     }
+    crate::adapter::saved_ref_scope!("button", Some("Run"));
 }
 
 impl ActionOps for LateObservationAdapter {}
@@ -116,6 +119,7 @@ impl SystemOps for LateObservationAdapter {}
 
 #[test]
 fn element_wait_rejects_late_resolution_and_late_matching_value() {
+    let _clock = crate::wait::deadline::VirtualClock::freeze();
     let _guard = HomeGuard::new();
     let snapshot_id = snapshot_with_one_ref();
     for delay_resolution in [true, false] {
@@ -219,6 +223,7 @@ impl ObservationOps for DeadlineTimeoutPredicateAdapter {
         self.polls.fetch_add(1, Ordering::SeqCst);
         Err(deadline.timeout_error())
     }
+    crate::adapter::saved_ref_scope!("button", Some("Run"));
 }
 
 impl ActionOps for DeadlineTimeoutPredicateAdapter {}
@@ -227,6 +232,7 @@ impl SystemOps for DeadlineTimeoutPredicateAdapter {}
 
 #[test]
 fn element_wait_wraps_bare_live_read_timeout_in_the_documented_wait_timeout() {
+    let _clock = crate::wait::deadline::VirtualClock::freeze();
     let _guard = HomeGuard::new();
     let snapshot_id = snapshot_with_one_ref();
     let adapter = DeadlineTimeoutPredicateAdapter {

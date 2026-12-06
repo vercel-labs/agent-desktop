@@ -8,20 +8,18 @@ use super::menu_context::MenuContext;
 use super::observe_menu::rooted;
 use crate::system::menu::menu_surface::popups_at;
 use crate::system::{SharedBus, owner_process_id, process::process_facts, within};
+use crate::tree::AtspiElement;
 use crate::tree::live_read::with_reader;
 use crate::tree::observe::node_evidence::read_evidence;
 use crate::tree::placement::popup_position::{PopupPosition, popup_position_via};
 use crate::tree::properties::liveness::Liveness;
 use crate::tree::properties::read_purpose::ReadPurpose;
+use crate::tree::resolve::Source;
 use crate::tree::resolve::path_descent::Levels;
+use crate::tree::resolve::resolve_anchor::resolve_anchor;
 use crate::tree::resolve::resolve_errors::{ambiguous, settle_gone, stopped_app};
 use crate::tree::resolve::resolve_gate::stored_window;
-use crate::tree::resolve::resolve_search::evaluate;
-use crate::tree::resolve::searched::Searched;
-use crate::tree::resolve::{Source, resolve};
 use crate::tree::walk::level::Level;
-use crate::tree::walk::walker::walk_tree;
-use crate::tree::{AtspiElement, WalkLimits};
 
 pub(crate) fn is_menu_entry(entry: &RefEntry) -> bool {
     entry.source.source_surface == SnapshotSurface::Menu
@@ -43,24 +41,39 @@ pub(crate) fn menu_closed() -> AdapterError {
     )
 }
 
-struct MenuSource<'a> {
-    bus: &'a SharedBus,
+struct MenuSource {
     connection: Connection,
     popup: AtspiElement,
     levels: Option<Levels>,
     deadline: Deadline,
 }
 
-impl Source for MenuSource<'_> {
+impl Source for MenuSource {
+    fn bus_guid(&mut self) -> Result<String, AdapterError> {
+        Ok(self.connection.server_guid().to_string())
+    }
+
+    fn verify_window(&mut self, entry: &RefEntry) -> Result<AtspiElement, AdapterError> {
+        self.open_window(entry)
+    }
+
+    fn is_shell_frame(&mut self, _frame: &AtspiElement) -> bool {
+        false
+    }
+
     fn open_window(&mut self, _entry: &RefEntry) -> Result<AtspiElement, AdapterError> {
         let root = rooted(&self.popup);
         self.levels = Some(Levels::new(self.connection.clone(), &root, self.deadline));
         Ok(root)
     }
 
-    fn level(&mut self, element: &AtspiElement) -> Result<Level<AtspiElement>, AdapterError> {
+    fn level(
+        &mut self,
+        element: &AtspiElement,
+        toward: Option<usize>,
+    ) -> Result<Level<AtspiElement>, AdapterError> {
         match self.levels.as_mut() {
-            Some(levels) => levels.read(element),
+            Some(levels) => levels.read(element, toward),
             None => Err(AdapterError::internal(
                 "A level was read before the popup was opened",
             )),
@@ -69,7 +82,7 @@ impl Source for MenuSource<'_> {
 
     fn evidence(&mut self, element: &AtspiElement) -> Result<LocatorEvidence, AdapterError> {
         let connection = &self.connection;
-        let mut read = within(
+        let read = within(
             self.deadline,
             read_evidence(
                 connection,
@@ -77,23 +90,42 @@ impl Source for MenuSource<'_> {
                 crate::tree::properties::read_purpose::ReadPurpose::Identity,
             ),
         )?;
-        read.evidence.identifiers = read
-            .evidence
-            .identifiers
-            .with_retained_object(element.object_identity());
         match read.liveness {
             Liveness::TimedOut => Err(unanswered()),
             _ => Ok(read.evidence),
         }
     }
 
-    fn search(&mut self, frame: &AtspiElement, entry: &RefEntry) -> Result<Searched, AdapterError> {
-        let walk = walk_tree(self.bus, frame, &WalkLimits::default(), self.deadline)?;
-        Ok(evaluate(&walk, entry, false))
-    }
-
     fn stopped_app(&mut self, pid: u32) -> Option<String> {
         stopped_app(pid)
+    }
+}
+
+/// Validates the popup binding carried by the matching node in core's shared
+/// observation. A unique text match in another popup cannot authorize a rooted
+/// find or drill, even though neither operation needs a native handle.
+pub(crate) fn validate_observed_context(
+    entry: &RefEntry,
+    observed_token: Option<&str>,
+) -> Result<(), AdapterError> {
+    if !is_menu_entry(entry) {
+        return Ok(());
+    }
+    let captured = entry
+        .identity
+        .retained_object
+        .as_deref()
+        .and_then(MenuContext::decode)
+        .filter(|(_, object)| !object.is_empty());
+    let observed = observed_token
+        .and_then(MenuContext::decode)
+        .filter(|(_, object)| !object.is_empty());
+    match (captured, observed) {
+        (Some((captured, _)), Some((observed, _))) if captured.matches(&observed) => Ok(()),
+        (captured, observed) => Err(context_changed(
+            captured.is_some_and(|(context, _)| context.is_complete())
+                && observed.is_some_and(|(context, _)| context.is_complete()),
+        )),
     }
 }
 
@@ -132,13 +164,12 @@ pub(crate) fn resolve_menu(
     }
     resolve_contextual(entry, window.frame(), candidates, |popup, scoped_entry| {
         let mut source = MenuSource {
-            bus,
             connection: connection.clone(),
             popup,
             levels: None,
             deadline,
         };
-        resolve(&mut source, scoped_entry, deadline)
+        resolve_anchor(&mut source, scoped_entry, deadline)
     })
     .and_then(|element| open_handle(element, |element| position_of(bus, element, deadline)))
 }

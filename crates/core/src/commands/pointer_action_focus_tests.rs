@@ -45,12 +45,14 @@ impl ObservationOps for MinimizedWindowAdapter {
             states,
         })
     }
+    crate::adapter::saved_ref_scope!("button", Some("Target"));
 }
 
 impl ActionOps for MinimizedWindowAdapter {
     fn scroll_into_view(
         &self,
         _handle: &NativeHandle,
+        _policy: crate::InteractionPolicy,
         _lease: &crate::InteractionLease,
     ) -> Result<(), AdapterError> {
         self.scrolls.fetch_add(1, Ordering::SeqCst);
@@ -82,7 +84,7 @@ impl SystemOps for MinimizedWindowAdapter {
         &self,
         _window: &crate::WindowInfo,
         _lease: &crate::InteractionLease,
-    ) -> Result<(), AdapterError> {
+    ) -> Result<crate::DeliverySemantics, AdapterError> {
         if self.keeps_it_hidden {
             return Err(AdapterError::new(
                 ErrorCode::ActionNotSupported,
@@ -91,7 +93,7 @@ impl SystemOps for MinimizedWindowAdapter {
             .with_disposition(DeliverySemantics::delivered_unverified()));
         }
         self.restored.store(true, Ordering::SeqCst);
-        Ok(())
+        Ok(crate::DeliverySemantics::delivered_unverified())
     }
 }
 
@@ -99,7 +101,7 @@ fn headed_point_args(
     snapshot_id: &str,
 ) -> crate::commands::point_resolve::PointResolveArgs<'static> {
     crate::commands::point_resolve::PointResolveArgs {
-        headed_requirement: crate::HeadedRequirement::FocusedWindowAndCursor,
+        focuses_window: true,
         ..point_args(snapshot_id)
     }
 }

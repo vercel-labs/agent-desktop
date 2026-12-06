@@ -1,9 +1,11 @@
-use agent_desktop_core::{AdapterError, Deadline, FileLock};
+use agent_desktop_core::{AdapterError, Deadline};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ConnectionExt, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
-use super::{connect, error, is_overlay};
+use super::{checked, connect, error, is_overlay, replied};
+use x11rb::errors::ReplyError;
+use x11rb::protocol::ErrorKind;
 
 struct Hidden {
     connection: RustConnection,
@@ -19,33 +21,15 @@ impl Hidden {
             windows: Vec::new(),
         };
         let connection = &hidden.connection;
-        for window in connection
-            .query_tree(root)
-            .map_err(error)?
-            .reply()
-            .map_err(error)?
-            .children
-        {
-            let attributes = connection
-                .get_window_attributes(window)
-                .map_err(error)?
-                .reply()
-                .map_err(error)?;
+        for window in replied(connection.query_tree(root))?.children {
+            let attributes = replied(connection.get_window_attributes(window))?;
             if !attributes.override_redirect || attributes.map_state != MapState::VIEWABLE {
                 continue;
             }
-            let geometry = connection
-                .get_geometry(window)
-                .map_err(error)?
-                .reply()
-                .map_err(error)?;
+            let geometry = replied(connection.get_geometry(window))?;
             if is_overlay(connection, window, &attributes, &geometry)? {
                 hidden.windows.push(window);
-                connection
-                    .unmap_window(window)
-                    .map_err(error)?
-                    .check()
-                    .map_err(error)?;
+                checked(connection.unmap_window(window))?;
             }
         }
         Ok(hidden)
@@ -53,11 +37,10 @@ impl Hidden {
 
     fn restore(&mut self) -> Result<(), AdapterError> {
         for window in &self.windows {
-            self.connection
-                .map_window(*window)
-                .map_err(error)?
-                .check()
-                .map_err(error)?;
+            match self.connection.map_window(*window).map_err(error)?.check() {
+                Err(ReplyError::X11Error(refusal)) if refusal.error_kind == ErrorKind::Window => {}
+                outcome => outcome.map_err(error)?,
+            }
         }
         self.windows.clear();
         Ok(())
@@ -78,12 +61,7 @@ pub(crate) fn with_hidden<T>(
     deadline: Deadline,
     capture: impl FnOnce() -> Result<T, AdapterError>,
 ) -> Result<T, AdapterError> {
-    let root = agent_desktop_core::session::agent_desktop_dir().map_err(error)?;
-    let _lock = FileLock::acquire(
-        &root.join(".x11-cursor.lock"),
-        deadline,
-        "cursor overlay capture",
-    )?;
+    let _lock = super::exclusive(deadline, "cursor overlay capture")?;
     let display = display.to_owned();
     let (ready, readiness) = std::sync::mpsc::channel();
     let (resume, resumed) = std::sync::mpsc::channel::<()>();

@@ -4,7 +4,8 @@
 //! also focuses the target's window. The burst then keeps that element for the
 //! remaining units and takes the interaction lease only while each unit is
 //! delivered, so other callers act between keystrokes and per-keystroke
-//! resolution cannot make the rhythm uneven. Each unit still goes through the
+//! resolution cannot make the rhythm uneven. Each unit re-runs the live identity
+//! check under that lease. Each unit still goes through the
 //! adapter's own delivery checks, which for physical keystrokes confirm that the
 //! target's process and focused element are unchanged before a key is posted.
 //! The result is verified against the field as the last keystroke left it, and
@@ -18,7 +19,7 @@ use crate::{
     AdapterError, AppError, DeliverySemantics,
     actions::action::Action,
     adapter::PlatformAdapter,
-    commands::helpers::{RefArgs, execute_ref_action_with_context},
+    commands::helpers::{RefArgs, execute_ref_action_landing},
     commands::type_text::{TypeArgs, default_timeout_ms},
     context::CommandContext,
 };
@@ -47,11 +48,12 @@ pub(crate) fn execute(
     for (index, unit) in units.iter().enumerate() {
         let slot = clock.wait();
         let request = context.request_base(Action::TypeText(unit.clone()));
+        let mut landed = None;
         let delivered = match &burst {
             Some(burst) => deliver(adapter, burst, request, budget(unit)).map(|_| {
                 crate::ref_action::presentation::move_caret(adapter, context, &burst.handle);
             }),
-            None => execute_ref_action_with_context(
+            None => execute_ref_action_landing(
                 RefArgs {
                     ref_id: args.ref_id.clone(),
                     timeout_ms: waits.then(|| budget(unit)),
@@ -60,18 +62,21 @@ pub(crate) fn execute(
                 request,
                 &per_keystroke,
             )
-            .map(|value| last = value),
+            .map(|(value, handle, entry)| {
+                last = value;
+                landed = Some((handle, entry));
+            }),
         };
         delivered.map_err(|error| after_partial_delivery(error, index, units.len()))?;
         clock.delivered(slot);
-        if burst.is_none() && index + 1 < units.len() {
-            burst = Some(
-                resolve_for_burst(adapter, &args.ref_id, context, budget(unit))
-                    .map_err(|error| after_partial_delivery(error, index + 1, units.len()))?,
-            );
+        if let Some((handle, entry)) = landed {
+            burst = Some(burst_around(handle, entry));
         }
     }
-    if let Some(burst) = &burst {
+    let Some(burst) = burst else {
+        return Ok(with_keystrokes(last, units.len(), interval_ms));
+    };
+    if units.len() > 1 {
         let expected = expected_final_value(&last, &units);
         super::type_text_interval_verify::verify_burst(
             &mut last,
@@ -84,8 +89,7 @@ pub(crate) fn execute(
     if context.wait_selector().is_none() {
         return Ok(value);
     }
-    let entry = crate::commands::helpers::load_ref_entry(&args.ref_id, context)?;
-    crate::commands::helpers::apply_post_action_wait(value, Some(&entry), adapter, context)
+    crate::commands::helpers::apply_post_action_wait(value, Some(&burst.entry), adapter, context)
 }
 
 /// What the field should read once every keystroke has landed, when the first
@@ -112,17 +116,17 @@ impl Clock {
     /// out in. The first keystroke goes at once.
     fn wait(&mut self) -> Instant {
         let Some(due) = self.due else {
-            return Instant::now();
+            return crate::wait::deadline::now();
         };
-        if let Some(wait) = due.checked_duration_since(Instant::now()) {
-            std::thread::sleep(wait);
+        if let Some(wait) = due.checked_duration_since(crate::wait::deadline::now()) {
+            crate::wait::deadline::sleep(wait);
         }
         due
     }
 
     /// Schedules the next keystroke once the one sent in `slot` has landed.
     fn delivered(&mut self, slot: Instant) {
-        self.due = Some(next_due(slot, Instant::now(), self.interval));
+        self.due = Some(next_due(slot, crate::wait::deadline::now(), self.interval));
     }
 }
 
@@ -133,29 +137,26 @@ fn next_due(slot: Instant, now: Instant, interval: Duration) -> Instant {
     (slot + interval).max(now + interval / 2)
 }
 
-/// The element the first keystroke resolved, and the process instance it
-/// belongs to, which every later keystroke must still reach.
+/// The saved ref, its resolved element and process instance, which every later
+/// keystroke must still reach.
 struct Burst {
+    entry: crate::RefEntry,
     handle: crate::NativeHandle,
     process: Option<crate::ProcessIdentity>,
 }
 
-fn resolve_for_burst(
-    adapter: &dyn PlatformAdapter,
-    ref_id: &str,
-    context: &CommandContext,
-    timeout_ms: u64,
-) -> Result<Burst, AppError> {
-    let entry = crate::commands::helpers::load_ref_entry(ref_id, context)?;
-    let deadline = crate::Deadline::after(timeout_ms)?;
-    let handle = adapter.resolve_element_strict(&entry, deadline)?;
+fn burst_around(handle: crate::NativeHandle, entry: crate::RefEntry) -> Burst {
     let process = entry
         .process
         .process_instance
         .as_deref()
         .filter(|instance| !instance.is_empty())
         .map(|instance| crate::ProcessIdentity::new(entry.process.pid, instance));
-    Ok(Burst { handle, process })
+    Burst {
+        entry,
+        handle,
+        process,
+    }
 }
 
 fn deliver(
@@ -164,13 +165,34 @@ fn deliver(
     request: crate::ActionRequest,
     timeout_ms: u64,
 ) -> Result<crate::ActionResult, AppError> {
+    let deadline = crate::Deadline::after(timeout_ms)?;
+    let lease = adapter.acquire_interaction_lease(deadline)?;
+    confirm_target(adapter, burst, &request, deadline)?;
     let request = match &burst.process {
         Some(process) => request.with_expected_process(process.clone()),
         None => request,
     };
-    let deadline = crate::Deadline::after(timeout_ms)?;
-    let lease = adapter.acquire_interaction_lease(deadline)?;
     Ok(adapter.execute_action(&burst.handle, request, &lease)?)
+}
+
+/// Re-runs the first keystroke's live check so a replacement element is refused.
+fn confirm_target(
+    adapter: &dyn PlatformAdapter,
+    burst: &Burst,
+    request: &crate::ActionRequest,
+    deadline: crate::Deadline,
+) -> Result<(), AppError> {
+    crate::actionability::check_live_with_stability(
+        &crate::actionability::LiveCheckTarget {
+            entry: &burst.entry,
+            handle: &burst.handle,
+            adapter,
+            deadline,
+        },
+        request,
+        crate::actionability::StabilityExpectation::permissive(burst.entry.geometry.bounds_hash),
+    )?;
+    Ok(())
 }
 
 /// Splits text into the units one keystroke produces: a character together

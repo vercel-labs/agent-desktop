@@ -8,6 +8,7 @@ fn get_property(
 ) -> Result<Value, AppError> {
     get::execute(
         GetArgs {
+            timeout_ms: None,
             ref_id: format!("@{snapshot}:e1"),
             property,
         },
@@ -28,6 +29,7 @@ fn get_states_and_is_checked_agree_after_both_live_transitions() {
         let observed = get_property(&snapshot, &adapter, GetProperty::States).unwrap();
         let checked = execute(
             IsArgs {
+                timeout_ms: None,
                 ref_id: format!("@{}:e1", snapshot),
                 property: IsProperty::Checked,
             },
@@ -105,6 +107,7 @@ impl ObservationOps for FailedLiveRead {
     ) -> Result<Option<Rect>, AdapterError> {
         Err(AdapterError::timeout("live read failed"))
     }
+    crate::adapter::saved_ref_scope!("checkbox", Some("Target"));
 }
 
 impl ActionOps for FailedLiveRead {}
@@ -138,6 +141,7 @@ fn is_enabled_and_wait_enabled_agree_on_live_evidence() {
         adapter.state.lock().unwrap().as_mut().unwrap().enabled = enabled;
         let result = execute(
             IsArgs {
+                timeout_ms: None,
                 ref_id: format!("@{}:e1", snapshot.clone()),
                 property: IsProperty::Enabled,
             },

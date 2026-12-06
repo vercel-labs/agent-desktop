@@ -13,8 +13,12 @@ pub(super) struct PreparedCommand {
     pub name: String,
     pub command: Commands,
     pub context: CommandContext,
-    #[cfg(target_os = "macos")]
-    pub source: Value,
+}
+
+type ParsedEntry = (usize, String, Commands, Option<String>);
+
+pub(super) fn validate_entries(input: &str) -> Result<(), AppError> {
+    parse_entries(input).map(|_| ())
 }
 
 pub(super) fn prepare(
@@ -22,6 +26,29 @@ pub(super) fn prepare(
     permission_report: &PermissionReport,
     context: &CommandContext,
 ) -> Result<Vec<PreparedCommand>, AppError> {
+    let parsed = parse_entries(input)?;
+    for (index, name, command, _) in &parsed {
+        crate::command_policy::preflight(command, permission_report)
+            .map_err(|error| located_error(*index, name, error))?;
+    }
+    parsed
+        .into_iter()
+        .map(|(index, name, command, session)| {
+            let item_context = context
+                .for_batch_item(session)
+                .map_err(|error| located_error(index, &name, error))?;
+            crate::command_policy::preflight_context(&command, &item_context)
+                .map_err(|error| located_error(index, &name, error))?;
+            Ok(PreparedCommand {
+                name,
+                command,
+                context: item_context,
+            })
+        })
+        .collect()
+}
+
+fn parse_entries(input: &str) -> Result<Vec<ParsedEntry>, AppError> {
     if input.len() > MAX_BATCH_JSON_BYTES {
         return Err(limit_error(
             "Batch JSON exceeds the input limit",
@@ -35,37 +62,14 @@ pub(super) fn prepare(
             json!({ "actual_entries": items.len(), "max_entries": MAX_BATCH_ENTRIES }),
         ));
     }
-
-    let parsed = items
-        .into_iter()
-        .enumerate()
-        .map(|(index, item)| parse_one(index, item, permission_report))
-        .collect::<Result<Vec<_>, _>>()?;
-    parsed
-        .into_iter()
-        .map(|(index, name, command, session, _source)| {
-            let item_context = context
-                .for_batch_item(session)
-                .map_err(|error| located_error(index, &name, error))?;
-            crate::command_policy::preflight_context(&command, &item_context)
-                .map_err(|error| located_error(index, &name, error))?;
-            Ok(PreparedCommand {
-                name,
-                command,
-                context: item_context,
-                #[cfg(target_os = "macos")]
-                source: _source,
-            })
-        })
-        .collect()
+    let mut parsed = Vec::with_capacity(items.len());
+    for (index, item) in items.into_iter().enumerate() {
+        parsed.push(parse_entry(index, item)?);
+    }
+    Ok(parsed)
 }
 
-fn parse_one(
-    index: usize,
-    item: BatchCommand,
-    permission_report: &PermissionReport,
-) -> Result<(usize, String, Commands, Option<String>, Value), AppError> {
-    let source = json!({"command": item.command, "args": item.args});
+fn parse_entry(index: usize, item: BatchCommand) -> Result<ParsedEntry, AppError> {
     let name = item.command.clone();
     let session = item.session.clone();
     if let Some(session) = session.as_deref() {
@@ -73,9 +77,9 @@ fn parse_one(
             .map_err(|error| located_error(index, &name, error))?;
     }
     let command = super::parse_command(item).map_err(|error| located_error(index, &name, error))?;
-    crate::command_policy::preflight(&command, permission_report)
+    crate::command_policy::validate_args(&command)
         .map_err(|error| located_error(index, &name, error))?;
-    Ok((index, name, command, session, source))
+    Ok((index, name, command, session))
 }
 
 fn located_error(index: usize, command: &str, error: AppError) -> AppError {
@@ -107,34 +111,4 @@ fn limit_error(message: &str, details: Value) -> AppError {
         .with_details(details)
         .with_disposition(DeliverySemantics::not_delivered())
         .into()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_pinned_namespace_rejects_foreign_item_sessions_before_dispatch() {
-        let context = CommandContext::default().with_pinned_session_namespace();
-        match prepare(
-            r#"[{"command":"version","session":"other"}]"#,
-            &PermissionReport::default(),
-            &context,
-        ) {
-            Ok(_) => panic!("a foreign item session must be rejected"),
-            Err(error) => assert!(
-                error
-                    .to_string()
-                    .contains("cannot switch snapshot namespaces")
-            ),
-        }
-        let prepared = prepare(
-            r#"[{"command":"version"}]"#,
-            &PermissionReport::default(),
-            &context,
-        )
-        .unwrap();
-        assert_eq!(prepared.len(), 1);
-        assert_eq!(prepared[0].context.session_id(), None);
-    }
 }

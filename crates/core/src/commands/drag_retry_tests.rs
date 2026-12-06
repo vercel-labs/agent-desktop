@@ -51,6 +51,7 @@ impl ObservationOps for StaleThenOkAdapter {
     ) -> Result<HitTestResult, AdapterError> {
         Ok(HitTestResult::ReachesTarget)
     }
+    crate::adapter::saved_ref_scope!("button", Some("Item"));
 }
 
 impl ActionOps for StaleThenOkAdapter {}
@@ -87,8 +88,8 @@ impl SystemOps for StaleThenOkAdapter {
         &self,
         _window: &crate::WindowInfo,
         _lease: &crate::InteractionLease,
-    ) -> Result<(), AdapterError> {
-        Ok(())
+    ) -> Result<crate::DeliverySemantics, AdapterError> {
+        Ok(crate::DeliverySemantics::delivered_unverified())
     }
 }
 
@@ -162,6 +163,7 @@ impl ObservationOps for OccludedFromAdapter {
             bounds: None,
         })
     }
+    crate::adapter::saved_ref_scope!("button", Some("Item"));
 }
 
 impl ActionOps for OccludedFromAdapter {}
@@ -192,8 +194,8 @@ impl SystemOps for OccludedFromAdapter {
         &self,
         _window: &crate::WindowInfo,
         _lease: &crate::InteractionLease,
-    ) -> Result<(), AdapterError> {
-        Ok(())
+    ) -> Result<crate::DeliverySemantics, AdapterError> {
+        Ok(crate::DeliverySemantics::delivered_unverified())
     }
 }
 
@@ -264,12 +266,14 @@ impl ObservationOps for MutuallyOffscreenAdapter {
     ) -> Result<HitTestResult, AdapterError> {
         Ok(HitTestResult::ReachesTarget)
     }
+    crate::adapter::saved_ref_scope!("button", Some("Item"));
 }
 
 impl ActionOps for MutuallyOffscreenAdapter {
     fn scroll_into_view(
         &self,
         handle: &NativeHandle,
+        _policy: crate::InteractionPolicy,
         _lease: &crate::InteractionLease,
     ) -> Result<(), AdapterError> {
         self.visible_pid
@@ -304,8 +308,8 @@ impl SystemOps for MutuallyOffscreenAdapter {
         &self,
         _window: &crate::WindowInfo,
         _lease: &crate::InteractionLease,
-    ) -> Result<(), AdapterError> {
-        Ok(())
+    ) -> Result<crate::DeliverySemantics, AdapterError> {
+        Ok(crate::DeliverySemantics::delivered_unverified())
     }
 }
 

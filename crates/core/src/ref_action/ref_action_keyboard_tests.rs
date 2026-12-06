@@ -44,6 +44,7 @@ impl ObservationOps for KeyboardAdapter {
     ) -> Result<Option<crate::Rect>, AdapterError> {
         Ok(None)
     }
+    crate::adapter::saved_ref_scope!("textfield", Some("Field"));
 }
 
 impl ActionOps for KeyboardAdapter {
@@ -76,7 +77,11 @@ impl SystemOps for KeyboardAdapter {
         Ok(window.clone())
     }
 
-    fn focus_window(&self, _: &WindowInfo, _: &InteractionLease) -> Result<(), AdapterError> {
+    fn focus_window(
+        &self,
+        _: &WindowInfo,
+        _: &InteractionLease,
+    ) -> Result<crate::DeliverySemantics, AdapterError> {
         self.focus_calls.fetch_add(1, Ordering::SeqCst);
         Err(AdapterError::not_supported("focus_window"))
     }
@@ -87,7 +92,8 @@ fn a_headed_type_on_a_session_that_cannot_activate_skips_window_focus() {
     let adapter = KeyboardAdapter::default();
     let entry: RefEntry = serde_json::from_value(serde_json::json!({
         "pid": 1, "process_instance": "test-instance", "role": "textfield", "name": "Field",
-        "source_window_id": "w-test", "source_surface": "window", "path": [0],
+        "source_window_id": "w-1", "source_surface": "window", "path": [0],
+        "proof": "unique",
         "available_actions": ["TypeText"], "states": []
     }))
     .unwrap();

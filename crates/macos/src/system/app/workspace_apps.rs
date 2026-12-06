@@ -1,10 +1,9 @@
-use agent_desktop_core::{AdapterError, AppInfo, AppInventory, ErrorCode};
+use agent_desktop_core::{
+    AdapterError, AppInfo, AppInventory, AppInventoryQuery, Deadline, ErrorCode,
+};
 use serde::Deserialize;
-use std::time::Instant;
-
 const MAX_SNAPSHOT_BYTES: usize = 1024 * 1024;
 const MAX_FIELD_BYTES: usize = 16 * 1024;
-
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ActivationPolicy {
@@ -19,6 +18,7 @@ struct BridgedApplication {
     pid: i32,
     #[serde(default)]
     bundle_id: Option<String>,
+    executable: Option<String>,
     launch_time: NullableLaunchTime,
     activation_policy: ActivationPolicy,
 }
@@ -51,6 +51,7 @@ pub(crate) struct WindowOwner {
     pub(crate) pid: i32,
     pub(crate) name: String,
     pub(crate) bundle_id: Option<String>,
+    pub(crate) executable: Option<String>,
     pub(crate) launch_time: Option<f64>,
     pub(crate) activation_policy: ActivationPolicy,
 }
@@ -67,23 +68,23 @@ impl WindowOwnerSnapshot {
         self.owners.iter().map(|owner| owner.pid).collect()
     }
 
+    /// Pids of the apps `identifier` names, by the core application match.
     pub(crate) fn matching_pids(&self, identifier: &str) -> rustc_hash::FxHashSet<i32> {
-        self.owners
+        let owners = self
+            .owners
             .iter()
-            .filter(|owner| {
-                agent_desktop_core::app_name_matches(&owner.name, identifier)
-                    || owner
-                        .bundle_id
-                        .as_deref()
-                        .is_some_and(|bundle_id| bundle_id.eq_ignore_ascii_case(identifier))
-            })
-            .map(|owner| owner.pid)
+            .filter_map(WindowOwner::app_info)
+            .collect();
+        exact(identifier, None)
+            .select(owners)
+            .iter()
+            .map(|app| app.pid.get() as i32)
             .collect()
     }
 
     pub(crate) fn require_match(&self, identifier: &str) -> Result<(), AdapterError> {
         if self.matching_pids(identifier).is_empty() {
-            require_complete(&self.skipped)?;
+            require_complete_for(&self.skipped, exact(identifier, None))?;
         }
         Ok(())
     }
@@ -101,7 +102,7 @@ impl WindowOwnerSnapshot {
     }
 }
 
-pub(crate) fn list_apps_inventory_until(deadline: Instant) -> Result<AppInventory, AdapterError> {
+pub(crate) fn list_apps_inventory_until(deadline: Deadline) -> Result<AppInventory, AdapterError> {
     #[cfg(test)]
     if let Some(inventory) = crate::system::app::app_inventory::adapter_tests::workspace_inventory()
     {
@@ -110,42 +111,48 @@ pub(crate) fn list_apps_inventory_until(deadline: Instant) -> Result<AppInventor
     list_apps_with(deadline, |_| true, true)
 }
 
-pub(crate) fn require_complete(skipped: &[serde_json::Value]) -> Result<(), AdapterError> {
-    if skipped.is_empty() {
-        return Ok(());
-    }
-    Err(records::with_skipped(
-        inventory_error("AppKit application inventory skipped records"),
-        skipped,
-    ))
-}
-
+/// Apps named `name`, optionally pinned to `bundle_id`, by the core
+/// application match. Process identity is read only for apps it admits.
 pub(crate) fn list_apps_scoped_until(
     name: &str,
     bundle_id: Option<&str>,
-    deadline: Instant,
+    deadline: Deadline,
 ) -> Result<AppInventory, AdapterError> {
-    list_apps_with(
-        deadline,
-        |app| {
-            (agent_desktop_core::app_name_matches(&app.name, name)
-                || (bundle_id.is_none()
-                    && app
-                        .bundle_id
-                        .as_deref()
-                        .is_some_and(|candidate| candidate.eq_ignore_ascii_case(name))))
-                && bundle_id.is_none_or(|bundle| {
-                    app.bundle_id
-                        .as_deref()
-                        .is_some_and(|candidate| candidate.eq_ignore_ascii_case(bundle))
-                })
-        },
-        false,
-    )
+    let query = exact(name, bundle_id);
+    let mut inventory = list_apps_with(deadline, |app| query.admits(app), false)?;
+    inventory.apps = query.select(inventory.apps);
+    Ok(inventory)
+}
+
+fn exact<'a>(name: &'a str, bundle_id: Option<&'a str>) -> AppInventoryQuery<'a> {
+    AppInventoryQuery::Exact { name, bundle_id }
+}
+
+impl WindowOwner {
+    fn app_info(&self) -> Option<AppInfo> {
+        Some(AppInfo {
+            name: self.name.clone(),
+            pid: agent_desktop_core::ProcessId::try_from(self.pid).ok()?,
+            bundle_id: self.bundle_id.clone(),
+            process_instance: None,
+            presentation: None,
+            aliases: self.executable.iter().cloned().collect(),
+        })
+    }
+}
+
+pub(crate) fn focused_owner_until(deadline: Deadline) -> Result<Option<WindowOwner>, AdapterError> {
+    ensure_before_deadline(deadline)?;
+    crate::system::cocoa_runtime::ensure_cocoa_multithreaded()?;
+    let bytes = crate::system::appkit_bridge::focused_snapshot_json()?;
+    ensure_before_deadline(deadline)?;
+    let snapshot = window_owner_snapshot_from_json(&bytes, deadline)?;
+    require_complete(&snapshot.skipped)?;
+    Ok(snapshot.frontmost().cloned())
 }
 
 pub(crate) fn window_owner_snapshot_until(
-    deadline: Instant,
+    deadline: Deadline,
 ) -> Result<WindowOwnerSnapshot, AdapterError> {
     ensure_before_deadline(deadline)?;
     crate::system::cocoa_runtime::ensure_cocoa_multithreaded()?;
@@ -155,8 +162,8 @@ pub(crate) fn window_owner_snapshot_until(
 }
 
 fn list_apps_with(
-    deadline: Instant,
-    include: impl Fn(&BridgedApplication) -> bool,
+    deadline: Deadline,
+    include: impl Fn(&AppInfo) -> bool,
     skip_cross_uid: bool,
 ) -> Result<AppInventory, AdapterError> {
     ensure_before_deadline(deadline)?;
@@ -173,7 +180,7 @@ fn list_apps_with(
 }
 
 #[cfg(test)]
-fn apps_from_json(bytes: &[u8], deadline: Instant) -> Result<Vec<AppInfo>, AdapterError> {
+fn apps_from_json(bytes: &[u8], deadline: Deadline) -> Result<Vec<AppInfo>, AdapterError> {
     apps_from_json_with(
         bytes,
         deadline,
@@ -186,8 +193,8 @@ fn apps_from_json(bytes: &[u8], deadline: Instant) -> Result<Vec<AppInfo>, Adapt
 #[cfg(test)]
 fn apps_from_json_with(
     bytes: &[u8],
-    deadline: Instant,
-    include: impl Fn(&BridgedApplication) -> bool,
+    deadline: Deadline,
+    include: impl Fn(&AppInfo) -> bool,
     skip_cross_uid: bool,
     resolve: impl FnMut(i32) -> Result<Option<String>, AdapterError>,
 ) -> Result<Vec<AppInfo>, AdapterError> {
@@ -196,8 +203,8 @@ fn apps_from_json_with(
 
 fn apps_inventory_from_json_with(
     bytes: &[u8],
-    deadline: Instant,
-    include: impl Fn(&BridgedApplication) -> bool,
+    deadline: Deadline,
+    include: impl Fn(&AppInfo) -> bool,
     skip_cross_uid: bool,
     mut resolve: impl FnMut(i32) -> Result<Option<String>, AdapterError>,
 ) -> Result<AppInventory, AdapterError> {
@@ -207,18 +214,23 @@ fn apps_inventory_from_json_with(
         .applications
         .into_iter()
         .filter(|app| app.activation_policy != ActivationPolicy::Prohibited)
-        .filter(include)
     {
+        let mut info = AppInfo {
+            pid: crate::system::process::process_identity::from_pid_t(app.pid)?,
+            name: app.name,
+            bundle_id: app.bundle_id,
+            process_instance: None,
+            presentation: Some(presentation_of(app.activation_policy)),
+            aliases: app.executable.into_iter().collect(),
+        };
+        if !include(&info) {
+            continue;
+        }
         ensure_before_deadline(deadline)
             .map_err(|error| records::with_skipped(error, &bridged.skipped))?;
         let process_instance = match resolve(app.pid) {
             Ok(Some(instance)) => instance,
-            Ok(None) => {
-                return Err(records::with_skipped(
-                    inventory_error("Selected application exited during inventory"),
-                    &bridged.skipped,
-                ));
-            }
+            Ok(None) => continue,
             Err(error)
                 if skip_cross_uid
                     && crate::system::process::process_apps::is_cross_uid_identity_error(
@@ -229,13 +241,8 @@ fn apps_inventory_from_json_with(
             }
             Err(error) => return Err(records::with_skipped(error, &bridged.skipped)),
         };
-        apps.push(AppInfo {
-            name: app.name,
-            pid: crate::system::process::process_identity::from_pid_t(app.pid)?,
-            bundle_id: app.bundle_id,
-            process_instance: Some(process_instance),
-            presentation: Some(presentation_of(app.activation_policy)),
-        });
+        info.process_instance = Some(process_instance);
+        apps.push(info);
     }
     ensure_before_deadline(deadline)
         .map_err(|error| records::with_skipped(error, &bridged.skipped))?;
@@ -256,7 +263,7 @@ fn presentation_of(policy: ActivationPolicy) -> agent_desktop_core::AppPresentat
 
 fn window_owner_snapshot_from_json(
     bytes: &[u8],
-    deadline: Instant,
+    deadline: Deadline,
 ) -> Result<WindowOwnerSnapshot, AdapterError> {
     let bridged = bridged_snapshot(bytes)?;
     let mut owners = Vec::with_capacity(bridged.applications.len());
@@ -276,6 +283,7 @@ fn window_owner_snapshot_from_json(
             pid: app.pid,
             name: app.name,
             bundle_id: app.bundle_id,
+            executable: app.executable,
             launch_time,
             activation_policy: app.activation_policy,
         });
@@ -346,8 +354,8 @@ fn valid_launch_time(value: f64) -> bool {
     value.is_finite() && value > 0.0
 }
 
-fn ensure_before_deadline(deadline: Instant) -> Result<(), AdapterError> {
-    if Instant::now() >= deadline {
+fn ensure_before_deadline(deadline: Deadline) -> Result<(), AdapterError> {
+    if deadline.is_expired() {
         return Err(AdapterError::timeout("NSWorkspace app inventory timed out"));
     }
     Ok(())
@@ -375,6 +383,7 @@ mod tests;
 #[path = "workspace_apps_records.rs"]
 mod records;
 use records::bridged_snapshot;
+pub(crate) use records::{require_complete, require_complete_for};
 
 #[cfg(test)]
 #[path = "workspace_apps_skip_tests.rs"]

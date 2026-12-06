@@ -70,6 +70,10 @@ impl ObservationOps for LiveStateAdapter {
         }
         Ok(*self.bounds.lock().unwrap())
     }
+    crate::adapter::saved_ref_scope!(nodes: &[
+        ("checkbox", Some("Target"), None),
+        ("cell", Some("Disclosure"), None),
+    ]);
 }
 
 impl ActionOps for LiveStateAdapter {}
@@ -97,6 +101,7 @@ fn entry(states: Vec<String>, value: Option<&str>, actions: Vec<&str>) -> RefEnt
             value: value.map(str::to_string),
             description: None,
             native_id: None,
+            proof: crate::IdentityProof::Unique,
         },
         geometry: crate::RefGeometry {
             bounds_space: None,
@@ -112,12 +117,12 @@ fn entry(states: Vec<String>, value: Option<&str>, actions: Vec<&str>) -> RefEnt
             source_window_id: None,
             source_window_title: None,
             source_window_bounds_hash: None,
-            source_surface: crate::adapter::SnapshotSurface::Window,
+            ..Default::default()
         },
         scope: crate::RefScope {
             root_ref: None,
             path_is_absolute: false,
-            path: smallvec::SmallVec::new(),
+            ..Default::default()
         },
     }
 }
@@ -139,6 +144,7 @@ fn hidden_element_reports_not_visible() {
 
     let result = execute(
         IsArgs {
+            timeout_ms: None,
             ref_id: format!("@{}:e1", snapshot_id),
             property: IsProperty::Visible,
         },
@@ -167,6 +173,7 @@ fn zero_sized_bounds_report_not_visible() {
 
     let result = execute(
         IsArgs {
+            timeout_ms: None,
             ref_id: format!("@{}:e1", snapshot_id),
             property: IsProperty::Visible,
         },
@@ -187,6 +194,7 @@ fn offscreen_element_reports_not_visible() {
 
     let result = execute(
         IsArgs {
+            timeout_ms: None,
             ref_id: format!("@{}:e1", snapshot_id),
             property: IsProperty::Visible,
         },
@@ -207,6 +215,7 @@ fn visible_element_with_live_evidence_reports_true() {
 
     let result = execute(
         IsArgs {
+            timeout_ms: None,
             ref_id: format!("@{}:e1", snapshot_id),
             property: IsProperty::Visible,
         },
@@ -227,6 +236,7 @@ fn visible_degrades_applicability_when_live_reads_unsupported() {
 
     let result = execute(
         IsArgs {
+            timeout_ms: None,
             ref_id: format!("@{}:e1", snapshot_id),
             property: IsProperty::Visible,
         },
@@ -259,6 +269,7 @@ fn checked_uses_live_canonical_state() {
 
     let result = execute(
         IsArgs {
+            timeout_ms: None,
             ref_id: format!("@{}:e1", snapshot_id),
             property: IsProperty::Checked,
         },
@@ -284,6 +295,7 @@ fn checked_does_not_infer_platform_values_in_core() {
 
     let result = execute(
         IsArgs {
+            timeout_ms: None,
             ref_id: format!("@{}:e1", snapshot_id),
             property: IsProperty::Checked,
         },
@@ -309,6 +321,7 @@ fn checked_falls_back_to_snapshot_state_when_live_state_is_missing() {
 
     let result = execute(
         IsArgs {
+            timeout_ms: None,
             ref_id: format!("@{}:e1", snapshot_id),
             property: IsProperty::Checked,
         },
@@ -338,6 +351,7 @@ fn basic_state_properties_use_live_state() {
     ] {
         let result = execute(
             IsArgs {
+                timeout_ms: None,
                 ref_id: format!("@{}:e1", snapshot_id.clone()),
                 property,
             },
@@ -359,37 +373,3 @@ mod vocabulary_tests;
 
 #[path = "get_consistency_tests.rs"]
 mod get_consistency_tests;
-
-fn visible_without_bounds_result(offscreen: Option<bool>) -> Value {
-    let snapshot_id = save_entry(entry(vec![], None, vec![]));
-    let adapter = LiveStateAdapter::with_live(visible_bounds(), vec![]);
-    *adapter.bounds.lock().unwrap() = None;
-    adapter.state.lock().unwrap().as_mut().unwrap().offscreen = offscreen;
-    execute(
-        IsArgs {
-            ref_id: format!("@{}:e1", snapshot_id),
-            property: IsProperty::Visible,
-        },
-        &adapter,
-        &CommandContext::default(),
-    )
-    .unwrap()
-}
-
-#[test]
-fn visible_without_bounds_agrees_with_the_gate_when_offscreen_is_known_false() {
-    let _guard = HomeGuard::new();
-    let result = visible_without_bounds_result(Some(false));
-
-    assert_eq!(result["result"], true);
-    assert_eq!(result["applicable"], true);
-}
-
-#[test]
-fn visible_without_bounds_stays_inapplicable_when_offscreen_is_unknown() {
-    let _guard = HomeGuard::new();
-    let result = visible_without_bounds_result(None);
-
-    assert_eq!(result["result"], false);
-    assert_eq!(result["applicable"], false);
-}

@@ -15,6 +15,7 @@ fn settling_places_only_the_returned_full_payload() {
         ObservationRoot::Window(&window),
         &request(5000),
         SettleHost {
+            guid: "",
             walker: &mut walker,
             is_web_process: &|_| Ok(true),
             stopped: &|_| false,
@@ -47,7 +48,7 @@ fn busy_document_samples_cannot_certify_a_completed_tree() {
         let mut walk = walk_of(2, true)?;
         if calls.get() <= 3 {
             walk.root.payload.node.traits.states =
-                crate::tree::Field::Present(crate::tree::live::test_support::words(&[
+                crate::tree::Field::Present(crate::tree::test_support::helpers::words(&[
                     crate::tree::vocabulary::state_bits::BUSY,
                 ]));
         }
@@ -57,6 +58,7 @@ fn busy_document_samples_cannot_certify_a_completed_tree() {
         ObservationRoot::Window(&window),
         &request(5000),
         SettleHost {
+            guid: "",
             walker: &mut walker,
             is_web_process: &|_| Ok(true),
             stopped: &|_| false,
@@ -91,6 +93,7 @@ fn an_interrupted_narrow_sample_returns_the_full_payload_as_incomplete() {
         ObservationRoot::Window(&window),
         &request(5000),
         SettleHost {
+            guid: "",
             walker: &mut walker,
             is_web_process: &|_| Ok(true),
             stopped: &|_| false,
@@ -102,4 +105,36 @@ fn an_interrupted_narrow_sample_returns_the_full_payload_as_incomplete() {
     let (root, complete, _) = tree.into_accessibility_tree_partial().unwrap();
     assert!(!complete);
     assert_eq!(root.identity.name.as_deref(), Some("b"));
+}
+
+#[test]
+fn an_identity_only_read_skips_extents_actions_and_placement() {
+    let purposes = std::cell::RefCell::new(Vec::new());
+    let mut walker = |_: &AtspiElement, _: &WalkLimits, _, purpose| {
+        purposes.borrow_mut().push(purpose);
+        walk_of(2, true)
+    };
+    let window = window();
+    let mut identity_only = request(5000);
+    identity_only.observation_mode.identity_only = true;
+    let result = observe_with(
+        ObservationRoot::Window(&window),
+        &identity_only,
+        SettleHost {
+            guid: "",
+            walker: &mut walker,
+            is_web_process: &|_| Ok(true),
+            stopped: &|_| false,
+            pause: &mut |_| {},
+            place: &mut |_| panic!("an identity-only read must not place"),
+        },
+    )
+    .unwrap();
+    assert!(result.is_complete());
+    let purposes = purposes.borrow();
+    assert!(!purposes.is_empty());
+    assert!(purposes.iter().all(|purpose| purpose.identity()
+        && purpose.children()
+        && !purpose.bounds()
+        && !purpose.actions()));
 }

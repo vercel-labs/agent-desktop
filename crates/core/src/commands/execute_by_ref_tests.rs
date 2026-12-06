@@ -32,6 +32,7 @@ fn snapshot_with_ref(role: &str, available_actions: &[&str]) -> String {
             value: None,
             description: None,
             native_id: None,
+            proof: crate::IdentityProof::Unique,
         },
         geometry: crate::RefGeometry {
             bounds_space: None,
@@ -48,11 +49,13 @@ fn snapshot_with_ref(role: &str, available_actions: &[&str]) -> String {
             source_window_title: Some("Fixture".into()),
             source_window_bounds_hash: None,
             source_surface: crate::adapter::SnapshotSurface::Window,
+            renderer_accessibility_forced: false,
         },
         scope: crate::RefScope {
             root_ref: None,
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
+            chain: Default::default(),
         },
     });
     RefStore::new().unwrap().save_new_snapshot(&refmap).unwrap()
@@ -95,6 +98,7 @@ impl ObservationOps for StaleThenOkAdapter {
             crate::actions::capability::SET_VALUE
         ]
     );
+    crate::adapter::saved_ref_scope!(nodes: &[("button", Some("Target"), None), ("textfield", Some("Target"), None)]);
 }
 
 impl ActionOps for StaleThenOkAdapter {
@@ -156,6 +160,7 @@ impl ObservationOps for PolicyCaptureAdapter {
             offscreen: Some(false),
         }
     );
+    crate::adapter::saved_ref_scope!(nodes: &[("button", Some("Target"), None), ("textfield", Some("Target"), None)]);
 }
 
 impl ActionOps for PolicyCaptureAdapter {
@@ -204,7 +209,7 @@ fn execute_with_timeout_zero_normalizes_to_single_attempt() {
 }
 
 #[test]
-fn explicit_press_key_keeps_its_focus_fallback_policy() {
+fn headless_press_key_gets_no_implicit_focus_permission() {
     let _guard = HomeGuard::new();
     let snapshot_id = snapshot_with_ref("textfield", &["PressKey"]);
     let adapter = PolicyCaptureAdapter::new();
@@ -226,8 +231,7 @@ fn explicit_press_key_keeps_its_focus_fallback_policy() {
 
     let captured = adapter.captured.lock().unwrap();
     let policy = captured.as_ref().unwrap().policy;
-    assert!(policy.allow_focus_steal);
-    assert!(!policy.allow_cursor_move);
+    assert_eq!(policy, InteractionPolicy::headless());
 }
 
 #[test]

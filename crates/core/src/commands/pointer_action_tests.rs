@@ -58,6 +58,7 @@ fn point_ref_snapshot() -> String {
             value: None,
             description: None,
             native_id: None,
+            proof: crate::IdentityProof::Unique,
         },
         geometry: crate::RefGeometry {
             bounds_space: None,
@@ -74,11 +75,13 @@ fn point_ref_snapshot() -> String {
             source_window_title: Some("Window".into()),
             source_window_bounds_hash: None,
             source_surface: crate::adapter::SnapshotSurface::Window,
+            renderer_accessibility_forced: false,
         },
         scope: crate::RefScope {
             root_ref: None,
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
+            chain: Default::default(),
         },
     });
     store.save_new_snapshot(&refmap).unwrap()
@@ -89,7 +92,7 @@ fn point_args(snapshot_id: &str) -> crate::commands::point_resolve::PointResolve
         ref_id: Some(Box::leak(format!("@{snapshot_id}:e1").into_boxed_str())),
         xy: None,
         missing_input_message: "target required",
-        headed_requirement: crate::HeadedRequirement::None,
+        focuses_window: false,
     }
 }
 
@@ -124,6 +127,7 @@ impl ObservationOps for TerminalAfterRetryAdapter {
             .with_suggestion("Run 'snapshot' to refresh, then retry with the updated ref.")
             .with_disposition(DeliverySemantics::not_delivered()))
     }
+    crate::adapter::saved_ref_scope!("button", Some("Target"));
 }
 
 impl ActionOps for TerminalAfterRetryAdapter {}
@@ -192,6 +196,7 @@ impl ObservationOps for UnresponsiveThenReadyAdapter {
     ) -> Result<HitTestResult, AdapterError> {
         Ok(HitTestResult::ReachesTarget)
     }
+    crate::adapter::saved_ref_scope!("button", Some("Target"));
 }
 
 impl ActionOps for UnresponsiveThenReadyAdapter {}
@@ -245,12 +250,14 @@ impl ObservationOps for ZeroSizeUnscrollableAdapter {
             height: 0.0,
         }))
     }
+    crate::adapter::saved_ref_scope!("button", Some("Target"));
 }
 
 impl ActionOps for ZeroSizeUnscrollableAdapter {
     fn scroll_into_view(
         &self,
         _handle: &NativeHandle,
+        _policy: crate::InteractionPolicy,
         _lease: &crate::InteractionLease,
     ) -> Result<(), AdapterError> {
         self.scrolls.fetch_add(1, Ordering::SeqCst);

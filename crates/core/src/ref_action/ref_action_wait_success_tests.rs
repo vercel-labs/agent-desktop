@@ -27,6 +27,7 @@ fn entry() -> RefEntry {
             value: None,
             description: None,
             native_id: None,
+            proof: crate::IdentityProof::Unique,
         },
         geometry: crate::RefGeometry {
             bounds_space: None,
@@ -43,11 +44,13 @@ fn entry() -> RefEntry {
             source_window_title: None,
             source_window_bounds_hash: None,
             source_surface: crate::snapshot::snapshot_surface::SnapshotSurface::Window,
+            renderer_accessibility_forced: false,
         },
         scope: crate::RefScope {
             root_ref: None,
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
+            chain: Default::default(),
         },
     }
 }
@@ -66,6 +69,7 @@ impl ObservationOps for SuccessWithUnresponsiveProbeAdapter {
     }
 
     crate::adapter::complete_live_observation!("button", "Run", [capability::CLICK]);
+    crate::adapter::saved_ref_scope!("button", Some("Run"));
 }
 
 impl ActionOps for SuccessWithUnresponsiveProbeAdapter {
@@ -108,7 +112,6 @@ fn enrichment_never_converts_a_successful_action_into_a_failure() {
             context: &CommandContext::default(),
         },
         ActionRequest::headless(Action::Click),
-        crate::ref_action::dispatch_resolved,
     )
     .unwrap();
     assert_eq!(result.action, "click");

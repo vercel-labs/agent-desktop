@@ -1,8 +1,9 @@
 use super::*;
+use agent_desktop_core::Deadline;
 use serde_json::json;
 
-fn deadline() -> Instant {
-    Instant::now() + std::time::Duration::from_secs(1)
+fn deadline() -> Deadline {
+    Deadline::after(1000).unwrap()
 }
 
 #[test]
@@ -101,13 +102,14 @@ fn skipped_records_survive_an_expired_inventory_deadline() {
     })).unwrap();
     let apps_error = apps_from_json_with(
         &bytes,
-        Instant::now(),
+        Deadline::after(0).unwrap(),
         |_| true,
         true,
         |_| panic!("expired deadline must stop before identity reads"),
     )
     .unwrap_err();
-    let owners_error = window_owner_snapshot_from_json(&bytes, Instant::now()).unwrap_err();
+    let owners_error =
+        window_owner_snapshot_from_json(&bytes, Deadline::after(0).unwrap()).unwrap_err();
     for error in [apps_error, owners_error] {
         assert_eq!(error.code, ErrorCode::Timeout);
         assert_eq!(error.details.unwrap()["skipped"][0]["pid"], 11);
@@ -131,6 +133,10 @@ fn skipped_records_preserve_matching_apps_and_retry_missing_names() {
         )
     };
     let apps = crate::system::app::app_inventory::scoped_apps_from_sources(
+        agent_desktop_core::AppInventoryQuery::Exact {
+            name: "Finder",
+            bundle_id: None,
+        },
         capture("Finder"),
         Ok(Vec::new()),
     )
@@ -138,13 +144,17 @@ fn skipped_records_preserve_matching_apps_and_retry_missing_names() {
     assert_eq!(apps[0].name, "Finder");
     let mut attempts = 0_u64;
     let error = crate::system::app::app_inventory::stabilize_apps_until(
-        Instant::now() + std::time::Duration::from_secs(5),
+        Deadline::after(5000).unwrap(),
         || {
             attempts += 1;
             if attempts == 3 {
                 return Err(AdapterError::timeout("macOS app inventory timed out"));
             }
             crate::system::app::app_inventory::scoped_apps_from_sources(
+                agent_desktop_core::AppInventoryQuery::Exact {
+                    name: "Missing",
+                    bundle_id: None,
+                },
                 capture("Missing"),
                 Ok(Vec::new()),
             )
@@ -215,5 +225,103 @@ fn conflicting_workspace_records_remain_incomplete() {
         )
         .unwrap();
         assert!(require_complete(&inventory.skipped).is_err(), "{field}");
+    }
+}
+
+#[test]
+fn complete_inventory_skips_an_app_whose_process_is_gone() {
+    let bytes = br#"{
+        "applications":[
+            {"name":"Finder","pid":10,"launch_time":100.25,"activation_policy":"regular"},
+            {"name":"Preview","pid":14192,"launch_time":null,"activation_policy":"regular"},
+            {"name":"Safari","pid":12,"launch_time":102.75,"activation_policy":"regular"}
+        ],
+        "frontmost_pid":10,
+        "frontmost_launch_time":100.25
+    }"#;
+    let inventory = apps_inventory_from_json_with(
+        bytes,
+        deadline(),
+        |_| true,
+        true,
+        |pid| Ok((pid != 14192).then(|| format!("instance-{pid}"))),
+    )
+    .unwrap();
+
+    assert_eq!(
+        inventory
+            .apps
+            .iter()
+            .map(|app| u32::from(app.pid))
+            .collect::<Vec<_>>(),
+        [10, 12]
+    );
+    require_complete(&inventory.skipped).unwrap();
+}
+
+#[test]
+fn scoped_lookup_skips_a_gone_duplicate_of_a_live_app() {
+    let bytes = br#"{
+        "applications":[
+            {"name":"Preview","pid":10,"launch_time":100.25,"activation_policy":"regular"},
+            {"name":"Preview","pid":14192,"launch_time":null,"activation_policy":"regular"},
+            {"name":"Other","pid":12,"launch_time":102.75,"activation_policy":"regular"}
+        ],
+        "frontmost_pid":10,
+        "frontmost_launch_time":100.25
+    }"#;
+    let inventory = apps_inventory_from_json_with(
+        bytes,
+        deadline(),
+        |app| app.name == "Preview",
+        false,
+        |pid| Ok((pid != 14192).then(|| format!("instance-{pid}"))),
+    )
+    .unwrap();
+
+    assert_eq!(
+        inventory
+            .apps
+            .iter()
+            .map(|app| u32::from(app.pid))
+            .collect::<Vec<_>>(),
+        [10]
+    );
+    require_complete(&inventory.skipped).unwrap();
+}
+
+#[test]
+fn a_processless_record_blocks_only_the_lookups_it_could_answer() {
+    use agent_desktop_core::AppInventoryQuery::{All, Exact, NameOrAlias};
+    let safari = json!({"pid":-1,"field":"pid","name":"Safari","bundle_id":"com.apple.Safari","executable":"Safari"});
+    let nameless = json!({"pid":-1,"field":"pid"});
+    let no_bundle = json!({"pid":-1,"field":"pid","name":"Safari","executable":"Safari"});
+    let exact = |name, bundle_id| Exact { name, bundle_id };
+    let blocked = |record: &serde_json::Value, query| {
+        require_complete_for(std::slice::from_ref(record), query).is_err()
+    };
+    for (query, blocks) in [
+        (NameOrAlias("Calculator"), false),
+        (NameOrAlias("Safari"), true),
+        (NameOrAlias("Saf"), true),
+        (NameOrAlias("safari"), true),
+        (NameOrAlias("com.apple.Safari"), true),
+        (exact("Calculator", None), false),
+        (exact("Safari", Some("com.apple.Safari")), true),
+        (exact("Safari", Some("com.example.Other")), false),
+        (All, true),
+    ] {
+        assert_eq!(blocked(&safari, query), blocks, "{query:?}");
+    }
+    assert!(blocked(
+        &no_bundle,
+        exact("Safari", Some("com.apple.Safari"))
+    ));
+    assert!(!blocked(
+        &no_bundle,
+        exact("Calculator", Some("com.apple.calculator"))
+    ));
+    for query in [NameOrAlias("Calculator"), All] {
+        assert!(blocked(&nameless, query), "{query:?}");
     }
 }

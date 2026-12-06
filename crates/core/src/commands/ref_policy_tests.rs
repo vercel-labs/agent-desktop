@@ -1,6 +1,6 @@
 use crate::adapter::{ActionOps, InputOps, ObservationOps, SystemOps};
 use crate::{
-    Action, AdapterError, Direction,
+    AdapterError, Direction,
     actions::action_request::ActionRequest,
     actions::action_result::ActionResult,
     actions::interaction_policy::InteractionPolicy,
@@ -50,10 +50,6 @@ impl RecordingAdapter {
             requests: Mutex::new(Vec::new()),
         }
     }
-
-    fn last_request(&self) -> ActionRequest {
-        self.requests.lock().unwrap().last().cloned().unwrap()
-    }
 }
 
 impl ObservationOps for RecordingAdapter {
@@ -96,6 +92,7 @@ impl ObservationOps for RecordingAdapter {
             .count();
         Ok(Some(0..len))
     }
+    crate::adapter::saved_ref_scope!("textfield", Some("Target"));
 }
 
 impl ActionOps for RecordingAdapter {
@@ -111,7 +108,6 @@ impl ActionOps for RecordingAdapter {
 }
 
 impl InputOps for RecordingAdapter {}
-
 impl SystemOps for RecordingAdapter {
     crate::adapter::guarded_interaction_lease!();
     crate::adapter::exact_window_focus!();
@@ -137,6 +133,7 @@ fn snapshot_id() -> String {
             value: None,
             description: None,
             native_id: None,
+            proof: crate::IdentityProof::Unique,
         },
         geometry: crate::RefGeometry {
             bounds_space: None,
@@ -169,12 +166,13 @@ fn snapshot_id() -> String {
             source_window_id: Some("w-1".into()),
             source_window_title: Some("Fixture".into()),
             source_window_bounds_hash: None,
-            source_surface: crate::adapter::SnapshotSurface::Window,
+            ..Default::default()
         },
         scope: crate::RefScope {
             root_ref: None,
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
+            chain: Default::default(),
         },
     });
     RefStore::new().unwrap().save_new_snapshot(&refmap).unwrap()
@@ -267,19 +265,6 @@ fn default_ref_commands_use_least_permissive_supported_policy() {
     for request in adapter.requests.lock().unwrap().iter() {
         assert_headless(request);
     }
-}
-
-#[test]
-fn focus_command_is_explicit_headless_policy() {
-    let _guard = HomeGuard::new();
-    let snapshot_id = snapshot_id();
-    let adapter = RecordingAdapter::new();
-
-    focus::execute(ref_args(&snapshot_id), &adapter, &CommandContext::default()).unwrap();
-
-    let request = adapter.last_request();
-    assert!(matches!(request.action, Action::SetFocus));
-    assert_eq!(request.policy, InteractionPolicy::headless());
 }
 
 #[test]

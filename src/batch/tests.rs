@@ -119,6 +119,16 @@ fn rejects_version_args_after_json_flag_removal() {
 }
 
 #[test]
+fn launch_and_close_app_reject_a_missing_app_during_preparation() {
+    for command in ["launch", "close-app"] {
+        let err = parse_command(item(command, serde_json::json!({})))
+            .expect_err("an app-less launch or close-app must fail before any entry runs");
+        assert_eq!(err.code(), "INVALID_ARGS");
+        assert!(parse_command(item(command, serde_json::json!({ "app": "X" }))).is_ok());
+    }
+}
+
+#[test]
 fn stop_on_error_halts_after_first_failure() {
     let args = BatchArgs {
         commands_json: serde_json::json!([
@@ -316,6 +326,47 @@ fn session_batch_end_parses_id() {
             other => panic!("unexpected action: {other:?}"),
         },
         other => panic!("unexpected command: {other:?}"),
+    }
+}
+
+#[test]
+fn text_batch_requires_json_values_and_rejects_cli_stdin() {
+    let reference = "@s8f3k2p9:e1";
+    for (command, field) in [("type", "text"), ("set-value", "value")] {
+        for text in ["", "legacy"] {
+            for args in [
+                serde_json::json!({ "ref_id": reference, (field): text }),
+                serde_json::json!([reference, text]),
+            ] {
+                let value = match parse_command(item(command, args)).unwrap() {
+                    Commands::Type(args) => args.text,
+                    Commands::SetValue(args) => args.value,
+                    _ => panic!("unexpected text command"),
+                };
+                assert_eq!(value.as_deref(), Some(text));
+            }
+        }
+        for args in [
+            serde_json::json!({ "ref_id": reference }),
+            serde_json::json!({ "ref_id": reference, (field): null }),
+            serde_json::json!([reference]),
+            serde_json::json!([reference, null]),
+            serde_json::json!([reference, 42]),
+        ] {
+            assert!(parse_command(item(command, args)).is_err());
+        }
+    }
+    for (command, field) in [
+        ("type", "text"),
+        ("set-value", "value"),
+        ("clipboard-set", "text"),
+    ] {
+        let mut args = serde_json::json!({ (field): "text", "stdin": true });
+        if command != "clipboard-set" {
+            args["ref_id"] = serde_json::json!(reference);
+        }
+        let error = parse_command(item(command, args)).unwrap_err();
+        assert!(error.to_string().contains("CLI-only"));
     }
 }
 

@@ -1,6 +1,6 @@
 use agent_desktop_core::{
-    AdapterError, Deadline, LocatorEvidence, ObservationRoot, ProcessId, RefEntry, WindowInfo,
-    WindowState,
+    AdapterError, Deadline, LocatorEvidence, ObservationRoot, ProcessId, RefEntry, SnapshotSurface,
+    WindowInfo, WindowState,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -9,15 +9,8 @@ use crate::tree::name_evidence::LabelOutcome;
 use crate::tree::properties::property_ids::TreeProperty;
 use crate::tree::properties::{ElementProperties, PropertyOutcome};
 use crate::tree::walk::walker::{
-    NodeKey, TreeSource, WalkBudget, WalkOutcome, walk_from_root, walk_vocabulary,
+    NodeKey, TreeSource, WalkBudget, WalkOutcome, walk_from_root, walk_node_evidence,
 };
-#[cfg(target_os = "windows")]
-use crate::tree::{
-    element::UIAElement, resolve::resolve_search::enumerate_children,
-    walk::walker_source::UiaTreeSource,
-};
-#[cfg(target_os = "windows")]
-use std::ops::ControlFlow;
 
 /// The benign end-of-list pair A14-3 measured: `code() == 0` with `result()`
 /// `None`, on both build 17763 and build 26100.
@@ -25,7 +18,7 @@ pub(crate) const EXHAUSTION: UiaFailure = UiaFailure::Sentinel(ERR_NONE);
 
 /// The real enumeration fault A14-4 measured: descent against a provider whose
 /// process has gone away returns `E_FAIL` with `result()` `Some`.
-pub(crate) const E_FAIL: i32 = 0x8000_4005_u32 as i32;
+pub(crate) use crate::system::runtime::hresult::E_FAIL;
 pub(crate) const REAL_FAILURE: UiaFailure = UiaFailure::Hresult(E_FAIL);
 
 /// The nodes on which each enumeration step should fail, or answer slowly,
@@ -36,6 +29,15 @@ struct EnumerationFaults {
     first_child: HashSet<i32>,
     next_sibling: HashSet<i32>,
     first_child_delay: HashMap<i32, std::time::Duration>,
+    refreshed_to: HashMap<i32, i32>,
+    refresh_failing: HashSet<i32>,
+}
+
+/// What each node reads, and whether the walk's owning window is minimized.
+#[derive(Default)]
+struct NodeReads {
+    by_node: HashMap<i32, Vec<(TreeProperty, PropertyOutcome)>>,
+    owner_minimized: bool,
 }
 
 /// An in-memory enumerator that answers on the same trait the live UI
@@ -49,10 +51,15 @@ pub(crate) struct FakeTree {
     unkeyed: HashSet<i32>,
     wrappers: HashSet<i32>,
     faults: EnumerationFaults,
-    reads: HashMap<i32, Vec<(TreeProperty, PropertyOutcome)>>,
+    reads: NodeReads,
 }
 
 impl FakeTree {
+    pub(crate) fn in_minimized_window(mut self) -> Self {
+        self.reads.owner_minimized = true;
+        self
+    }
+
     pub(crate) fn with_children(mut self, parent: i32, children: &[i32]) -> Self {
         if let Some(first) = children.first() {
             self.first.insert(parent, *first);
@@ -95,7 +102,7 @@ impl FakeTree {
     /// Without this the fake answered every node with an empty read set, which
     /// is why `states` could not be asserted through the walk at all.
     pub(crate) fn reading(mut self, node: i32, reads: &[(TreeProperty, PropertyOutcome)]) -> Self {
-        self.reads.insert(node, reads.to_vec());
+        self.reads.by_node.insert(node, reads.to_vec());
         self
     }
 
@@ -120,6 +127,18 @@ impl FakeTree {
     /// element repeats on any root-to-node path.
     pub(crate) fn looping_siblings(mut self, node: i32) -> Self {
         self.next.insert(node, node);
+        self
+    }
+
+    /// Makes a re-read of `node` answer as `fresh`, which is what a list that
+    /// re-ordered between two reads looks like from the client side.
+    pub(crate) fn refreshing_to(mut self, node: i32, fresh: i32) -> Self {
+        self.faults.refreshed_to.insert(node, fresh);
+        self
+    }
+
+    pub(crate) fn failing_to_refresh(mut self, node: i32) -> Self {
+        self.faults.refresh_failing.insert(node);
         self
     }
 
@@ -148,6 +167,13 @@ impl TreeSource for FakeTree {
         self.next.get(node).copied().ok_or(EXHAUSTION)
     }
 
+    fn refreshed(&self, node: &i32) -> Result<i32, UiaFailure> {
+        if self.faults.refresh_failing.contains(node) {
+            return Err(REAL_FAILURE);
+        }
+        Ok(self.faults.refreshed_to.get(node).copied().unwrap_or(*node))
+    }
+
     fn identity(&self, node: &i32) -> NodeKey {
         if self.unkeyed.contains(node) {
             return NodeKey::Unavailable;
@@ -160,14 +186,15 @@ impl TreeSource for FakeTree {
     }
 
     fn evidence(&self, node: &i32) -> (ElementProperties, LocatorEvidence, u64) {
-        let properties =
-            ElementProperties::from_reads(self.reads.get(node).cloned().unwrap_or_default());
-        let vocabulary = walk_vocabulary(&properties, &LabelOutcome::Unlabelled);
-        (
-            properties.clone(),
-            properties.locator_evidence(vocabulary),
-            0,
-        )
+        let properties = ElementProperties::from_reads(
+            self.reads.by_node.get(node).cloned().unwrap_or_default(),
+        );
+        let (properties, evidence) = walk_node_evidence(
+            properties,
+            &LabelOutcome::Unlabelled,
+            self.reads.owner_minimized,
+        );
+        (properties, evidence, 0)
     }
 
     fn is_web_wrapper(&self, node: &i32, _properties: &ElementProperties) -> bool {
@@ -195,6 +222,7 @@ pub(crate) fn ref_entry(role: &str) -> RefEntry {
             value: None,
             description: None,
             native_id: None,
+            proof: agent_desktop_core::IdentityProof::Unproven,
         },
         geometry: agent_desktop_core::RefGeometry {
             bounds_space: None,
@@ -211,11 +239,13 @@ pub(crate) fn ref_entry(role: &str) -> RefEntry {
             source_window_title: None,
             source_window_bounds_hash: None,
             source_surface: agent_desktop_core::SnapshotSurface::Window,
+            renderer_accessibility_forced: false,
         },
         scope: agent_desktop_core::RefScope {
             root_ref: None,
             path_is_absolute: false,
             path: agent_desktop_core::refs::RefPath::default(),
+            chain: Default::default(),
         },
     }
 }
@@ -237,8 +267,16 @@ pub(crate) fn window() -> WindowInfo {
 }
 
 pub(crate) fn walk(fake: &FakeTree, budget: WalkBudget) -> WalkOutcome {
+    walk_on_surface(fake, SnapshotSurface::Window, budget)
+}
+
+pub(crate) fn walk_on_surface(
+    fake: &FakeTree,
+    surface: SnapshotSurface,
+    budget: WalkBudget,
+) -> WalkOutcome {
     let window = window();
-    walk_from_root(fake, &1, &ObservationRoot::Window(&window), budget)
+    walk_from_root(fake, &1, &ObservationRoot::Window(&window), surface, budget)
         .expect("the walk assembles an observation")
 }
 
@@ -246,116 +284,13 @@ pub(crate) fn walk(fake: &FakeTree, budget: WalkBudget) -> WalkOutcome {
 /// error the caller receives can be asserted.
 pub(crate) fn walk_expecting_failure(fake: &FakeTree, budget: WalkBudget) -> AdapterError {
     let window = window();
-    walk_from_root(fake, &1, &ObservationRoot::Window(&window), budget)
-        .err()
-        .expect("the walk was expected to fail")
-}
-
-#[cfg(target_os = "windows")]
-#[derive(Clone, Copy)]
-struct ScanLimits<'a> {
-    budget: &'a WalkBudget,
-    max_depth: u8,
-}
-
-/// Depth-first, index-path-tracked search for the first node whose evidence
-/// `visit` accepts, stopping there and reporting the path that reaches it.
-///
-/// Every resolver test that needs to locate one fixture node by predicate
-/// re-implemented this recursion by hand; only the predicate and the value
-/// built on a match differ between them, so both live here once. A child
-/// enumeration failure anywhere aborts the whole search, as it does in the
-/// production search this mirrors (`resolve_search::enumerate_children`
-/// propagates the error with `?`).
-#[cfg(target_os = "windows")]
-pub(crate) fn scan_subtree<T>(
-    source: &UiaTreeSource,
-    root: &UIAElement,
-    budget: &WalkBudget,
-    max_depth: u8,
-    visit: &mut impl FnMut(&[usize], ElementProperties, LocatorEvidence, u64) -> ControlFlow<T>,
-) -> Result<Option<T>, AdapterError> {
-    scan_at(
-        source,
-        root,
-        ScanLimits { budget, max_depth },
-        &mut Vec::new(),
-        visit,
+    walk_from_root(
+        fake,
+        &1,
+        &ObservationRoot::Window(&window),
+        SnapshotSurface::Window,
+        budget,
     )
-}
-
-#[cfg(target_os = "windows")]
-fn scan_at<T>(
-    source: &UiaTreeSource,
-    element: &UIAElement,
-    limits: ScanLimits<'_>,
-    prefix: &mut Vec<usize>,
-    visit: &mut impl FnMut(&[usize], ElementProperties, LocatorEvidence, u64) -> ControlFlow<T>,
-) -> Result<Option<T>, AdapterError> {
-    if prefix.len() >= limits.max_depth as usize {
-        return Ok(None);
-    }
-    let (properties, evidence, failed) = source.evidence(element);
-    if let ControlFlow::Break(value) = visit(prefix, properties, evidence, failed) {
-        return Ok(Some(value));
-    }
-    let mut ignored = false;
-    let children = enumerate_children(source, element, limits.budget, &mut ignored)?;
-    for (index, child) in children.iter().enumerate() {
-        prefix.push(index);
-        let found = scan_at(source, child, limits, prefix, visit)?;
-        prefix.pop();
-        if found.is_some() {
-            return Ok(found);
-        }
-    }
-    Ok(None)
-}
-
-/// Depth-first visit of every node in the subtree, index path included,
-/// tolerating a child-enumeration failure by simply not descending past it -
-/// the rest of the tree is still worth cataloguing.
-///
-/// The counterpart to `scan_subtree` for the tests that build a catalogue or
-/// a collection instead of stopping at a first match: `visit` decides what,
-/// if anything, to keep by closing over its own accumulator.
-#[cfg(target_os = "windows")]
-pub(crate) fn walk_all(
-    source: &UiaTreeSource,
-    root: &UIAElement,
-    budget: &WalkBudget,
-    max_depth: u8,
-    visit: &mut impl FnMut(&[usize], LocatorEvidence),
-) {
-    walk_all_at(
-        source,
-        root,
-        ScanLimits { budget, max_depth },
-        &mut Vec::new(),
-        visit,
-    );
-}
-
-#[cfg(target_os = "windows")]
-fn walk_all_at(
-    source: &UiaTreeSource,
-    element: &UIAElement,
-    limits: ScanLimits<'_>,
-    prefix: &mut Vec<usize>,
-    visit: &mut impl FnMut(&[usize], LocatorEvidence),
-) {
-    if prefix.len() >= limits.max_depth as usize {
-        return;
-    }
-    let (_, evidence, _) = source.evidence(element);
-    visit(prefix, evidence);
-    let mut ignored = false;
-    let Ok(children) = enumerate_children(source, element, limits.budget, &mut ignored) else {
-        return;
-    };
-    for (index, child) in children.iter().enumerate() {
-        prefix.push(index);
-        walk_all_at(source, child, limits, prefix, visit);
-        prefix.pop();
-    }
+    .err()
+    .expect("the walk was expected to fail")
 }

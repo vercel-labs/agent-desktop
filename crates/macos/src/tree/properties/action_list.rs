@@ -1,5 +1,6 @@
 use super::capabilities::{copy_action_names_with_status, is_attr_settable_with_status};
 use crate::tree::AXElement;
+use agent_desktop_core::Deadline;
 use agent_desktop_core::actions::capability;
 
 #[cfg(target_os = "macos")]
@@ -33,19 +34,22 @@ impl Default for AvailableActionsRead {
     }
 }
 
+/// Reads the capabilities `el` publishes. The flag is true when the only
+/// reason it is clickable is an enabled container that selects it, which
+/// makes it enabled whatever its own `AXEnabled` says.
 #[cfg(target_os = "macos")]
 pub(crate) fn read_platform_available_actions(
     el: &AXElement,
     role: &str,
     attrs: &crate::tree::NodeAttrs,
-    deadline: std::time::Instant,
+    deadline: Deadline,
     usage: &mut crate::tree::observation_usage::ObservationUsage,
-) -> AvailableActionsRead {
+) -> (AvailableActionsRead, bool) {
     let mut read = AvailableActionsRead::default();
     if crate::tree::locator_deadline::remaining(deadline).is_err() {
         read.complete = false;
         read.deadline_exhausted = true;
-        return read;
+        return (read, false);
     }
     let native_actions = copy_action_names_with_status(el, deadline, usage);
     if let Some(error) = native_actions.error {
@@ -55,21 +59,30 @@ pub(crate) fn read_platform_available_actions(
     let has = |name: &str| ax_actions.iter().any(|a| a == name);
 
     let publishes_activation = PRIMARY_ACTIVATION_ACTIONS.iter().any(|name| has(name));
+    let mut enabled_by_container = false;
     if publishes_activation {
         push_unique(&mut read.actions, capability::CLICK);
         if crate::tree::roles::is_toggleable_role(role) {
             push_unique(&mut read.actions, capability::TOGGLE);
         }
-    } else if crate::actions::select::container_select::role_activates_by_selection(role)
-        && read_settable(
+    } else if crate::actions::select::container_select::role_activates_by_selection(role) {
+        let own = read_settable(
             el,
             crate::actions::select::container_select::SELECTED,
             deadline,
             &mut read,
         )
-        .unwrap_or(false)
-    {
-        push_unique(&mut read.actions, capability::CLICK);
+        .unwrap_or(false);
+        enabled_by_container = !own
+            && super::selection_owner::container_selection(
+                el,
+                deadline,
+                &mut read,
+                &mut usage.selection_verdicts,
+            ) == Some(true);
+        if own || enabled_by_container {
+            push_unique(&mut read.actions, capability::CLICK);
+        }
     }
     if has("AXShowMenu") && role_allows_context_menu_action(role) {
         push_unique(&mut read.actions, capability::RIGHT_CLICK);
@@ -77,13 +90,17 @@ pub(crate) fn read_platform_available_actions(
     if has("AXScrollToVisible") {
         push_unique(&mut read.actions, capability::SCROLL_TO);
     }
-    if has_scroll_mechanism(&has, attrs.has_scrollbars) {
+    if has_scroll_mechanism(&has, attrs.has_scrollbars()) {
         push_unique(&mut read.actions, capability::SCROLL);
     }
     let value_settable = value_settable(role, attrs.states.control.readonly, || {
         read_settable(el, kAXValueAttribute, deadline, &mut read)
     });
-    if has("AXIncrement") || has("AXDecrement") || value_settable {
+    if has("AXIncrement")
+        || has("AXDecrement")
+        || value_settable
+        || cell_opens_editor(role, has("AXPress"))
+    {
         push_unique(&mut read.actions, capability::SET_VALUE);
     }
     if (role == "combobox" && value_settable) || role_supports_collection_select(role) {
@@ -102,19 +119,21 @@ pub(crate) fn read_platform_available_actions(
     if (role_may_expand(role)
         && read_settable(el, "AXExpanded", deadline, &mut read).unwrap_or(false))
         || (has("AXPress") && agent_desktop_core::tree::roles::is_expandable_role(role))
+        || (role == "treeitem"
+            && read_settable(el, "AXDisclosing", deadline, &mut read).unwrap_or(false))
     {
         push_unique(&mut read.actions, capability::EXPAND);
         push_unique(&mut read.actions, capability::COLLAPSE);
     }
 
-    read
+    (read, enabled_by_container)
 }
 
 #[cfg(target_os = "macos")]
-fn read_settable(
+pub(super) fn read_settable(
     element: &AXElement,
     attribute: &str,
-    deadline: std::time::Instant,
+    deadline: Deadline,
     read: &mut AvailableActionsRead,
 ) -> Option<bool> {
     if crate::tree::locator_deadline::remaining(deadline).is_err() {
@@ -131,7 +150,7 @@ fn read_settable(
 }
 
 #[cfg(target_os = "macos")]
-fn record_error(read: &mut AvailableActionsRead, error: i32) {
+pub(super) fn record_error(read: &mut AvailableActionsRead, error: i32) {
     if is_definitive_absence(error) {
         return;
     }
@@ -176,6 +195,13 @@ fn value_settable(
             .unwrap_or(false)
 }
 
+/// A cell that can be pressed can open an in-place editor: the first press
+/// selects it and the next one starts the edit. Such a cell takes a value
+/// through that editor, though its own value is not settable.
+fn cell_opens_editor(role: &str, pressable: bool) -> bool {
+    role == "cell" && pressable
+}
+
 fn role_may_accept_focus(role: &str) -> bool {
     agent_desktop_core::tree::roles::is_interactive_role(role)
         || matches!(
@@ -194,20 +220,6 @@ fn role_may_expand(role: &str) -> bool {
 
 fn role_may_insert_text(role: &str) -> bool {
     matches!(role, "textfield" | "combobox")
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn read_platform_available_actions(
-    _el: &AXElement,
-    _role: &str,
-    _attrs: &crate::tree::NodeAttrs,
-    _deadline: std::time::Instant,
-    _usage: &mut crate::tree::observation_usage::ObservationUsage,
-) -> AvailableActionsRead {
-    AvailableActionsRead {
-        complete: false,
-        ..AvailableActionsRead::default()
-    }
 }
 
 fn push_unique(actions: &mut Vec<String>, action: &str) {
@@ -234,6 +246,14 @@ fn has_scroll_mechanism(has: &impl Fn(&str) -> bool, has_scrollbars: bool) -> bo
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_pressable_cell_takes_a_value_through_its_editor() {
+        assert!(super::cell_opens_editor("cell", true));
+        assert!(!super::cell_opens_editor("cell", false));
+        assert!(!super::cell_opens_editor("row", true));
+        assert!(!super::cell_opens_editor("button", true));
+    }
+
     #[test]
     fn value_capability_reuses_observed_settability_and_probes_only_unknown_controls() {
         for (readonly, expected) in [(Some(true), false), (Some(false), true)] {

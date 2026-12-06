@@ -5,9 +5,11 @@ use crate::{
     context::CommandContext,
     locator::live_locator::{
         LocatorMaterialization, LocatorResolution, LocatorResolveRequest, LocatorSelection,
-        ObservationRoot, resolve_query,
+        ObservationRequest, ObservationRoot, ObservedObservation, incomplete_locator_error,
+        resolve_query, selects_tokenless_entry,
     },
     refs::RefMap,
+    refs::ref_root_read::{RootRead, read_saved_root},
     refs::refs_store::RefStore,
     snapshot,
     trace::trace_artifacts,
@@ -16,7 +18,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 const LOCATOR_TIMEOUT: Duration = Duration::from_secs(5);
-const MAX_RAW_DEPTH: u8 = 50;
+const MAX_RAW_DEPTH: u8 = crate::locator::live_locator::ObservationRequest::MAX_RAW_DEPTH;
 
 /// The traversal budget: the caller's if they set one, the shipped default
 /// otherwise. Named rather than inlined so a test exercises the same
@@ -37,36 +39,29 @@ pub(super) fn execute(
     let deadline = traversal_deadline(args)?;
     let request = resolve_request(args, deadline);
     let mut resolution = match args.root.as_deref() {
-        Some(root_ref) => {
-            let (_, local_root_ref) = crate::refs::ref_token::resolve_ref_target(root_ref)?;
-            let entry = crate::commands::helpers::load_ref_entry(root_ref, context)?;
-            let handle = adapter.resolve_element_strict(&entry, deadline)?;
-            resolve_query(
-                adapter,
-                query,
-                ObservationRoot::Element {
-                    handle: &handle,
-                    entry: &entry,
-                    root_ref: Some(&local_root_ref),
-                },
-                &request,
-            )?
-        }
+        Some(root_ref) => rooted_resolution(adapter, query, root_ref, &request, context)?,
         None => {
-            let windows = snapshot::surface_windows(
+            let owners = snapshot::surface_target::resolve_owners(
                 adapter,
                 args.app.as_deref(),
                 args.window_id.as_deref(),
                 args.surface,
                 deadline,
             )?;
-            snapshot::first_surface_owner(windows, |window| {
-                resolve_query(adapter, query, ObservationRoot::Window(window), &request)
+            snapshot::window_capture::first_surface_owner(owners, |owner| {
+                resolve_query(
+                    adapter,
+                    query,
+                    owner.observation_root(args.surface),
+                    &request,
+                )
             })?
             .1
         }
     };
-    require_complete(&resolution)?;
+    if !resolution.meta.selection_complete {
+        return Err(incomplete_locator_error(&resolution).into());
+    }
     let ref_count = resolution.refmap.as_ref().map(RefMap::len);
     let snapshot_id = match resolution.refmap.take() {
         Some(refmap) => Some(persist_refmap(context, &refmap)?),
@@ -86,6 +81,50 @@ pub(super) fn execute(
     format_response(args, query, resolution, snapshot_id.as_deref())
 }
 
+/// A rooted find draws its matches from the root's own subtree. A root with an
+/// element token is read as its subtree alone when every ref that subtree could
+/// publish carries a token too, since a token re-identifies itself. Any other
+/// root is re-identified over one complete whole-window observation - through
+/// its predicate - and the query runs scoped to that node: the refs the find
+/// publishes are then proven by the one observation it took, never by counts
+/// joined from two reads.
+fn rooted_resolution(
+    adapter: &dyn PlatformAdapter,
+    query: &LocatorQuery,
+    root_ref: &str,
+    request: &LocatorResolveRequest,
+    context: &CommandContext,
+) -> Result<LocatorResolution, AppError> {
+    let (_, local_root_ref) = crate::refs::ref_token::resolve_ref_target(root_ref)?;
+    let entry = crate::commands::helpers::load_ref_entry(root_ref, context)?;
+    crate::locator::live_locator::resolve_query_from(adapter, query, request, |deadline, _| {
+        let read = read_saved_root(
+            adapter,
+            &entry,
+            deadline,
+            |_, handle| {
+                let root = ObservationRoot::Element {
+                    handle,
+                    entry: &entry,
+                    root_ref: Some(&local_root_ref),
+                };
+                let observation =
+                    ObservationRequest::locator_for_root(query, request, root, deadline)
+                        .validate()?;
+                crate::tree::renderer_accessibility::observe_tree(adapter, root, &observation, None)
+            },
+            |tree| !selects_tokenless_entry(tree),
+        )?;
+        match read {
+            RootRead::Subtree(tree) => Ok(ObservedObservation::whole(tree)),
+            RootRead::Window(window_read) => {
+                let (_, tree, index) = *window_read;
+                ObservedObservation::under(tree, index)
+            }
+        }
+    })
+}
+
 fn resolve_request(args: &FindArgs, deadline: crate::Deadline) -> LocatorResolveRequest {
     let selection = if args.selection.count {
         LocatorSelection::Count
@@ -96,13 +135,14 @@ fn resolve_request(args: &FindArgs, deadline: crate::Deadline) -> LocatorResolve
     } else if let Some(index) = args.selection.nth {
         LocatorSelection::Nth(u32::try_from(index).unwrap_or(u32::MAX))
     } else {
-        LocatorSelection::All {
-            limit: args
-                .selection
-                .limit
-                .map_or(Some(DEFAULT_LIMIT as u32), |limit| {
-                    (limit != 0).then(|| u32::try_from(limit).unwrap_or(u32::MAX))
-                }),
+        match args.selection.limit {
+            Some(limit) if limit > 0 => {
+                LocatorSelection::Limit(u32::try_from(limit).unwrap_or(u32::MAX))
+            }
+            Some(_) => LocatorSelection::All { limit: None },
+            None => LocatorSelection::All {
+                limit: Some(DEFAULT_LIMIT as u32),
+            },
         }
     };
     LocatorResolveRequest {
@@ -116,22 +156,6 @@ fn resolve_request(args: &FindArgs, deadline: crate::Deadline) -> LocatorResolve
             LocatorMaterialization::SelectedMatches
         },
     }
-}
-
-fn require_complete(resolution: &LocatorResolution) -> Result<(), AppError> {
-    if resolution.meta.selection_complete {
-        return Ok(());
-    }
-    Err(
-        AdapterError::timeout("Locator traversal did not produce an authoritative result")
-            .with_details(json!({
-                "kind": "locator_incomplete",
-                "observed_matches": resolution.meta.total_matches,
-                "query_stats": resolution.stats,
-                "roles_present": resolution.meta.roles_present,
-            }))
-            .into(),
-    )
 }
 
 fn persist_refmap(context: &CommandContext, refmap: &RefMap) -> Result<String, AppError> {

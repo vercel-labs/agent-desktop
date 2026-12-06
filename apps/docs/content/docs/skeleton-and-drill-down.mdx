@@ -4,7 +4,7 @@ navTitle: Skeleton and drill-down
 description: Read a dense app in two passes. Take a shallow skeleton, drill into one region by ref, re-drill after a change, and scope searches the same way.
 ---
 
-A dense app, such as an Electron client or an IDE, can expose thousands of accessibility nodes. A full snapshot of it is slow, costs many tokens, and can run out of budget before it finishes. A skeleton snapshot reads only the top levels. You then drill into the one region you need with `snapshot --root`, so the cost follows the region you act on instead of the whole window.
+A dense app, such as an Electron client or an IDE, can expose thousands of accessibility nodes. A full snapshot of it is slow, costs many tokens, and can run out of budget before it finishes. A skeleton snapshot reads only the top levels. You then drill into the one region you need with `snapshot --root`, so the refs you read and act on cover that region instead of the whole window. Only macOS makes the drill read less of the window. Off macOS a drill re-identifies its root over a complete read of the window, as [Drill into a region](#drill-into-a-region) explains.
 
 ## The loop
 
@@ -17,6 +17,8 @@ A dense app, such as an Electron client or an IDE, can expose thousands of acces
 5. Verify with `wait` or `get` on a ref from the drill, or re-read the region with the same `snapshot --root`. If the action result lists a menu, sheet, or alert in `data.surfaces`, read that [surface](/desktop/surfaces) next.
 6. If another region matters, drill it. If the layout changed, or the root ref itself is `STALE_REF`, take a new skeleton.
 
+`-i` keeps only interactive nodes, so a row's static text is dropped. To tell which row a repeated button belongs to, drill that row's container with `--root` and leave out `-i`, then match the button to the label beside it.
+
 Two shortcuts skip the loop: a small app needs only `snapshot -i`, and a known target needs only `find`. See [When to skip the skeleton](#when-to-skip-the-skeleton).
 
 ## Take a skeleton
@@ -27,7 +29,7 @@ agent-desktop snapshot --app gnome-calculator --skeleton -i --compact
 
 ```json
 {
-  "version": "2.5",
+  "version": "2.7",
   "ok": true,
   "command": "snapshot",
   "data": {
@@ -64,10 +66,11 @@ agent-desktop snapshot --app gnome-calculator --skeleton -i --compact
 
 The tree above omits the unnamed wrapper groups between the window and the two drill targets. The calculator's main area is `e1`, and its header bar is `e2`.
 
-`--skeleton` changes two things:
+`--skeleton` changes three things:
 
 - **Depth is clamped to 3.** The effective depth is the smaller of `--max-depth` and 3, so a bare `--skeleton` reads three levels. Depth counts semantic levels: GTK and web wrappers can make the output nest deeper than three JSON levels.
 - **Cut containers carry `children_count`.** A container at the depth boundary lists no children. It reports how many direct children it did not expand.
+- **A table or grid that reports its size is one node.** Below the root it lists no cells at any depth. It carries `row_count`, `column_count` and `children_count`. Drill at its ref to read its cells. A table whose platform reports no size is cut by depth like any other container.
 
 Interactive elements inside the first three levels get ordinary refs. `children_count` appears on any node a depth limit cuts, not only under `--skeleton`, and with `-i` agent-desktop keeps a cut container in the output even when it has no ref.
 
@@ -90,7 +93,7 @@ agent-desktop snapshot --root @s2txcl95uvubmn:e1 -i --compact
 
 ```json
 {
-  "version": "2.5",
+  "version": "2.7",
   "ok": true,
   "command": "snapshot",
   "data": {
@@ -136,6 +139,8 @@ The tree above is trimmed to the display and two of the 31 buttons and fields th
 3. Reads the element's subtree to `--max-depth` (default 10). `--app` and `--window-id` are not used, because the ref already names its window, and `--skeleton` has no effect.
 4. Allocates refs for the subtree and writes them into the same snapshot, so `snapshot_id` does not change.
 
+Off macOS the drill re-identifies its root over a complete read of the window and counts its new refs against that same read, so a drill's refs resolve by exactly the rules the skeleton's do.
+
 The result's root is the drilled element, and `ref_count` is the whole snapshot's count: 2 skeleton refs plus 31 drill refs. New refs continue the snapshot's counter, which is why this drill starts at `e3`. The ref you drilled stays valid.
 
 ## Re-drill after a change
@@ -159,7 +164,7 @@ agent-desktop get @s2txcl95uvubmn:e11                  # inside the region: repl
 
 ```json
 {
-  "version": "2.5",
+  "version": "2.7",
   "ok": true,
   "command": "get",
   "data": { "property": "role", "ref": "@s2txcl95uvubmn:e2", "value": "group" }
@@ -168,7 +173,7 @@ agent-desktop get @s2txcl95uvubmn:e11                  # inside the region: repl
 
 ```json
 {
-  "version": "2.5",
+  "version": "2.7",
   "ok": false,
   "command": "get",
   "error": {
@@ -197,7 +202,7 @@ A drill changes a saved snapshot, so it refuses anything that could leave the sn
   <tbody>
     <tr><td><code>--root</code> with <code>--surface</code></td><td><code>INVALID_ARGS</code>, "--root cannot be combined with --surface". A ref already carries the surface it was captured from. An explicit <code>--surface window</code>, the default, is allowed.</td></tr>
     <tr><td><code>--root</code> with <code>--wait-for</code> or <code>--wait-for-gone</code></td><td><code>INVALID_ARGS</code>, "--root cannot be combined with --wait-for or --wait-for-gone". Run <code>snapshot</code> without <code>--root</code>, or omit the wait flags.</td></tr>
-    <tr><td>The read of the region is incomplete or misses the deadline</td><td><code>TIMEOUT</code>. The read happens before any write, so the saved snapshot is untouched.</td></tr>
+    <tr><td>The read of the region is incomplete or misses the deadline</td><td><code>TIMEOUT</code>. The drill reads again until a read is whole or <code>--timeout-ms</code> is spent, so a list that changes during one read does not fail at once. The message says whether the reads ran out of time (raise <code>--timeout-ms</code> or drill a narrower subtree) or the region kept changing (drill a narrower subtree). The read happens before any write, so the saved snapshot is untouched.</td></tr>
     <tr><td>The root ref is not in its snapshot, or no live element matches it</td><td><code>STALE_REF</code>. A missing snapshot is <code>SNAPSHOT_NOT_FOUND</code>.</td></tr>
     <tr><td>The ref's source window is gone</td><td><code>WINDOW_NOT_FOUND</code>. Nothing is saved.</td></tr>
   </tbody>
@@ -207,13 +212,13 @@ A drill is all or nothing. It replaces refs inside an existing snapshot, and a p
 
 ```json
 {
-  "version": "2.5",
+  "version": "2.7",
   "ok": false,
   "command": "snapshot",
   "error": {
     "code": "TIMEOUT",
     "message": "Operation exceeded its deadline",
-    "suggestion": "The target application may be busy or unresponsive",
+    "suggestion": "The operation did not finish within its deadline; retry once, and if it repeats report the timeout instead of retrying",
     "recovery": {
       "strategy": "inspect_state_then_retry_original",
       "retryable": true,
@@ -246,7 +251,7 @@ A `find` that returns matches saves its own new snapshot, and its refs are quali
 
 ```json
 {
-  "version": "2.5",
+  "version": "2.7",
   "ok": true,
   "command": "find",
   "data": {
@@ -268,13 +273,13 @@ It does not change the snapshot of the root ref you searched. `find --count` sav
 
 ## Depth with max-depth
 
-`--max-depth` limits how many levels `snapshot` reads. The default is 10, and the largest accepted value is 50:
+`--max-depth` limits how many levels `snapshot` reads. The default is 10, and the largest accepted value is 128:
 
 ```json
 {
   "code": "INVALID_ARGS",
-  "message": "max depth 60 exceeds the supported maximum of 50",
-  "suggestion": "Use a max depth of 50 or less, or drill into a subtree with snapshot --root <ref>"
+  "message": "max depth 129 exceeds the supported maximum of 128",
+  "suggestion": "Use a max depth of 128 or less, or drill into a subtree with snapshot --root <ref>"
 }
 ```
 
@@ -296,7 +301,7 @@ agent-desktop snapshot --app gtk3-widget-factory -i --compact --timeout-ms 50
 
 ```json
 {
-  "version": "2.5",
+  "version": "2.7",
   "ok": true,
   "command": "snapshot",
   "data": {

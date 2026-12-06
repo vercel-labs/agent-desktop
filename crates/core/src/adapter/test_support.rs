@@ -124,8 +124,8 @@ macro_rules! exact_window_focus {
             &self,
             _window: &$crate::WindowInfo,
             _lease: &$crate::InteractionLease,
-        ) -> Result<(), $crate::AdapterError> {
-            Ok(())
+        ) -> Result<$crate::DeliverySemantics, $crate::AdapterError> {
+            Ok($crate::DeliverySemantics::delivered_unverified())
         }
     };
 }
@@ -149,6 +149,7 @@ pub(crate) fn minimal_ref_entry(role: &str, name: Option<&str>) -> crate::RefEnt
             value: None,
             description: None,
             native_id: None,
+            proof: crate::IdentityProof::Unique,
         },
         geometry: crate::RefGeometry {
             bounds_space: None,
@@ -165,11 +166,13 @@ pub(crate) fn minimal_ref_entry(role: &str, name: Option<&str>) -> crate::RefEnt
             source_window_title: None,
             source_window_bounds_hash: None,
             source_surface: crate::SnapshotSurface::Window,
+            renderer_accessibility_forced: false,
         },
         scope: crate::RefScope {
             root_ref: None,
             path_is_absolute: false,
             path: crate::refs::RefPath::default(),
+            chain: Default::default(),
         },
     }
 }
@@ -250,12 +253,18 @@ pub(crate) fn observed_tree(
 
     fn subtree(node: crate::AccessibilityNode) -> ObservedSubtree {
         let native_id = node.identity.native_id.clone();
+        let retained = node.identity.retained_object.clone();
+        let typed = IdentifierEvidence::typed(native_id, Some(0), true)
+            .with_borrowed_name(node.identity.name_is_borrowed);
         let evidence = LocatorEvidence {
             role: LocatorField::Known(node.role),
             name: field(node.identity.name),
             description: field(node.identity.description),
             value: field(node.identity.value),
-            identifiers: IdentifierEvidence::typed(native_id, Some(0), true),
+            identifiers: match retained {
+                Some(token) => typed.with_retained_object(token),
+                None => typed,
+            },
             states: LocatorField::Known(node.presentation.states),
             ref_evidence: LocatorRefEvidence {
                 window_bounds: LocatorField::Absent,
