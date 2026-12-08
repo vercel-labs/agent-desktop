@@ -647,7 +647,10 @@ def check(repo):
                 continue
             target = os.path.realpath(os.path.join(here, lit))
             inside = target.startswith(here + os.sep)
-            in_tests = "tests" in os.path.relpath(target, os.path.realpath(repo)).split(os.sep)[:-1]
+            try:
+                in_tests = "tests" in os.path.relpath(target, os.path.realpath(repo)).split(os.sep)[:-1]
+            except ValueError:  # Windows: target is on another drive than the repo, so it cannot be under tests/
+                in_tests = False
             if not (inside or in_tests):
                 err("G11", f"{rel}: #[path = \"{lit}\"] leaves its folder; keep the file beside its declarer or under a tests/ folder")
 
@@ -1255,7 +1258,8 @@ def self_test():
                 full = os.path.join(tmp, path)
                 os.makedirs(os.path.dirname(full), exist_ok=True)
                 with open(full, "w", encoding="utf-8") as fh:
-                    fh.write(text.replace("@ABS@", tmp))
+                    # Rust string literals treat "\" as an escape, so plant a forward-slash path on Windows.
+                    fh.write(text.replace("@ABS@", tmp.replace(os.sep, "/")))
 
         CORE_OS_ALLOWLIST = set()
         LISTENER_ALLOWLIST = set()
