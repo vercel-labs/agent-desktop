@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use agent_desktop_core::{
@@ -89,6 +89,24 @@ pub(super) struct Target<'a> {
 pub(super) struct Resident {
     pub(super) image: PathBuf,
     pub(super) known_windows: HashSet<String>,
+}
+
+impl Resident {
+    /// What a launch from `executable` that a running instance may take over
+    /// looks for. The program is the image the launched process runs, which can
+    /// differ from the path it was started from: Windows 11 runs the Store
+    /// Notepad for System32's notepad.exe, and the request goes to a running
+    /// Store Notepad, whose new window counts.
+    pub(super) fn of_launch(
+        executable: &Path,
+        pid: ProcessId,
+        known_windows: HashSet<String>,
+    ) -> Self {
+        Self {
+            image: image_of(pid).unwrap_or_else(|| executable.to_path_buf()),
+            known_windows,
+        }
+    }
 }
 
 /// The ids of the windows open now, or `None` when the desktop could not be
