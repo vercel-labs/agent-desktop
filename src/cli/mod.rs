@@ -94,7 +94,9 @@ pub(crate) enum Commands {
     Drag(DragCliArgs),
     #[command(about = "Move cursor to absolute screen coordinates (requires --headed)")]
     MouseMove(MouseMoveArgs),
-    #[command(about = "Click at absolute screen coordinates (requires --headed)")]
+    #[command(
+        about = "Click at absolute screen coordinates (requires --headed), or at a window-relative point with --window-id and --window-xy (headless)"
+    )]
     MouseClick(MouseClickArgs),
     #[command(
         about = "Press mouse button at coordinates (fails closed in stateless mode; use mouse-click or drag)"
@@ -133,7 +135,7 @@ pub(crate) enum Commands {
     #[command(about = "List accessibility surfaces for an app (window, menu, sheet ...)")]
     ListSurfaces(ListSurfacesArgs),
     #[command(
-        about = "Open a shell surface (start-menu, taskbar, dock, menu-bar-extras ...) and return the window it presents, if any"
+        about = "Open a shell surface (on macOS, notification-center) and return the window it presents, if any"
     )]
     OpenSystemSurface(OpenSystemSurfaceArgs),
     #[command(about = "List notifications from Notification Center")]

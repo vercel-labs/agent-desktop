@@ -120,6 +120,7 @@ pub(super) fn get(
         get_command::GetArgs {
             ref_id: args.ref_id,
             property: parse_get_property(&args.property)?,
+            timeout_ms: args.timeout_ms,
         },
         adapter,
         context,
@@ -135,6 +136,7 @@ pub(super) fn is(
         is_command::IsArgs {
             ref_id: args.ref_id,
             property: parse_is_property(&args.property)?,
+            timeout_ms: args.timeout_ms,
         },
         adapter,
         context,
