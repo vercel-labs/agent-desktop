@@ -232,7 +232,7 @@ fn classify_missing_or_inaccessible(
 }
 
 #[cfg(target_os = "macos")]
-fn process_identity_permission_error(pid: i32, error: std::io::Error) -> AdapterError {
+pub(crate) fn process_identity_permission_error(pid: i32, error: std::io::Error) -> AdapterError {
     AdapterError::new(
         ErrorCode::PermDenied,
         format!("Permission denied reading process identity for pid {pid}"),

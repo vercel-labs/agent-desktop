@@ -82,7 +82,7 @@ pub(crate) fn capture_once(
     Ok(records)
 }
 
-fn stabilize_records_until(
+pub(super) fn stabilize_records_until(
     deadline: Deadline,
     mut capture: impl FnMut() -> Result<Vec<WindowRecord>, AdapterError>,
 ) -> Result<Vec<WindowRecord>, AdapterError> {

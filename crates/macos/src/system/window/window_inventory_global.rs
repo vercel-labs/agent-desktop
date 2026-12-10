@@ -51,7 +51,7 @@ fn capture_global_once(
         focused_only,
         || crate::system::app::workspace_apps::window_owner_snapshot_until(deadline),
         |eligible_pids| {
-            crate::system::window::cg_window::window_records_until(
+            crate::system::window::cg_window_inventory::inventory_window_records_until(
                 deadline,
                 crate::system::window::cg_window::WindowRecordScope::Pids(eligible_pids),
             )
