@@ -72,6 +72,8 @@ run_parallel_gates() {
         "Policy lane separation"
         "No application names in runtime source"
         "CI workflow and cache hygiene"
+        "Agent docs and docs-site contracts"
+        "Agent-facing prose rules"
     )
     local -a pids=()
 
@@ -84,6 +86,10 @@ run_parallel_gates() {
     scripts/check-no-app-names.sh > "$log_dir/3.log" 2>&1 &
     pids+=("$!")
     "$python" -I scripts/check_ci_hygiene.py > "$log_dir/4.log" 2>&1 &
+    pids+=("$!")
+    "$python" -I scripts/check_agent_docs.py > "$log_dir/5.log" 2>&1 &
+    pids+=("$!")
+    "$python" -I scripts/check_prose.py > "$log_dir/6.log" 2>&1 &
     pids+=("$!")
 
     failed=0
@@ -114,6 +120,8 @@ quick() {
     run_parallel_gates "$python"
     run "cargo fmt --all -- --check" cargo fmt --all -- --check
     run "cargo clippy ${HOST_PACKAGES[*]} --all-targets" cargo clippy "${HOST_PACKAGES[@]}" --all-targets -- -D warnings
+    run "Skill claims against the CLI and header" scripts/cargo-test-isolated-home.sh test -p agent-desktop --bin agent-desktop skill_claim
+    run "Rustdoc warnings" env RUSTDOCFLAGS="-D warnings" cargo doc --no-deps "${HOST_PACKAGES[@]}"
     run "cargo test --lib" scripts/cargo-test-isolated-home.sh test "${HOST_PACKAGES[@]}" --lib
 }
 
