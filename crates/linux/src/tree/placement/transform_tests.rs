@@ -1,6 +1,34 @@
 use super::*;
 use crate::tree::test_support::helpers::{rect, x11_client};
 
+impl Calibration {
+    pub(crate) fn for_test(steps: u8, origin: (i32, i32), space: Space) -> Self {
+        let Transform::Calibrated(identity) = Transform::shell_identity() else {
+            unreachable!("the shell identity is calibrated");
+        };
+        Self {
+            scale: Quarter::new(steps).expect("a quarter step"),
+            origin,
+            space,
+            epoch: SurfaceEpoch {
+                frame: Extents {
+                    x: origin.0,
+                    y: origin.1,
+                    width: 0,
+                    height: 0,
+                },
+                ..identity.epoch
+            },
+        }
+    }
+}
+
+impl Transform {
+    pub(crate) fn at_for_test(steps: u8, origin: (i32, i32), space: Space) -> Self {
+        Self::Calibrated(Calibration::for_test(steps, origin, space))
+    }
+}
+
 fn client(id: u32, bounds: Extents, shadow: (i32, i32, i32, i32)) -> X11Client {
     X11Client {
         pid: Some(1),
@@ -213,4 +241,47 @@ fn a_hit_test_scale_is_given_only_for_the_epoch_the_point_was_aimed_through() {
     assert_eq!(aimed.scale_in(Some(&epoch)), Quarter::new(8));
     assert_eq!(moved.scale_in(Some(&epoch)), None);
     assert_eq!(moved.scale_in(None), Quarter::new(8));
+}
+
+#[test]
+fn a_stage_origin_that_overflows_is_not_calibrated() {
+    let frame = rect(i32::MAX, 0, 800, 600);
+    assert_eq!(
+        Transform::on_stage(
+            1,
+            StagePlace {
+                frame,
+                space: frame
+            },
+            (-1, 0)
+        ),
+        None
+    );
+}
+
+#[test]
+fn a_native_wayland_window_that_moved_is_another_epoch() {
+    let place = StagePlace {
+        frame: rect(458, 124, 700, 520),
+        space: rect(397, 69, 822, 642),
+    };
+    let moved = StagePlace {
+        frame: rect(459, 124, 700, 520),
+        space: rect(398, 69, 822, 642),
+    };
+    let aimed = Transform::on_stage(1, place, (0, 0)).expect("stage transform");
+    let epoch = aimed.calibration().expect("calibrated").epoch();
+    assert_eq!(aimed.scale_in(Some(&epoch)), Some(Quarter::UNIT));
+    assert_eq!(
+        Transform::on_stage(1, moved, (0, 0))
+            .expect("stage transform")
+            .scale_in(Some(&epoch)),
+        None
+    );
+    assert_eq!(
+        Transform::on_stage(2, place, (0, 0))
+            .expect("stage transform")
+            .scale_in(Some(&epoch)),
+        None
+    );
 }

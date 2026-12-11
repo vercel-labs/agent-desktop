@@ -1,6 +1,6 @@
 use super::{PopupPosition, position_of};
 use crate::tree::observe::node_evidence::{NodeEvidence, evidence_for};
-use crate::tree::placement::Placement;
+use crate::tree::placement::{Placement, WaylandStage};
 use crate::tree::properties::toolkit_id::ToolkitId;
 use crate::tree::test_support::helpers::{read_of, rect};
 use crate::tree::vocabulary::role_numbers::PUSH_BUTTON;
@@ -82,7 +82,7 @@ fn a_popup_whose_place_was_not_read_is_not_called_closed() {
 #[test]
 fn a_session_that_cannot_place_popups_does_not_call_an_open_one_closed() {
     let placement = Placement {
-        wayland_unplaced: true,
+        wayland: WaylandStage::Unplaced,
         ..popup_placement()
     };
     assert_eq!(

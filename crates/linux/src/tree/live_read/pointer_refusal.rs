@@ -12,8 +12,8 @@ use crate::tree::atspi_element;
 use crate::tree::live_read::reader_scope::with_reader;
 use crate::tree::live_read::{BusReader, read_live};
 use crate::tree::observe::node_evidence::NodeEvidence;
-use crate::tree::placement::Placement;
 use crate::tree::placement::transform::{Transform, Uncalibrated};
+use crate::tree::placement::{Placement, WaylandStage};
 use crate::tree::properties::field::ReadPurpose;
 use crate::tree::resolve::resolve_errors::window_tied;
 use agent_desktop_core::Rect;
@@ -38,7 +38,9 @@ pub(crate) fn refusal_of(node: &NodeEvidence, placed: &Placement) -> Option<Adap
             Some(display_mapping(Uncalibrated::NoNativeEvidence))
         }
         Some(Transform::Calibrated(_)) => None,
-        None if placed.wayland_unplaced => Some(display_mapping(Uncalibrated::NoNativeEvidence)),
+        None if placed.wayland == WaylandStage::Unplaced => {
+            Some(display_mapping(Uncalibrated::NoNativeEvidence))
+        }
         None => None,
     }
 }

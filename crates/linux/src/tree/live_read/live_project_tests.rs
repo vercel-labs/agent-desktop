@@ -1,7 +1,9 @@
 use agent_desktop_core::{ErrorCode, LocatorEvidence, Rect, tree::state};
 
 use super::*;
+use crate::system::shell::extension::shell_window::StagePlace;
 use crate::tree::observe::node_evidence::evidence_for;
+use crate::tree::placement::WaylandStage;
 use crate::tree::test_support::helpers::{read_of, words};
 use crate::tree::vocabulary::role_numbers::{PASSWORD_TEXT, PUSH_BUTTON, SLIDER};
 use crate::tree::vocabulary::states::{ENABLED, READ_ONLY, SENSITIVE, SHOWING, VISIBLE};
@@ -223,7 +225,7 @@ fn wayland_placement() -> Placement {
             width: 800,
             height: 600,
         }),
-        wayland_unplaced: true,
+        wayland: WaylandStage::Unplaced,
         ..Placement::default()
     }
 }
@@ -234,15 +236,22 @@ fn a_shown_node_of_a_mapped_wayland_frame_is_on_screen_and_not_hidden_with_no_re
         read_of(PUSH_BUTTON, "b", &[]),
         &[VISIBLE, SHOWING, SENSITIVE],
     );
-    let projected = state_in(&read, &wayland_placement());
-    assert_eq!(projected.offscreen, Some(false));
-    assert_eq!(projected.hidden, Some(false));
-    assert!(
-        !projected
-            .states
-            .iter()
-            .any(|token| token == state::OFFSCREEN)
-    );
+    for stage in [WaylandStage::Unplaced, WaylandStage::Placed] {
+        let placement = Placement {
+            wayland: stage,
+            ..wayland_placement()
+        };
+        let projected = state_in(&read, &placement);
+        assert_eq!(projected.offscreen, Some(false), "{stage:?}");
+        assert_eq!(projected.hidden, Some(false), "{stage:?}");
+        assert!(
+            !projected
+                .states
+                .iter()
+                .any(|token| token == state::OFFSCREEN),
+            "{stage:?}"
+        );
+    }
 }
 
 #[test]
@@ -253,7 +262,7 @@ fn a_wayland_frame_with_unread_state_does_not_prove_visibility() {
     );
     let placed = Placement {
         frame: wayland_placement().frame,
-        wayland_unplaced: true,
+        wayland: WaylandStage::Unplaced,
         ..Placement::default()
     };
     let projected = state_in(&read, &placed);
@@ -282,4 +291,57 @@ fn the_mapped_wayland_claim_needs_the_wayland_flag_both_state_bits_and_a_live_fr
         state_in(&visible_only, &wayland_placement()).offscreen,
         None
     );
+}
+
+#[test]
+fn a_wayland_frame_the_compositor_placed_has_its_window_rectangle_on_the_stage() {
+    let mut read = read_of(PUSH_BUTTON, "b", &[]);
+    read.node.extents = Field::Present(Extents {
+        x: 0,
+        y: 0,
+        width: 80,
+        height: 30,
+    });
+    let window = Extents {
+        x: 12,
+        y: 40,
+        width: 80,
+        height: 30,
+    };
+    let stage = Extents {
+        x: 458,
+        y: 124,
+        width: 80,
+        height: 30,
+    };
+    let placed = Placement {
+        node: Some(window),
+        transform: Some(
+            Transform::on_stage(
+                1,
+                StagePlace {
+                    frame: stage,
+                    space: stage,
+                },
+                (0, 0),
+            )
+            .expect("stage transform"),
+        ),
+        wayland: WaylandStage::Placed,
+        ..wayland_placement()
+    };
+    assert_eq!(
+        pointer_rect(&read, &placed),
+        Some(Rect {
+            x: 470.0,
+            y: 164.0,
+            width: 80.0,
+            height: 30.0
+        })
+    );
+    let unplaced = Placement {
+        wayland: WaylandStage::Unplaced,
+        ..placed
+    };
+    assert_eq!(pointer_rect(&read, &unplaced), None);
 }

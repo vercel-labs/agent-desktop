@@ -125,9 +125,9 @@ A node whose `GetActions` does not answer within 300 ms is read by index from `N
 
 To drive the web contents with agent-browser instead, launch the app with `--cdp`; see [Chromium and Electron apps](/desktop/guides/chromium-and-electron). GTK apps nest deeply with unnamed `group` wrappers that `-i --compact` keeps; read past them, or let a skeleton find the drill targets. Electron native dialogs are not on the AT-SPI tree.
 
-## The GNOME Shell extension
+## Window positions on GNOME Wayland
 
-A Wayland client cannot read where any window sits. On GNOME, the agent-desktop GNOME Shell extension runs inside the shell, where the compositor knows every window. This version of agent-desktop only connects to it and reports its state in `status`; no command reads a window position from it yet.
+A Wayland client cannot read where any window sits, so on a Wayland desktop a native window has no `bounds` in `list-windows`, and its nodes have none in `snapshot --include-bounds` and `get`. On GNOME, the agent-desktop GNOME Shell extension runs inside the shell and reports each window's frame. With it, a native Wayland window gets the shell's frame of it, the visible window without its client-side shadow, and its nodes get bounds on the same stage. Xwayland windows keep their X client rectangle with or without it.
 
 The extension's source is the folder `crates/linux/assets/gnome-shell-extension/agent-desktop@agent-browser` in the agent-desktop repository: one `extension.js` and one `metadata.json`, for GNOME Shell 46 to 50. Install it for your user, then log out and back in, because a Wayland session loads new extensions only at login:
 
@@ -144,7 +144,7 @@ gnome-extensions enable agent-desktop@agent-browser
 agent-desktop status
 ```
 
-`data.session.shell_extension` is `connected` when the extension answers. agent-desktop believes it only when the process that serves the Wayland display owns its bus name and it speaks the same protocol version. Another owner of the name or another version shows `degraded`, and agent-desktop then behaves as if the extension were absent. An answer that fails or is late shows `unavailable` for that call, and agent-desktop asks again on the next use. The extension changes nothing in the shell.
+`data.session.shell_extension` is `connected` when the extension answers. agent-desktop believes it only when the process that serves the Wayland display owns its bus name and it speaks the same protocol version. Another owner of the name or another version shows `degraded`, and agent-desktop then reads windows as if the extension were absent. An answer that fails or is late shows `unavailable` for that call, and agent-desktop asks again on the next use. The extension only reads window rectangles; it changes nothing in the shell.
 
 ## Troubleshooting
 
@@ -156,6 +156,7 @@ agent-desktop status
     <tr><td>Empty <code>supported_surfaces</code>, or <code>PLATFORM_NOT_SUPPORTED</code> about the AT-SPI bus</td><td>The session bus or accessibility bus is unreachable</td><td>Run inside the desktop session; see the four causes above</td></tr>
     <tr><td><code>list-apps</code> or <code>snapshot</code> returns <code>ACTION_NOT_SUPPORTED</code>, "The native window type of accessibility frame owned by pid N could not be proven"</td><td>No window manager is running, so windows cannot be matched to their X11 clients</td><td>Run inside a real desktop session, or start a window manager</td></tr>
     <tr><td>The app runs but <code>--app</code> finds nothing</td><td>The app is not on the bus, or the name is wrong</td><td>Use the <code>list-apps</code> name, and see the toolkit table</td></tr>
+    <tr><td>A native Wayland window has no <code>bounds</code></td><td>The GNOME Shell extension is not installed, not enabled, or <code>degraded</code></td><td>Read <code>data.session.shell_extension</code> in <code>status</code>, and install or update the extension as above</td></tr>
     <tr><td>The window appears but <code>snapshot</code> is thin</td><td>The content is not ready</td><td><code>wait --window</code>, then <code>wait --text</code>, and raise <code>--timeout-ms</code></td></tr>
     <tr><td><code>ACTION_FAILED</code>, cause <code>frame_not_active</code>, on a scoped <code>press</code></td><td>The target window is not active and focus changes are not allowed</td><td>Bring the window forward, or pass <code>--headed</code> if focus changes are permitted</td></tr>
     <tr><td><code>ACTION_FAILED</code>, cause <code>blocked_by_modal_dialog</code></td><td>A modal dialog or popover blocks the window</td><td>Read it with <code>snapshot --surface</code> and answer or dismiss it</td></tr>

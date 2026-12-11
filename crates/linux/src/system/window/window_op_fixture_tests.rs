@@ -277,6 +277,7 @@ impl Rig {
                     stack: None,
                     endpoint,
                     generation: caps.generation(),
+                    shell: None,
                 },
             );
             let target = &frames[index].info.id;
