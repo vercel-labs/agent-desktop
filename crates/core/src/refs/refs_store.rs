@@ -5,6 +5,7 @@ use crate::{
     refs::{RefMap, new_snapshot_id, validate_snapshot_id, write_private_file},
 };
 use latest_snapshot::{LatestSnapshot, classify_latest};
+use prune::SnapshotRetention;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -17,12 +18,14 @@ const LATEST_READ_ATTEMPTS: usize = 4;
 /// save, which otherwise paid it on every snapshot once the cap was reached.
 const MAX_SAVED_SNAPSHOTS: usize = 128;
 pub(crate) const PRUNE_LOW_WATER: usize = 96;
+pub(crate) const SNAPSHOT_TTL_ENV: &str = "AGENT_DESKTOP_SNAPSHOT_TTL_SECS";
 pub(crate) const STALE_TMP_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
 pub struct RefStore {
     base_dir: PathBuf,
     allow_legacy_migration: bool,
+    snapshot_ttl: Option<std::time::Duration>,
 }
 
 impl RefStore {
@@ -37,11 +40,13 @@ impl RefStore {
             return Ok(Self {
                 base_dir: state_root.join("sessions").join(session_id),
                 allow_legacy_migration: false,
+                snapshot_ttl: prune::snapshot_ttl_from_env(),
             });
         }
         Ok(Self {
             base_dir: state_root,
             allow_legacy_migration: true,
+            snapshot_ttl: prune::snapshot_ttl_from_env(),
         })
     }
 
@@ -126,8 +131,20 @@ impl RefStore {
         snapshot_id: &str,
     ) -> Result<RefMap, AppError> {
         validate_snapshot_id(snapshot_id)?;
+        self.active_snapshot_dir(snapshot_id)?;
         self.read_snapshot_if_present(base_dir, snapshot_id)?
-            .ok_or_else(|| AppError::Adapter(AdapterError::snapshot_not_found(snapshot_id)))
+            .ok_or_else(|| SnapshotRetention::Pruned.not_found(snapshot_id))
+    }
+
+    /// The directory of a snapshot that has not expired; with no age limit it
+    /// is returned unchecked.
+    pub(crate) fn active_snapshot_dir(&self, snapshot_id: &str) -> Result<PathBuf, AppError> {
+        validate_snapshot_id(snapshot_id)?;
+        let dir = self.snapshots_dir().join(snapshot_id);
+        match self.retention_of(&dir) {
+            SnapshotRetention::Active => Ok(dir),
+            gone => Err(gone.not_found(snapshot_id)),
+        }
     }
 
     fn read_snapshot_if_present(
@@ -197,6 +214,9 @@ impl RefStore {
                     return Err(AppError::invalid_input(
                         "Snapshot inventory exceeds retention limit",
                     ));
+                }
+                if self.retention_of(&entry.path()) != SnapshotRetention::Active {
+                    continue;
                 }
                 let map = self.load_snapshot(&id)?;
                 tokens.extend(map.retained_object_tokens().map(str::to_owned));
