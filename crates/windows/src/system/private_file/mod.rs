@@ -81,6 +81,10 @@ impl PrivateFileOps for WindowsPrivateFile {
         validate_written_destination(path)
     }
 
+    fn write_cache_atomic(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        self.write_atomic(path, bytes)
+    }
+
     fn open_private_append(&self, path: &Path) -> std::io::Result<File> {
         let _chain = path::require_private_directory_chain(private_parent(path)?)?;
         let file = open_created_private_file(

@@ -25,12 +25,12 @@ pub struct SnapshotResult {
 }
 
 impl SnapshotResult {
-    pub(crate) fn save_refmap(&self, store: &RefStore) -> Result<String, AppError> {
-        if self.complete {
-            store.save_new_snapshot(&self.refmap)
-        } else {
-            store.save_new_snapshot_detached(&self.refmap)
-        }
+    pub(crate) fn save_refmap(
+        &self,
+        store: &RefStore,
+        baseline: Option<&[u8]>,
+    ) -> Result<String, AppError> {
+        store.save_new_snapshot_with_baseline(&self.refmap, baseline, !self.complete)
     }
 
     pub(crate) fn bind_snapshot_id(&mut self, snapshot_id: String) {
@@ -241,7 +241,8 @@ pub fn run_with_context(
     )?;
     let mut result = build_with_menu_owner(adapter, opts, target, owners, deadline, true)?;
     let store = RefStore::for_session(context.session_id())?;
-    let snapshot_id = result.save_refmap(&store)?;
+    let baseline = since::Baseline::capture(&result, opts);
+    let snapshot_id = result.save_refmap(&store, baseline.as_deref())?;
     trace_artifacts::copy_refmap_if_full(context, &store, &snapshot_id, &result.refmap)?;
     result.bind_snapshot_id(snapshot_id);
     emit_snapshot_saved(context, &result)?;
@@ -271,6 +272,7 @@ pub(crate) mod drill_retry;
 pub(crate) mod grid_collapse;
 pub mod hints;
 pub(crate) mod ref_owner_observation;
+pub(crate) mod since;
 pub(crate) mod snapshot_owner;
 pub(crate) mod snapshot_ref;
 pub mod snapshot_surface;

@@ -51,7 +51,7 @@ impl RefStore {
     }
 
     pub fn save_new_snapshot(&self, refmap: &RefMap) -> Result<String, AppError> {
-        self.with_write_lock(|| self.save_new_snapshot_unlocked_with_id(refmap))
+        self.with_write_lock(|| self.save_new_snapshot_unlocked_with_id(refmap, None))
     }
 
     /// Recovery-path variant of [`save_new_snapshot`]: the ref-store write
@@ -59,12 +59,38 @@ impl RefStore {
     /// deadline. Use it to persist an already-built partial snapshot or a
     /// post-timeout wait result after its command deadline expires.
     pub(crate) fn save_new_snapshot_detached(&self, refmap: &RefMap) -> Result<String, AppError> {
-        self.with_write_lock_detached(|| self.save_new_snapshot_unlocked_with_id(refmap))
+        self.with_write_lock_detached(|| self.save_new_snapshot_unlocked_with_id(refmap, None))
     }
 
-    fn save_new_snapshot_unlocked_with_id(&self, refmap: &RefMap) -> Result<String, AppError> {
+    /// Saves a new snapshot and, when given, its `--since` baseline record in
+    /// the same directory under the same lock, so the retention sweep treats
+    /// them as one unit. `detached` picks the recovery-path lock.
+    pub(crate) fn save_new_snapshot_with_baseline(
+        &self,
+        refmap: &RefMap,
+        baseline: Option<&[u8]>,
+        detached: bool,
+    ) -> Result<String, AppError> {
+        let save = || self.save_new_snapshot_unlocked_with_id(refmap, baseline);
+        if detached {
+            self.with_write_lock_detached(save)
+        } else {
+            self.with_write_lock(save)
+        }
+    }
+
+    fn save_new_snapshot_unlocked_with_id(
+        &self,
+        refmap: &RefMap,
+        baseline: Option<&[u8]>,
+    ) -> Result<String, AppError> {
         let snapshot_id = new_snapshot_id();
         self.save_snapshot_unlocked(&snapshot_id, refmap)?;
+        if let Some(bytes) = baseline {
+            let file = self.snapshots_dir().join(&snapshot_id);
+            let file = file.join(crate::snapshot::since::BASELINE_FILE);
+            let _ = crate::storage::private_file::write_cache_atomic(&file, bytes);
+        }
         self.set_latest_unlocked(&snapshot_id)?;
         self.prune_old_snapshots_unlocked(&snapshot_id)?;
         Ok(snapshot_id)
@@ -228,6 +254,15 @@ impl RefStore {
     fn save_snapshot_unlocked(&self, snapshot_id: &str, refmap: &RefMap) -> Result<(), AppError> {
         validate_snapshot_id(snapshot_id)?;
         let json = refmap.serialize_with_size_check()?;
+        let baseline = self
+            .snapshots_dir()
+            .join(snapshot_id)
+            .join(crate::snapshot::since::BASELINE_FILE);
+        match std::fs::remove_file(baseline) {
+            Ok(()) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
         let path = self.snapshot_path(snapshot_id);
         write_private_file(&path, json.as_bytes())
     }

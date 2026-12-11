@@ -106,13 +106,21 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 pub(crate) fn write_atomic_portable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    write_atomic_with(
-        path,
-        bytes,
-        crate::storage::private_file_parent::ensure_private_portable,
-        sync_directory,
-        validate_private_destination,
-    )
+    write_atomic_with(path, bytes, &super::atomic_write::PRIVATE_WRITE)
+}
+
+/// Like `write_atomic`, for a file that is only a cache: the replace stays
+/// atomic and private but nothing is flushed to disk.
+pub(crate) fn write_cache_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    crate::storage::private_file_ops::with_active_ops(|ops| ops.write_cache_atomic(path, bytes))
+}
+
+pub(crate) fn write_cache_atomic_portable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let unsynced = super::atomic_write::AtomicWrite {
+        durable: false,
+        ..super::atomic_write::PRIVATE_WRITE
+    };
+    write_atomic_with(path, bytes, &unsynced)
 }
 
 /// Writes user-requested output, deliberately bypassing the `PrivateFileOps`
@@ -131,13 +139,7 @@ pub(crate) fn write_atomic_portable(path: &Path, bytes: &[u8]) -> std::io::Resul
 /// `ReplaceFileW` fails over a destination another process holds open — a
 /// limitation of user output, not of private artifacts.
 pub(crate) fn write_user_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    write_atomic_with(
-        path,
-        bytes,
-        crate::storage::private_file_parent::ensure_user,
-        sync_user_directory,
-        validate_user_destination,
-    )
+    write_atomic_with(path, bytes, &super::atomic_write::USER_WRITE)
 }
 
 /// `Path::parent` yields `Some("")` for a bare relative filename, and both
@@ -148,9 +150,7 @@ pub(crate) fn write_user_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
 fn write_atomic_with(
     path: &Path,
     bytes: &[u8],
-    ensure_parent: fn(&Path) -> std::io::Result<()>,
-    sync_parent: fn(&Path) -> std::io::Result<()>,
-    validate_destination: fn(&Path) -> std::io::Result<()>,
+    policy: &super::atomic_write::AtomicWrite,
 ) -> std::io::Result<()> {
     let parent = path
         .parent()
@@ -160,10 +160,10 @@ fn write_atomic_with(
     } else {
         parent
     };
-    ensure_parent(parent)?;
-    validate_destination(path)?;
+    (policy.ensure_parent)(parent)?;
+    (policy.validate_destination)(path)?;
     let (temporary, mut file) = create_temporary(path)?;
-    let skip_fsync = should_skip_fsync();
+    let skip_fsync = !policy.durable || should_skip_fsync();
     let written = file
         .write_all(bytes)
         .and_then(|()| if skip_fsync { Ok(()) } else { file.sync_all() });
@@ -176,7 +176,7 @@ fn write_atomic_with(
         if skip_fsync {
             Ok(())
         } else {
-            sync_parent(parent)
+            (policy.sync_parent)(parent)
         }
     });
     if result.is_err() {
@@ -185,7 +185,7 @@ fn write_atomic_with(
     result
 }
 
-fn validate_private_destination(path: &Path) -> std::io::Result<()> {
+pub(super) fn validate_private_destination(path: &Path) -> std::io::Result<()> {
     match open_private_read(path) {
         Ok(_) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -193,7 +193,7 @@ fn validate_private_destination(path: &Path) -> std::io::Result<()> {
     }
 }
 
-fn validate_user_destination(path: &Path) -> std::io::Result<()> {
+pub(super) fn validate_user_destination(path: &Path) -> std::io::Result<()> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
             Err(invalid_input("user output path is a symlink"))
@@ -282,12 +282,12 @@ fn create_temporary(path: &Path) -> std::io::Result<(PathBuf, File)> {
 }
 
 #[cfg(windows)]
-fn sync_directory(_path: &Path) -> std::io::Result<()> {
+pub(super) fn sync_directory(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
 #[cfg(not(windows))]
-fn sync_directory(path: &Path) -> std::io::Result<()> {
+pub(super) fn sync_directory(path: &Path) -> std::io::Result<()> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -299,12 +299,12 @@ fn sync_directory(path: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(windows)]
-fn sync_user_directory(_path: &Path) -> std::io::Result<()> {
+pub(super) fn sync_user_directory(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
 #[cfg(not(windows))]
-fn sync_user_directory(path: &Path) -> std::io::Result<()> {
+pub(super) fn sync_user_directory(path: &Path) -> std::io::Result<()> {
     OpenOptions::new().read(true).open(path)?.sync_all()
 }
 

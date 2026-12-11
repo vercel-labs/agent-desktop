@@ -226,7 +226,7 @@ fn wait_for_text(
                 };
                 if matched {
                     let store = RefStore::for_session(context.session_id())?;
-                    let snapshot_id = result.save_refmap(&store)?;
+                    let snapshot_id = result.save_refmap(&store, None)?;
                     trace_artifacts::copy_refmap_if_full(
                         context,
                         &store,

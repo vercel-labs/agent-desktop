@@ -80,6 +80,11 @@ pub trait PrivateFileOps: Send + Sync {
         crate::storage::private_file::write_atomic_portable(path, bytes)
     }
 
+    /// Like `write_atomic` for a cache file: atomic and private, not flushed.
+    fn write_cache_atomic(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        crate::storage::private_file::write_cache_atomic_portable(path, bytes)
+    }
+
     /// Opens `path` for private appends; the returned handle must be lockable.
     fn open_private_append(&self, path: &Path) -> std::io::Result<File> {
         crate::storage::private_file::open_private_append_portable(path)

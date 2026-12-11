@@ -359,3 +359,16 @@ fn ensure_private_creates_the_nested_parent_chain() {
     );
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn a_cache_write_replaces_atomically_and_leaves_a_private_file() {
+    let directory = std::env::temp_dir().join(format!("ad-cache-write-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    let path = directory.join("cache.json");
+    write_cache_atomic_portable(&path, b"one").unwrap();
+    write_cache_atomic_portable(&path, b"two").unwrap();
+    assert_eq!(read_private_bounded_portable(&path, 16).unwrap(), b"two");
+    let leftovers = std::fs::read_dir(&directory).unwrap().count();
+    assert_eq!(leftovers, 1);
+    std::fs::remove_dir_all(directory).unwrap();
+}
