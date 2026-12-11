@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest import mock
 
-from json_tool import command_delivered_mechanism, command_get, run_bounded
+from json_tool import command_delivered_mechanism, command_get, command_run, run_bounded
 
 
 def run_with_ready_descendant(command, timeout_seconds):
@@ -40,6 +40,15 @@ def run_with_ready_descendant(command, timeout_seconds):
 
 
 class RunBoundedTests(unittest.TestCase):
+    def test_nonfinite_timeouts_are_rejected_before_starting_a_child(self):
+        for timeout in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(timeout=timeout), mock.patch(
+                "bounded_process.subprocess.Popen", side_effect=AssertionError("child started")
+            ) as start:
+                with self.assertRaises(ValueError):
+                    run_bounded([sys.executable, "-c", "pass"], timeout_seconds=timeout)
+                start.assert_not_called()
+
     def test_delivered_mechanism_reports_the_first_successful_step(self):
         payload = {
             "ok": True,
@@ -206,6 +215,32 @@ class RunBoundedTests(unittest.TestCase):
         self.assertEqual(result.returncode, 125)
         self.assertTrue(result.output_limited)
         self.assertLessEqual(len(result.stdout.encode()), 4096)
+
+
+class CommandRunTests(unittest.TestCase):
+    def run_command(self, script):
+        with tempfile.TemporaryDirectory() as directory:
+            output_path = os.path.join(directory, "result.out")
+            with mock.patch("builtins.print"), mock.patch("json_tool.sys.stderr") as stderr:
+                command_run(output_path, [sys.executable, "-c", script])
+            with open(output_path, encoding="utf-8") as output:
+                payload = output.read()
+        forwarded = "".join(call.args[0] for call in stderr.write.call_args_list)
+        return payload, forwarded
+
+    def test_stdout_goes_to_the_output_file_and_stderr_to_the_caller(self):
+        payload, forwarded = self.run_command(
+            "import sys; print('{\"ok\":true}'); print('warning: diagnostic', file=sys.stderr)"
+        )
+
+        self.assertEqual(payload, '{"ok":true}\n')
+        self.assertEqual(forwarded, "warning: diagnostic\n")
+
+    def test_stderr_goes_to_the_output_file_when_stdout_is_empty(self):
+        payload, forwarded = self.run_command("import sys; print('only diagnostic', file=sys.stderr)")
+
+        self.assertEqual(payload, "only diagnostic\n")
+        self.assertEqual(forwarded, "")
 
 
 class CommandGetTests(unittest.TestCase):

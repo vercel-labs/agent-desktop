@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use agent_desktop_core::{
@@ -7,7 +7,7 @@ use agent_desktop_core::{
     system::launch_options::LaunchOptions,
 };
 
-use super::super::process_identity;
+use super::super::process_identity::{self, package_family_name};
 use super::super::process_table::{ProcessRow, process_snapshot};
 use super::super::window::window_ops::list_windows_live;
 use super::after_launch;
@@ -88,7 +88,27 @@ pub(super) struct Target<'a> {
 
 pub(super) struct Resident {
     pub(super) image: PathBuf,
+    pub(super) package_family: Option<String>,
     pub(super) known_windows: HashSet<String>,
+}
+
+impl Resident {
+    /// What a launch from `executable` that another process may take over looks
+    /// for. The program is the image the launched process runs, which can differ
+    /// from the path it was started from: a Store alias starts a stub that runs
+    /// the packaged executable, and a request to a running instance of it opens
+    /// its window there.
+    pub(super) fn of_launch(
+        executable: &Path,
+        pid: ProcessId,
+        known_windows: HashSet<String>,
+    ) -> Self {
+        Self {
+            image: image_of(pid).unwrap_or_else(|| executable.to_path_buf()),
+            package_family: package_family_name(pid),
+            known_windows,
+        }
+    }
 }
 
 /// The ids of the windows open now, or `None` when the desktop could not be
@@ -255,22 +275,41 @@ fn exact_window(target: &Target<'_>, deadline: Deadline) -> Result<Option<Seen>,
     Ok(target
         .resident
         .as_ref()
-        .and_then(|resident| new_window_of_image(windows, resident))
+        .and_then(|resident| new_window_of_launch(windows, resident))
         .map(|window| Seen {
             window,
             origin: Origin::Resident,
         }))
 }
 
-/// A window that did not exist before the launch and belongs to a running
-/// process of the launched program. A launcher that forwards to a single-instance
-/// application leaves exactly this behind.
-fn new_window_of_image(windows: Vec<WindowInfo>, resident: &Resident) -> Option<WindowInfo> {
+/// Finds a new window belonging to the launched image or package family.
+fn new_window_of_launch(windows: Vec<WindowInfo>, resident: &Resident) -> Option<WindowInfo> {
     windows.into_iter().find(|window| {
         window.process_instance.is_some()
             && !resident.known_windows.contains(&window.id)
-            && image_of(window.pid).is_some_and(|image| same_file(&image, &resident.image))
+            && matches_resident(
+                image_of(window.pid).as_deref(),
+                resident
+                    .package_family
+                    .as_ref()
+                    .and_then(|_| package_family_name(window.pid))
+                    .as_deref(),
+                &resident.image,
+                resident.package_family.as_deref(),
+            )
     })
+}
+
+fn matches_resident(
+    candidate_image: Option<&Path>,
+    candidate_family: Option<&str>,
+    resident_image: &Path,
+    resident_family: Option<&str>,
+) -> bool {
+    candidate_image.is_some_and(|image| same_file(image, resident_image))
+        || resident_family.is_some_and(|family| {
+            candidate_family.is_some_and(|candidate| candidate.eq_ignore_ascii_case(family))
+        })
 }
 
 #[cfg(test)]
