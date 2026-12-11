@@ -133,6 +133,7 @@ fn only_the_snapshot_command_reads_visible_rows_alone() {
     let target = crate::snapshot::SnapshotTarget {
         app_name: None,
         window_id: Some("w-1"),
+        since: None,
     };
     crate::snapshot::run_with_context(&adapter, &opts, &target, &Default::default(), 2_000)
         .expect("a snapshot observes");

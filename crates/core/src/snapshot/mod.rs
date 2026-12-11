@@ -51,6 +51,7 @@ pub fn build(
     let target = SnapshotTarget {
         app_name,
         window_id,
+        since: None,
     };
     build_with_menu_owner(adapter, opts, &target, owners, deadline, false)
 }
@@ -201,6 +202,7 @@ pub fn run(
         &SnapshotTarget {
             app_name,
             window_id,
+            since: None,
         },
         &CommandContext::default(),
         DEFAULT_SNAPSHOT_TIMEOUT_MS,
@@ -212,6 +214,9 @@ pub fn run(
 pub struct SnapshotTarget<'a> {
     pub app_name: Option<&'a str>,
     pub window_id: Option<&'a str>,
+    /// A `--since` baseline the new snapshot must share a scope with. A
+    /// mismatch fails before anything is saved.
+    pub(crate) since: Option<&'a since::Baseline>,
 }
 
 /// The default snapshot observation deadline.
@@ -240,6 +245,9 @@ pub fn run_with_context(
         deadline,
     )?;
     let mut result = build_with_menu_owner(adapter, opts, target, owners, deadline, true)?;
+    if let Some(baseline) = target.since {
+        baseline.check_scope(&result, opts)?;
+    }
     let store = RefStore::for_session(context.session_id())?;
     let baseline = since::Baseline::capture(&result, opts);
     let snapshot_id = result.save_refmap(&store, baseline.as_deref())?;

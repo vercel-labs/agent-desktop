@@ -190,6 +190,18 @@ Refs describe one observation. Re-read after anything that can change the tree, 
 
 An older snapshot stays on disk until it is pruned, and its refs keep resolving while their elements still match. Do not rely on that: after the UI changes, an old ref can fail, or match an element that is no longer the one you meant.
 
+## Read only the changes
+
+`snapshot --since <snapshot_id>` reads the same target again and returns what differs from that earlier plain snapshot, instead of the whole tree. It is a normal snapshot in every other way: it saves a new snapshot with a fresh `snapshot_id`, and the refs in `delta` resolve against it.
+
+- Nothing changed: `data.unchanged` is `true` and there is no `tree`.
+- Something changed: `data.delta` holds `added` and `updated` (full node JSON with its new ref and a `path`) and `removed` (the baseline `path`, `role` and `ref_id`, which names the baseline snapshot). There is no `tree`.
+- A node is matched by its child-index path and role, so a node that moves to another index shows as one removal and one addition.
+- A `secure` field's value is never stored or compared.
+- If either read was incomplete, `removed` is empty and `unchanged` is not reported, because a node that was not read is not known to be gone.
+
+An unknown, expired or pruned baseline is `SNAPSHOT_NOT_FOUND`. A baseline of another window, app, surface or flag set, a `--root` or wait snapshot, or a tree too large for the 1 MB cap is `INVALID_ARGS`. There is no fallback to the full tree.
+
 ## Where refs are stored
 
 `RefStore` keeps one file per snapshot at `snapshots/<snapshot_id>/refmap.json` under the [state root](/desktop/configuration#state-root). Inside a [session](/desktop/sessions), the same layout sits under `sessions/<session_id>/`, and a lookup never searches another session's snapshots.

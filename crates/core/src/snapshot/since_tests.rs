@@ -1,10 +1,8 @@
 use super::*;
 use crate::{
-    ProcessId, RefMap, SnapshotOwner, WindowInfo, WindowState,
-    adapter::minimal_accessibility_node,
-    refs::{refs_store::RefStore, refs_test_support::HomeGuard},
+    AppInfo, ErrorCode, ProcessId, RefMap, SnapshotOwner, WindowInfo, WindowState,
+    adapter::minimal_accessibility_node, refs::refs_test_support::HomeGuard,
 };
-use serde_json::Value;
 
 fn node(
     role: &str,
@@ -39,7 +37,7 @@ fn result(tree: AccessibilityNode, window_id: &str) -> SnapshotResult {
 }
 
 fn opts() -> TreeOptions {
-    TreeOptions::default()
+    crate::adapter::TreeOptions::default()
 }
 
 fn form(value: &str) -> AccessibilityNode {
@@ -53,59 +51,126 @@ fn form(value: &str) -> AccessibilityNode {
     )
 }
 
-fn captured(result: &SnapshotResult) -> Value {
+fn baseline_of(result: &SnapshotResult) -> Baseline {
     let bytes = Baseline::capture(result, &opts()).expect("baseline fits");
-    serde_json::from_slice(&bytes).expect("baseline parses")
+    let mut baseline: Baseline = serde_json::from_slice(&bytes).expect("baseline parses");
+    baseline.snapshot_id = "sold".into();
+    baseline
+}
+
+fn apply(baseline: &Baseline, live: &SnapshotResult) -> Result<Value, AppError> {
+    baseline.check_scope(live, &opts())?;
+    let mut body = json!({ "snapshot_id": "snew" });
+    baseline.apply(live, &mut body);
+    Ok(body)
 }
 
 #[test]
-fn capture_records_one_node_per_tree_node_with_path_role_and_ref() {
-    let record = captured(&result(form("a"), "w1"));
-    let nodes = record["nodes"].as_array().unwrap();
-    let keys: Vec<(&str, &str, Option<&str>)> = nodes
-        .iter()
-        .map(|n| {
-            (
-                n["p"].as_str().unwrap(),
-                n["r"].as_str().unwrap(),
-                n["e"].as_str(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        keys,
-        [
-            ("0", "window", None),
-            ("0.0", "button", Some("@e1")),
-            ("0.1", "textfield", Some("@e2")),
-        ]
-    );
-    assert_eq!(record["complete"], true);
+fn an_identical_tree_is_unchanged_and_carries_no_tree() {
+    let old = result(form("a"), "w1");
+    let body = apply(&baseline_of(&old), &result(form("a"), "w1")).unwrap();
+    assert_eq!(body["unchanged"], true);
+    assert!(body.get("tree").is_none() && body.get("delta").is_none());
 }
 
 #[test]
-fn the_digest_follows_a_printed_field_and_the_scope_follows_the_target() {
-    let a = captured(&result(form("a"), "w1"));
-    let b = captured(&result(form("b"), "w1"));
-    assert_eq!(a["nodes"][1]["d"], b["nodes"][1]["d"]);
-    assert_ne!(a["nodes"][2]["d"], b["nodes"][2]["d"]);
-    let other_window = captured(&result(form("a"), "w2"));
-    assert_ne!(a["scope"], other_window["scope"]);
-    let mut narrowed = opts();
-    narrowed.interactive_only = true;
-    let live = result(form("a"), "w1");
-    assert_ne!(scope_of(&live, &opts()), scope_of(&live, &narrowed));
+fn a_changed_and_an_added_node_are_each_reported_once() {
+    let old = result(form("a"), "w1");
+    let mut live = form("b");
+    live.children
+        .push(node("checkbox", "Agree", Some("@s9:e3"), vec![]));
+    let body = apply(&baseline_of(&old), &result(live, "w1")).unwrap();
+    let delta = &body["delta"];
+    assert_eq!(delta["updated"].as_array().unwrap().len(), 1);
+    assert_eq!(delta["updated"][0]["path"], "0.1");
+    assert_eq!(delta["updated"][0]["value"], "b");
+    assert_eq!(delta["added"].as_array().unwrap().len(), 1);
+    assert_eq!(delta["added"][0]["ref_id"], "@s9:e3");
+    assert_eq!(delta["removed"], json!([]));
+    assert_eq!(body["since"], "sold");
+    assert!(body.get("unchanged").is_none());
 }
 
 #[test]
-fn an_incomplete_read_is_recorded_as_incomplete() {
+fn a_removed_node_names_its_baseline_ref() {
+    let old = result(form("a"), "w1");
+    let mut live = form("a");
+    live.children.truncate(1);
+    let body = apply(&baseline_of(&old), &result(live, "w1")).unwrap();
+    assert_eq!(body["delta"]["removed"][0]["ref_id"], "@sold:e2");
+}
+
+#[test]
+fn an_incomplete_read_never_reports_a_removal_or_unchanged() {
+    let old = result(form("a"), "w1");
+    let mut live = result(node("window", "Doc", None, vec![]), "w1");
+    live.complete = false;
+    let body = apply(&baseline_of(&old), &live).unwrap();
+    assert_eq!(body["delta"]["removed"], json!([]));
+    assert!(body.get("unchanged").is_none());
+
     let mut partial = result(form("a"), "w1");
     partial.complete = false;
-    assert_eq!(captured(&partial)["complete"], false);
+    let body = apply(&baseline_of(&partial), &result(form("a"), "w1")).unwrap();
+    assert!(body.get("unchanged").is_none());
 }
 
 #[test]
-fn a_secure_value_is_never_stored_and_never_changes_the_digest() {
+fn another_window_or_option_set_is_an_argument_error() {
+    let baseline = baseline_of(&result(form("a"), "w1"));
+    let other_window = apply(&baseline, &result(form("a"), "w2"));
+    let mut narrowed = opts();
+    narrowed.interactive_only = true;
+    let other_opts = baseline.check_scope(&result(form("a"), "w1"), &narrowed);
+    for outcome in [other_window.map(|_| ()), other_opts] {
+        match outcome {
+            Err(AppError::Adapter(error)) => assert_eq!(error.code, ErrorCode::InvalidArgs),
+            other => panic!("expected InvalidArgs, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn another_process_or_instance_is_an_argument_error_for_window_and_application_owners() {
+    for application_owner in [false, true] {
+        let make_result = |pid, instance: &str| {
+            let mut snapshot = result(form("a"), "w1");
+            snapshot.owner = if application_owner {
+                SnapshotOwner::Application(AppInfo {
+                    name: "Fixture".into(),
+                    pid: ProcessId::new(pid),
+                    bundle_id: None,
+                    process_instance: Some(instance.into()),
+                    presentation: None,
+                    aliases: vec![],
+                })
+            } else {
+                let SnapshotOwner::Window(mut window) = snapshot.owner else {
+                    unreachable!()
+                };
+                window.pid = ProcessId::new(pid);
+                window.process_instance = Some(instance.into());
+                SnapshotOwner::Window(window)
+            };
+            snapshot
+        };
+        let baseline = baseline_of(&make_result(1, "first"));
+        assert!(
+            baseline
+                .check_scope(&make_result(1, "first"), &opts())
+                .is_ok()
+        );
+        for live in [make_result(2, "first"), make_result(1, "second")] {
+            match baseline.check_scope(&live, &opts()) {
+                Err(AppError::Adapter(error)) => assert_eq!(error.code, ErrorCode::InvalidArgs),
+                other => panic!("expected InvalidArgs, got {other:?}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_secure_value_is_neither_stored_nor_compared() {
     let secure_field = |value: &str| {
         let mut field = node("textfield", "Password", None, vec![]);
         field.identity.value = Some(value.into());
@@ -114,9 +179,14 @@ fn a_secure_value_is_never_stored_and_never_changes_the_digest() {
     };
     let old = result(secure_field("hunter2-secret"), "w1");
     let bytes = Baseline::capture(&old, &opts()).unwrap();
-    assert!(!String::from_utf8(bytes).unwrap().contains("hunter2"));
-    let changed = result(secure_field("changed"), "w1");
-    assert_eq!(captured(&old)["nodes"], captured(&changed)["nodes"]);
+    assert!(
+        !String::from_utf8(bytes.clone())
+            .unwrap()
+            .contains("hunter2")
+    );
+    let baseline: Baseline = serde_json::from_slice(&bytes).unwrap();
+    let body = apply(&baseline, &result(secure_field("changed"), "w1")).unwrap();
+    assert_eq!(body["unchanged"], true);
 }
 
 #[test]
@@ -129,7 +199,7 @@ fn an_oversized_tree_saves_no_baseline() {
 }
 
 #[test]
-fn the_record_is_saved_inside_its_snapshot_directory_only_when_given() {
+fn a_saved_baseline_loads_and_missing_ones_are_reported() {
     let _home = HomeGuard::new();
     let store = RefStore::new().unwrap();
     let live = result(form("a"), "w1");
@@ -138,9 +208,49 @@ fn the_record_is_saved_inside_its_snapshot_directory_only_when_given() {
         .save_new_snapshot_with_baseline(&live.refmap, bytes.as_deref(), false)
         .unwrap();
     let without = store.save_new_snapshot(&live.refmap).unwrap();
-    let file = |id: &str| store.active_snapshot_dir(id).unwrap().join(BASELINE_FILE);
-    assert_eq!(std::fs::read(file(&with)).unwrap(), bytes.unwrap());
-    assert!(!file(&without).exists());
+    assert!(Baseline::load(&store, &with).is_ok());
+    match Baseline::load(&store, &without) {
+        Err(AppError::Adapter(error)) => assert_eq!(error.code, ErrorCode::InvalidArgs),
+        other => panic!("expected InvalidArgs, got {:?}", other.err()),
+    }
+    match Baseline::load(&store, "snosuchid") {
+        Err(AppError::Adapter(error)) => assert_eq!(error.code, ErrorCode::SnapshotNotFound),
+        other => panic!("expected SnapshotNotFound, got {:?}", other.err()),
+    }
+}
+
+#[test]
+fn rewriting_a_snapshot_invalidates_its_baseline() {
+    let _home = HomeGuard::new();
+    let store = RefStore::new().unwrap();
+    let mut live = result(form("a"), "w1");
+    let root = crate::adapter::minimal_ref_entry("button", Some("OK"));
+    let root_ref = live.refmap.allocate(root.clone());
+    let bytes = Baseline::capture(&live, &opts()).unwrap();
+
+    for drill in [true, false] {
+        let snapshot_id = store
+            .save_new_snapshot_with_baseline(&live.refmap, Some(&bytes), false)
+            .unwrap();
+        assert!(Baseline::load(&store, &snapshot_id).is_ok());
+        if drill {
+            store
+                .update_existing_snapshot(&snapshot_id, &root_ref, &root, |map| {
+                    map.allocate(crate::adapter::minimal_ref_entry("button", Some("New")));
+                    Ok(())
+                })
+                .unwrap();
+        } else {
+            store.save_snapshot(&snapshot_id, &live.refmap).unwrap();
+        }
+        match Baseline::load(&store, &snapshot_id) {
+            Err(AppError::Adapter(error)) => {
+                assert_eq!(error.code, ErrorCode::InvalidArgs);
+                assert!(error.message.contains("has no baseline to compare against"));
+            }
+            other => panic!("expected InvalidArgs, got {:?}", other.err()),
+        }
+    }
 }
 
 struct FailingCacheWrite;
@@ -185,4 +295,58 @@ fn capture_stops_recording_nodes_once_the_budget_is_spent() {
     let (mut nodes, mut budget) = (Vec::new(), 5 * NODE_OVERHEAD);
     assert!(nodes_of(&tree, "0", &mut budget, &mut nodes).is_none());
     assert!(nodes.len() < 6);
+}
+
+struct OneWindow;
+
+impl crate::adapter::ObservationOps for OneWindow {
+    fn observe_tree(
+        &self,
+        root: crate::locator::live_locator::ObservationRoot<'_>,
+        _request: &crate::locator::live_locator::ObservationRequest,
+    ) -> Result<crate::locator::live_locator::ObservedTree, crate::AdapterError> {
+        crate::adapter::observed_tree(&root, form("a"))
+    }
+
+    fn list_windows(
+        &self,
+        _filter: &crate::adapter::WindowFilter,
+        _deadline: crate::Deadline,
+    ) -> Result<Vec<WindowInfo>, crate::AdapterError> {
+        let SnapshotOwner::Window(window) = result(form("a"), "w-1").owner else {
+            unreachable!()
+        };
+        Ok(vec![window])
+    }
+}
+
+impl crate::adapter::ActionOps for OneWindow {}
+impl crate::adapter::InputOps for OneWindow {}
+impl crate::adapter::SystemOps for OneWindow {}
+
+#[test]
+fn a_scope_mismatch_fails_before_anything_is_saved() {
+    let _home = HomeGuard::new();
+    let store = RefStore::new().unwrap();
+    let other = baseline_of(&result(form("a"), "another-window"));
+    let target = crate::snapshot::SnapshotTarget {
+        app_name: Some("Fixture"),
+        window_id: None,
+        since: Some(&other),
+    };
+    let context = crate::CommandContext::default();
+    let failed = crate::snapshot::run_with_context(&OneWindow, &opts(), &target, &context, 1_000);
+    match failed {
+        Err(AppError::Adapter(error)) => assert_eq!(error.code, ErrorCode::InvalidArgs),
+        other => panic!("expected InvalidArgs, got {:?}", other.map(|_| ())),
+    }
+    assert_eq!(store.latest_snapshot_id().unwrap(), None);
+
+    let same = baseline_of(&result(form("a"), "w-1"));
+    let target = crate::snapshot::SnapshotTarget {
+        since: Some(&same),
+        ..target
+    };
+    let saved = crate::snapshot::run_with_context(&OneWindow, &opts(), &target, &context, 1_000);
+    assert!(saved.is_ok() && store.latest_snapshot_id().unwrap().is_some());
 }

@@ -167,6 +167,7 @@ fn application_surface_snapshot_and_drill_do_not_require_a_document_window() {
                 &crate::snapshot::SnapshotTarget {
                     app_name,
                     window_id: None,
+                    since: None,
                 },
                 &context,
                 1_000,
@@ -328,6 +329,7 @@ fn drilling_an_application_ref_rejects_a_restarted_process_without_writing_refs(
         &crate::snapshot::SnapshotTarget {
             app_name: Some("MenuApp"),
             window_id: None,
+            since: None,
         },
         &CommandContext::default(),
         1_000,
