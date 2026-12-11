@@ -212,6 +212,11 @@ pub(crate) fn read_node(
         attrs.subrole.as_deref(),
         &read.status,
     );
+    let mut descriptors = table_size;
+    if requirements.ref_evidence.descriptors && role == "menuitem" {
+        descriptors.shortcut =
+            crate::tree::properties::menu_shortcut::read_menu_shortcut(element, deadline);
+    }
     let evidence = LocatorEvidence {
         role: role_field,
         name: name_field,
@@ -244,7 +249,7 @@ pub(crate) fn read_node(
                 LocatorField::Unknown
             },
             available_actions: actions,
-            descriptors: table_size,
+            descriptors,
         },
     };
     Ok(NodeRead {
