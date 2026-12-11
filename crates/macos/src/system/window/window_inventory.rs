@@ -48,7 +48,7 @@ pub(crate) fn list_windows_until(
             |owners| owners.matching_pids(app_filter),
             |pids| {
                 require_running_app(pids, app_filter)?;
-                cg_window::window_records_until(deadline, cg_window::WindowRecordScope::Pids(pids))
+                crate::system::window::cg_window_owner::app_records_until(deadline, pids)
             },
             |records, _| {
                 let mut windows = windows_from_records_with_focus(

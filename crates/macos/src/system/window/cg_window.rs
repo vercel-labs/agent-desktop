@@ -53,6 +53,10 @@ pub(crate) enum WindowRecordScope<'a> {
 }
 
 impl WindowRecordScope<'_> {
+    pub(super) fn names_one_owner(self) -> bool {
+        !matches!(self, Self::Pids(_))
+    }
+
     fn matches(self, pid: i32, window_number: i64) -> bool {
         match self {
             Self::Pid(expected) => pid == expected,
@@ -77,7 +81,7 @@ pub(crate) fn capture_once(
 ) -> Result<Vec<WindowRecord>, AdapterError> {
     ensure_before_deadline(deadline)?;
     let mut records = records_from_dictionaries(window_dictionaries()?, scope)?;
-    capture_process_instances(&mut records, deadline)?;
+    super::cg_window_owner::capture_process_instances(&mut records, deadline, scope)?;
     ensure_before_deadline(deadline)?;
     Ok(records)
 }
@@ -199,36 +203,6 @@ pub(super) fn dictionaries_with(
 fn window_list_options() -> core_graphics::window::CGWindowListOption {
     core_graphics::window::kCGWindowListOptionAll
         | core_graphics::window::kCGWindowListExcludeDesktopElements
-}
-
-pub(crate) fn capture_process_instances(
-    records: &mut [WindowRecord],
-    deadline: Deadline,
-) -> Result<(), AdapterError> {
-    capture_process_instances_with(records, deadline, |pid| {
-        crate::system::process::process_identity::token_for_pid(pid)
-    })
-}
-
-fn capture_process_instances_with(
-    records: &mut [WindowRecord],
-    deadline: Deadline,
-    mut resolve: impl FnMut(i32) -> Result<Option<String>, AdapterError>,
-) -> Result<(), AdapterError> {
-    let mut instances = std::collections::HashMap::<i32, String>::new();
-    for record in records {
-        ensure_before_deadline(deadline)?;
-        let instance = match instances.entry(record.pid) {
-            std::collections::hash_map::Entry::Occupied(entry) => entry.get().clone(),
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                let instance = resolve(record.pid)?
-                    .ok_or_else(|| inventory_error("Window owner exited during inventory"))?;
-                entry.insert(instance).clone()
-            }
-        };
-        record.process_instance = Some(instance);
-    }
-    Ok(())
 }
 
 type InventorySignatureEntry<'a> = (i32, i64, &'a str, Option<&'a str>, [u64; 4], bool, &'a str);
@@ -395,4 +369,4 @@ pub(super) fn int_or_float_field(dict: &WindowDictionary, key: &str) -> Option<f
 
 #[cfg(test)]
 #[path = "cg_window_tests.rs"]
-mod tests;
+pub(in crate::system::window) mod tests;

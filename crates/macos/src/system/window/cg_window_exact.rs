@@ -13,7 +13,11 @@ pub(crate) fn exact_window_record_until(
         dictionaries.clone(),
         WindowRecordScope::Window(window_number),
     )?;
-    super::cg_window::capture_process_instances(&mut records, deadline)?;
+    super::cg_window_owner::capture_process_instances(
+        &mut records,
+        deadline,
+        WindowRecordScope::Window(window_number),
+    )?;
     let listed = validate_exact_record(window_number, records)?;
     if listed.is_some() {
         super::cg_window::ensure_before_deadline(deadline)?;
@@ -62,7 +66,7 @@ fn unlisted_surface_window_record(
         if !visible || layer < 0 {
             continue;
         }
-        let Some(mut record) = super::cg_window::record_from_dictionary(
+        let Some(record) = super::cg_window::record_from_dictionary(
             dictionary,
             WindowRecordScope::Window(window_number),
             visible,
@@ -73,9 +77,14 @@ fn unlisted_surface_window_record(
         if !surface_backed(record.pid, window_number)? {
             continue;
         }
-        super::cg_window::capture_process_instances(std::slice::from_mut(&mut record), deadline)?;
+        let mut records = vec![record];
+        super::cg_window_owner::capture_process_instances(
+            &mut records,
+            deadline,
+            WindowRecordScope::Window(window_number),
+        )?;
         super::cg_window::ensure_before_deadline(deadline)?;
-        return Ok(Some(record));
+        return Ok(records.pop());
     }
     super::cg_window::ensure_before_deadline(deadline)?;
     Ok(None)

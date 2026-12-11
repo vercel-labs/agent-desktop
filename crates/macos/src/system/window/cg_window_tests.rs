@@ -151,44 +151,6 @@ fn persistent_window_churn_times_out_with_exact_attempt_metrics() {
 }
 
 #[test]
-fn scoped_capture_never_probes_an_unrelated_inaccessible_owner() {
-    let eligible = rustc_hash::FxHashSet::from_iter([10]);
-    let mut records = scoped_records(
-        vec![
-            window_dictionary("Target", 10, 7, true),
-            window_dictionary("Other", 418, 8, true),
-        ],
-        WindowRecordScope::Pids(&eligible),
-    );
-    let mut probed = Vec::new();
-
-    capture_process_instances_with(&mut records, Deadline::after(1000).unwrap(), |pid| {
-        probed.push(pid);
-        if pid == 418 {
-            Err(AdapterError::permission_denied())
-        } else {
-            Ok(Some(format!("instance-{pid}")))
-        }
-    })
-    .unwrap();
-
-    assert_eq!(probed, [10]);
-    assert_eq!(records[0].process_instance.as_deref(), Some("instance-10"));
-}
-
-#[test]
-fn scoped_capture_propagates_the_selected_owners_denial() {
-    let mut records = vec![record("Target", 418, 8, true)];
-    let error =
-        capture_process_instances_with(&mut records, Deadline::after(1000).unwrap(), |_| {
-            Err(AdapterError::permission_denied())
-        })
-        .unwrap_err();
-
-    assert_eq!(error.code, ErrorCode::PermDenied);
-}
-
-#[test]
 fn pid_set_scope_keeps_all_matching_processes_and_ignores_unrelated_churn() {
     let eligible = rustc_hash::FxHashSet::from_iter([10, 11]);
     let scope = WindowRecordScope::Pids(&eligible);
@@ -214,56 +176,6 @@ fn pid_set_scope_keeps_all_matching_processes_and_ignores_unrelated_churn() {
 }
 
 #[test]
-fn pid_and_window_scopes_exclude_unrelated_owners_before_identity_reads() {
-    for scope in [WindowRecordScope::Pid(10), WindowRecordScope::Window(7)] {
-        let mut records = scoped_records(
-            vec![
-                window_dictionary("Target", 10, 7, true),
-                window_dictionary("Other", 20, 8, true),
-            ],
-            scope,
-        );
-        let mut probed = Vec::new();
-        capture_process_instances_with(&mut records, Deadline::after(1000).unwrap(), |pid| {
-            probed.push(pid);
-            Ok(Some(format!("instance-{pid}")))
-        })
-        .unwrap();
-
-        assert_eq!(probed, [10]);
-    }
-}
-
-#[test]
-fn pid_set_scope_excludes_ineligible_owners_before_identity_reads() {
-    let eligible = rustc_hash::FxHashSet::from_iter([10, 11]);
-    let mut records = scoped_records(
-        vec![
-            window_dictionary("Target", 10, 7, true),
-            window_dictionary("Accessory", 11, 8, true),
-            window_dictionary("Protected", 418, 9, true),
-        ],
-        WindowRecordScope::Pids(&eligible),
-    );
-    let mut probed = Vec::new();
-
-    capture_process_instances_with(&mut records, Deadline::after(1000).unwrap(), |pid| {
-        probed.push(pid);
-        if pid == 418 {
-            Err(AdapterError::permission_denied())
-        } else {
-            Ok(Some(format!("instance-{pid}")))
-        }
-    })
-    .unwrap();
-
-    assert_eq!(probed, [10, 11]);
-    assert_eq!(records.len(), 2);
-    assert_eq!(records[0].process_instance.as_deref(), Some("instance-10"));
-    assert_eq!(records[1].process_instance.as_deref(), Some("instance-11"));
-}
-
-#[test]
 fn target_churn_remains_visible_after_scoping() {
     let eligible = rustc_hash::FxHashSet::from_iter([10]);
     let scope = WindowRecordScope::Pids(&eligible);
@@ -274,34 +186,18 @@ fn target_churn_remains_visible_after_scoping() {
     assert_ne!(inventory_signature(&first), inventory_signature(&second));
 }
 
-#[test]
-fn unfiltered_capture_remains_fail_closed() {
-    let mut records = vec![record("Target", 10, 7, true), record("Other", 418, 8, true)];
-    let error =
-        capture_process_instances_with(&mut records, Deadline::after(1000).unwrap(), |pid| {
-            if pid == 418 {
-                Err(AdapterError::permission_denied())
-            } else {
-                Ok(Some(format!("instance-{pid}")))
-            }
-        })
-        .unwrap_err();
-
-    assert_eq!(error.code, ErrorCode::PermDenied);
-}
-
 fn records_fixture(visible: bool) -> Vec<WindowRecord> {
     vec![record("Fixture", 1, 7, visible)]
 }
 
-fn scoped_records(
+pub(in crate::system::window) fn scoped_records(
     dictionaries: Vec<WindowDictionary>,
     scope: WindowRecordScope<'_>,
 ) -> Vec<WindowRecord> {
     records_from_dictionaries(dictionaries, scope).unwrap()
 }
 
-fn window_dictionary(
+pub(in crate::system::window) fn window_dictionary(
     app_name: &str,
     pid: i32,
     window_number: i64,
@@ -340,7 +236,12 @@ fn window_dictionary(
     ])
 }
 
-fn record(app_name: &str, pid: i32, window_number: i64, visible: bool) -> WindowRecord {
+pub(in crate::system::window) fn record(
+    app_name: &str,
+    pid: i32,
+    window_number: i64,
+    visible: bool,
+) -> WindowRecord {
     WindowRecord {
         app_name: app_name.into(),
         pid,
