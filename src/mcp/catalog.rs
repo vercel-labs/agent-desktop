@@ -1,10 +1,11 @@
 //! MCP tools derived from the clap command tree, so the CLI stays the only definition of a command.
 
-use clap::{Arg, ArgAction, Command, CommandFactory};
+use clap::{Arg, ArgAction, Command, CommandFactory, Parser};
 use serde_json::{Map, Value, json};
 use std::any::TypeId;
 
 use crate::cli::Cli;
+use crate::command_policy::{CommandAccess, command_access, needs_headed};
 
 const TOOL_PREFIX: &str = "desktop";
 const CLAP_HELP_SUBCOMMAND: &str = "help";
@@ -22,11 +23,31 @@ pub(crate) enum Output {
     Passthrough,
 }
 
+/// How the server was started with respect to `--headed`, which decides what a tool call may ask for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum HeadedMode {
+    /// Every call runs headless, and a tool that needs headed is not served.
+    #[default]
+    Off,
+    /// Every call runs headless unless it passes `headed: true`.
+    PerCall,
+    /// Every call runs headed, as `mcp --headed` starts it.
+    Always,
+}
+
+/// What a server started with these flags serves.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Admission {
+    pub read_only: bool,
+    pub headed: HeadedMode,
+}
+
 /// One leaf CLI command exposed as an MCP tool.
 pub(crate) struct Tool {
     pub name: String,
     pub path: Vec<String>,
     pub output: Output,
+    per_call_headed: bool,
     command: Command,
 }
 
@@ -37,6 +58,25 @@ pub(crate) fn tools() -> Vec<Tool> {
     let mut found = Vec::new();
     for sub in commands(&root) {
         collect(sub, Vec::new(), &mut found);
+    }
+    found
+}
+
+/// The tools `admission` serves, so that each listed tool has a way to succeed. A read-only server serves only
+/// the commands that can change nothing, as `command_policy` classifies them; `Tool::mutates` then refuses the
+/// calls that would. A server that cannot run headed drops the commands that fail without it. A server that lets
+/// a call choose headed gives mutating envelope tools a `headed` argument.
+pub(crate) fn admitted(admission: Admission) -> Vec<Tool> {
+    let mut found = tools();
+    found.retain(|tool| {
+        let access = command_access(&tool.path);
+        (!admission.read_only || access == CommandAccess::ReadOnly)
+            && (admission.headed != HeadedMode::Off || !needs_headed(&tool.path))
+    });
+    for tool in &mut found {
+        tool.per_call_headed = admission.headed == HeadedMode::PerCall
+            && command_access(&tool.path) == CommandAccess::Mutating
+            && tool.output != Output::Passthrough;
     }
     found
 }
@@ -63,6 +103,7 @@ fn collect(command: &Command, mut path: Vec<String>, found: &mut Vec<Tool>) {
     found.push(Tool {
         name,
         output: output_for(&path),
+        per_call_headed: false,
         path,
         command: command.clone(),
     });
@@ -94,12 +135,23 @@ impl Tool {
                 required.push(Value::from(property_name(arg)));
             }
         }
+        if self.per_call_headed {
+            properties.insert("headed".into(), self.headed_property());
+        }
         let mut schema =
             json!({ "type": "object", "properties": properties, "additionalProperties": false });
         if !required.is_empty() {
             schema["required"] = Value::Array(required);
         }
         json!({ "name": self.name, "description": self.description(), "inputSchema": schema })
+    }
+
+    fn headed_property(&self) -> Value {
+        let description = match needs_headed(&self.path) {
+            true => "Must be true: this command is refused without headed policy",
+            false => "Prefer physical delivery and allow focus and pointer changes for this call",
+        };
+        json!({ "type": "boolean", "description": description })
     }
 
     fn sole_required_group_arg(&self, arg: &Arg, exposed: &[&Arg]) -> bool {
@@ -114,6 +166,16 @@ impl Tool {
         })
     }
 
+    /// Whether a call with `arguments` would change something, as `Commands::is_mutating` decides for the command
+    /// it parses to. A call that does not parse changes nothing: the child refuses it with the same parser.
+    pub(crate) fn mutates(&self, arguments: &Map<String, Value>) -> bool {
+        let Ok(argv) = self.argv(arguments) else {
+            return false;
+        };
+        Cli::try_parse_from(std::iter::once("agent-desktop".to_string()).chain(argv))
+            .is_ok_and(|cli| cli.command.is_some_and(|command| command.is_mutating()))
+    }
+
     /// Builds the CLI arguments, after the binary name, that run this command with `arguments`; a null value counts as omitted.
     pub(crate) fn argv(&self, arguments: &Map<String, Value>) -> Result<Vec<String>, String> {
         let mut argv = self.path.clone();
@@ -121,6 +183,14 @@ impl Tool {
         let mut positionals = Vec::new();
         let mut last_positionals = Vec::new();
         for (key, value) in arguments.iter().filter(|(_, value)| !value.is_null()) {
+            if key == "headed" && self.per_call_headed {
+                match value {
+                    Value::Bool(true) => argv.push("--headed".to_string()),
+                    Value::Bool(false) => {}
+                    _ => return Err("Argument 'headed' must be a boolean".to_string()),
+                }
+                continue;
+            }
             let arg = self
                 .args()
                 .find(|arg| property_name(arg) == *key)
@@ -187,7 +257,8 @@ impl Tool {
     }
 
     fn unknown_argument(&self, key: &str) -> String {
-        let known = self.args().map(property_name).collect::<Vec<_>>();
+        let mut known = self.args().map(property_name).collect::<Vec<_>>();
+        known.extend(self.per_call_headed.then(|| "headed".to_string()));
         format!(
             "Unknown argument '{key}' for {}. Known arguments: {}",
             self.name,
@@ -321,3 +392,7 @@ fn json_type(arg: &Arg) -> &'static str {
 #[cfg(test)]
 #[path = "catalog_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "admission_tests.rs"]
+mod admission_tests;

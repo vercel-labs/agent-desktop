@@ -1,7 +1,10 @@
 use agent_desktop_core::{AdapterError, Deadline, DeliveryObservation, DeliveryOutcome};
 
+use super::menu_witness::menu_probe;
 use crate::actions::DeliveryTracker;
 use crate::tree::AXElement;
+
+pub(crate) use super::menu_witness::{target_opens_menu, wait_for_new_menu, witness_menu_open};
 
 const MAX_MENU_SEARCH_NODES: usize = 2_048;
 
@@ -186,22 +189,6 @@ fn show_menu_or_press(
         }
     }
     Ok(DeliveryOutcome::NotDelivered)
-}
-
-pub(crate) fn wait_for_new_menu(pid: i32, deadline: Deadline) -> bool {
-    deadline.poll_until(
-        std::time::Duration::from_millis(600),
-        std::time::Duration::from_millis(25),
-        || menu_probe(pid, deadline),
-        |opened| *opened,
-    )
-}
-
-/// An application in menu tracking stops answering child reads, so a failed
-/// probe is the expected shape of "a menu is up" rather than an application
-/// fault. Verification must never turn a delivered action into an error.
-fn menu_probe(pid: i32, deadline: Deadline) -> bool {
-    crate::tree::surfaces::is_menu_open(pid, deadline).unwrap_or(false)
 }
 
 fn select_containing_item(element: &AXElement, deadline: Deadline) -> Result<bool, AdapterError> {

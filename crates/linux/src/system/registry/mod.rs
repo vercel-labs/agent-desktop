@@ -167,14 +167,10 @@ async fn read_known(connection: &Connection, root: AtspiElement, query: &AppQuer
         Some(instance) => Lookup::Found(foreign::facts(instance.clone())),
         None => process_facts::lookup(pid),
     };
-    let mut facts = match lookup() {
+    let facts = match lookup() {
         Lookup::Found(facts) => facts,
         other => return unreadable_process(&root, other),
     };
-    if foreign::is_foreign_instance(&facts.instance) {
-        let named = within_slice(ROOT_SLICE, read_name(connection, &root)).await;
-        facts.comm = named.flatten().flatten().unwrap_or_default();
-    }
     let candidate = match screen(query, &root, facts) {
         Ok(candidate) => candidate,
         Err(excluded) => return excluded,

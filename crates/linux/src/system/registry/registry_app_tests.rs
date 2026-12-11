@@ -87,3 +87,32 @@ fn an_app_that_answers_with_a_blank_name_has_no_registry_name() {
     assert_eq!(app.registry_name, None);
     assert_eq!(app.name, "gnome-calculator");
 }
+
+fn foreign_facts() -> ProcessFacts {
+    ProcessFacts {
+        executable: None,
+        comm: String::new(),
+        exe_basename: None,
+        instance: "bus:guid::1.5".to_owned(),
+    }
+}
+
+#[test]
+fn a_self_declared_root_name_cannot_target_a_foreign_app() {
+    let app = assemble(
+        root(),
+        foreign_facts(),
+        Some(Some("gnome-calculator".to_owned())),
+        ToolkitId::default(),
+    );
+    assert_eq!(app.name, "bus:guid::1.5");
+    assert_eq!(app.registry_name.as_deref(), Some("gnome-calculator"));
+    assert!(!app.matches("gnome-calculator"));
+    assert!(app.matches("bus:guid::1.5"));
+    assert!(
+        exact("gnome-calculator")
+            .select(vec![app.app_info()])
+            .is_empty()
+    );
+    assert_eq!(exact("bus:guid::1.5").select(vec![app.app_info()]).len(), 1);
+}

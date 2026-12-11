@@ -36,6 +36,17 @@ fn an_executable_deleted_while_it_runs_keeps_its_name() {
 }
 
 #[test]
+fn a_foreign_peer_is_named_by_its_verified_bus_instance() {
+    let process = ProcessFacts {
+        executable: None,
+        comm: "gnome-calculator".to_owned(),
+        exe_basename: Some("gnome-calculator".to_owned()),
+        instance: "bus:guid::1.5".to_owned(),
+    };
+    assert_eq!(app_name(&process), "bus:guid::1.5");
+}
+
+#[test]
 fn aliases_of_identity_reads_the_desktop_names_an_executable_answers_to() {
     let index = AliasIndex::build(
         &[(

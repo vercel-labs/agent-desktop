@@ -1,5 +1,6 @@
 use super::app_alias::{AliasIndex, current_index};
 use crate::system::process::executable_identity::ExecutableIdentity;
+use crate::system::process::foreign;
 use crate::system::process::process_facts::ProcessFacts;
 
 fn non_blank(text: Option<&str>) -> Option<&str> {
@@ -16,11 +17,16 @@ fn live_basename(basename: &str) -> &str {
 }
 
 /// The name an application is listed under: the executable's basename,
-/// then `comm`, which the kernel cuts at 15 characters. It comes from `/proc`
-/// alone, never from the accessibility root, so an application keeps one name
-/// whether it answers or is stopped: core upgrades a stale reference to an
-/// unresponsive application only when the listed name is unchanged.
+/// then `comm`, which the kernel cuts at 15 characters. A foreign peer is
+/// named by its verified bus instance instead, never by its root's `Name`.
+/// The name comes from `/proc` or the bus, never from the accessibility root,
+/// so an application keeps one name whether it answers or is stopped: core
+/// upgrades a stale reference to an unresponsive application only when the
+/// listed name is unchanged.
 pub(crate) fn app_name(facts: &ProcessFacts) -> String {
+    if foreign::is_foreign_instance(&facts.instance) {
+        return facts.instance.clone();
+    }
     non_blank(facts.exe_basename.as_deref())
         .map(live_basename)
         .filter(|name| !name.trim().is_empty())
