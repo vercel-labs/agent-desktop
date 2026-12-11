@@ -46,7 +46,7 @@ fn malformed_records_are_reported_without_blocking_either_inventory() {
             true,
             |pid| {
                 assert_eq!(pid, 10);
-                Ok(Some("instance-10".into()))
+                Ok(PidOwnership::Owned("instance-10".into()))
             },
         )
         .unwrap();
@@ -129,7 +129,7 @@ fn skipped_records_preserve_matching_apps_and_retry_missing_names() {
             deadline(),
             |app| app.name == name,
             false,
-            |_| Ok(Some("instance-10".into())),
+            |_| Ok(PidOwnership::Owned("instance-10".into())),
         )
     };
     let apps = crate::system::app::app_inventory::scoped_apps_from_sources(
@@ -191,7 +191,7 @@ fn workspace_identity_aliases_do_not_make_missing_apps_retryable() {
         deadline(),
         |_| true,
         true,
-        |_| Ok(Some("instance-10".into())),
+        |_| Ok(PidOwnership::Owned("instance-10".into())),
     )
     .unwrap();
     assert_eq!(inventory.apps.len(), 1);
@@ -221,7 +221,7 @@ fn conflicting_workspace_records_remain_incomplete() {
             deadline(),
             |_| true,
             true,
-            |_| Ok(Some("instance-10".into())),
+            |_| Ok(PidOwnership::Owned("instance-10".into())),
         )
         .unwrap();
         assert!(require_complete(&inventory.skipped).is_err(), "{field}");
@@ -244,7 +244,13 @@ fn complete_inventory_skips_an_app_whose_process_is_gone() {
         deadline(),
         |_| true,
         true,
-        |pid| Ok((pid != 14192).then(|| format!("instance-{pid}"))),
+        |pid| {
+            Ok(if pid == 14192 {
+                PidOwnership::Gone
+            } else {
+                PidOwnership::Owned(format!("instance-{pid}"))
+            })
+        },
     )
     .unwrap();
 
@@ -275,7 +281,13 @@ fn scoped_lookup_skips_a_gone_duplicate_of_a_live_app() {
         deadline(),
         |app| app.name == "Preview",
         false,
-        |pid| Ok((pid != 14192).then(|| format!("instance-{pid}"))),
+        |pid| {
+            Ok(if pid == 14192 {
+                PidOwnership::Gone
+            } else {
+                PidOwnership::Owned(format!("instance-{pid}"))
+            })
+        },
     )
     .unwrap();
 

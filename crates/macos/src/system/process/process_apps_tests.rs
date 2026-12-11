@@ -1,5 +1,5 @@
 use super::*;
-use agent_desktop_core::{Deadline, ProcessId};
+use agent_desktop_core::{Deadline, ErrorCode, ProcessId};
 
 #[test]
 fn app_name_from_command_extracts_app_bundle_name() {
@@ -118,16 +118,9 @@ fn inaccessible_cross_uid_process_is_skipped() {
     ]);
     let enriched = enrich_process_instances(apps, |pid| {
         if pid == 43 {
-            Err(
-                AdapterError::new(ErrorCode::PermDenied, "permission denied").with_details(
-                    serde_json::json!({
-                        "kind": "process_identity_permission",
-                        "retryable": false,
-                    }),
-                ),
-            )
+            Ok(PidOwnership::Denied)
         } else {
-            Ok(Some(format!("instance-{pid}")))
+            Ok(PidOwnership::Owned(format!("instance-{pid}")))
         }
     })
     .unwrap();
@@ -145,9 +138,9 @@ fn process_that_exits_during_identity_enrichment_is_skipped() {
     ]);
     let enriched = enrich_process_instances(apps, |pid| {
         if pid == 43 {
-            Ok(None)
+            Ok(PidOwnership::Gone)
         } else {
-            Ok(Some(format!("instance-{pid}")))
+            Ok(PidOwnership::Owned(format!("instance-{pid}")))
         }
     })
     .unwrap();
