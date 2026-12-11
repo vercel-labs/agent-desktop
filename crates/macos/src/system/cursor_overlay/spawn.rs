@@ -240,6 +240,9 @@ fn send_until(
     exchange(stream, control, deadline)
 }
 
+/// Sends one control and reads its acknowledgement. The receive timeout is
+/// armed before the write side is shut down: XNU rejects every `setsockopt`
+/// with `EINVAL` once a socket has both directions shut.
 fn exchange(
     mut stream: UnixStream,
     control: &CursorOverlayControl,
@@ -275,18 +278,13 @@ fn exchange(
     if !control.expects_acknowledgement() {
         return Ok(true);
     }
-    stream
-        .shutdown(std::net::Shutdown::Write)
-        .map_err(|error| {
-            AdapterError::internal("Could not finish the cursor overlay control")
-                .with_platform_detail(error.to_string())
-        })?;
     let remaining = deadline.remaining();
-    let budget = if remaining.is_zero() {
+    if remaining.is_zero() {
         return Err(AdapterError::internal(
             "Timed out stopping macOS cursor overlays",
         ));
-    } else if travels {
+    }
+    let budget = if travels {
         remaining.min(Duration::from_millis(CURSOR_ARRIVAL_TIMEOUT_MS))
     } else {
         remaining
@@ -295,6 +293,12 @@ fn exchange(
         AdapterError::internal("Could not bound the cursor overlay acknowledgement")
             .with_platform_detail(error.to_string())
     })?;
+    stream
+        .shutdown(std::net::Shutdown::Write)
+        .map_err(|error| {
+            AdapterError::internal("Could not finish the cursor overlay control")
+                .with_platform_detail(error.to_string())
+        })?;
     let mut acknowledgement = [0_u8; 1];
     match stream.read_exact(&mut acknowledgement) {
         Ok(()) => Ok(true),
