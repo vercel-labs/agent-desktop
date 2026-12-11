@@ -103,4 +103,4 @@ pub(crate) fn adopt(pid: u32, instance: Option<&str>) {
 
 #[cfg(test)]
 #[path = "foreign_tests.rs"]
-mod tests;
+pub(crate) mod tests;

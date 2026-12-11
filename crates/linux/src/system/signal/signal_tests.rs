@@ -230,18 +230,18 @@ fn a_foreign_pid_is_never_opened_or_signalled() {
 
 #[test]
 fn local_instance_is_checked_despite_foreign_pid_collision() {
-    let pid = 4_000_007;
-    foreign::record(pid, foreign::instance_of("guid", ":1.5"));
+    let pid = foreign::tests::ForeignPid::new();
+    foreign::record(pid.get(), foreign::instance_of("guid", ":1.5"));
     let local = Fake::new(&[Identity::Same, Identity::Same]);
     let instance = "10e75f567acd43a7bd9022951064ee2f:9";
     assert_eq!(
-        send_through(&local, pid, instance, Signal::Term).expect("local identity is checked"),
+        send_through(&local, pid.get(), instance, Signal::Term).expect("local identity is checked"),
         Sent::Delivered
     );
     assert_eq!(local.looked_up.get(), 2);
     let foreign = Fake::new(&[]);
     for instance in ["bus:guid::1.5", "invalid"] {
-        let error = send_through(&foreign, pid, instance, Signal::Kill).expect_err("refused");
+        let error = send_through(&foreign, pid.get(), instance, Signal::Kill).expect_err("refused");
         assert_eq!(error.code, ErrorCode::ActionFailed);
     }
     assert_eq!(foreign.looked_up.get(), 0);
