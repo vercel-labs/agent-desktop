@@ -184,3 +184,16 @@ fn a_compositor_that_never_answers_leaves_the_native_facts_unread() {
         ServiceFact::Unread
     );
 }
+
+#[test]
+fn the_portal_interface_probe_reads_known_absence_errors_as_absent() {
+    for name in [
+        UNKNOWN_INTERFACE,
+        INVALID_ARGS,
+        SERVICE_UNKNOWN,
+        NAME_HAS_NO_OWNER,
+    ] {
+        assert!(interface_is_absent(name), "{name}");
+    }
+    assert!(!interface_is_absent("org.freedesktop.DBus.Error.NoReply"));
+}

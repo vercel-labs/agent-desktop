@@ -6,9 +6,13 @@ use agent_desktop_core::Deadline;
 use zbus::Connection;
 
 use crate::system::bus::session_bus::SessionBus;
-use crate::system::{classify, within};
+use crate::system::{NAME_HAS_NO_OWNER, PROPERTIES_INTERFACE, SERVICE_UNKNOWN, classify, within};
 
 const MUTTER_REMOTE_DESKTOP: &str = "org.gnome.Mutter.RemoteDesktop";
+const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
+const REMOTE_DESKTOP_INTERFACE: &str = "org.freedesktop.portal.RemoteDesktop";
+const UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
+const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
 const BUS_DAEMON: &str = "org.freedesktop.DBus";
 const BUS_DAEMON_PATH: &str = "/org/freedesktop/DBus";
 const CLIPBOARD_TOOLS: [&str; 2] = ["wl-copy", "wl-paste"];
@@ -38,10 +42,11 @@ pub(crate) enum Service {
     VirtualKeyboard,
     VirtualPointer,
     PortalGrant,
+    PortalRemoteDesktop,
 }
 
 impl Service {
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::RemoteDesktop,
         Self::PortalScreenshot,
         Self::WlClipboardTools,
@@ -50,6 +55,7 @@ impl Service {
         Self::VirtualKeyboard,
         Self::VirtualPointer,
         Self::PortalGrant,
+        Self::PortalRemoteDesktop,
     ];
 }
 
@@ -63,6 +69,7 @@ pub(crate) struct Facts {
     pub(crate) virtual_keyboard: ServiceFact,
     pub(crate) virtual_pointer: ServiceFact,
     pub(crate) portal_grant: ServiceFact,
+    pub(crate) portal_remote_desktop: ServiceFact,
 }
 
 impl Facts {
@@ -78,6 +85,7 @@ impl Facts {
             virtual_keyboard: fact,
             virtual_pointer: fact,
             portal_grant: fact,
+            portal_remote_desktop: fact,
         }
     }
 
@@ -91,6 +99,7 @@ impl Facts {
             Service::VirtualKeyboard => &mut self.virtual_keyboard,
             Service::VirtualPointer => &mut self.virtual_pointer,
             Service::PortalGrant => &mut self.portal_grant,
+            Service::PortalRemoteDesktop => &mut self.portal_remote_desktop,
         }
     }
 }
@@ -157,6 +166,12 @@ pub(crate) fn read_live(
             _ => ServiceFact::Absent,
         },
         Service::PortalGrant => crate::input::wayland::eis_wire::grant_fact(deadline),
+        Service::PortalRemoteDesktop => interface_fact(
+            crate::system::capture::wayland_portal_call::PORTAL_SERVICE,
+            PORTAL_PATH,
+            REMOTE_DESKTOP_INTERFACE,
+            deadline,
+        ),
         Service::VirtualKeyboard => match desktop {
             super::session_capabilities::DesktopTransport::Wayland(path) => {
                 global_fact(path, VIRTUAL_KEYBOARD_MANAGER, 1, deadline)
@@ -192,6 +207,44 @@ pub(crate) fn tools_fact(search_path: Option<&std::ffi::OsStr>) -> ServiceFact {
     } else {
         ServiceFact::Absent
     }
+}
+
+fn interface_is_absent(name: &str) -> bool {
+    [
+        UNKNOWN_INTERFACE,
+        INVALID_ARGS,
+        SERVICE_UNKNOWN,
+        NAME_HAS_NO_OWNER,
+    ]
+    .contains(&name)
+}
+
+/// Whether `service` exports `interface` at `path`, proved by the `version`
+/// property every desktop-portal interface carries. An unknown interface is
+/// absent; any other failure leaves the fact unread.
+fn interface_fact(service: &str, path: &str, interface: &str, deadline: Deadline) -> ServiceFact {
+    let Ok(connection) = SessionBus::get(deadline) else {
+        return ServiceFact::Unread;
+    };
+    let probe = within(deadline, async {
+        match connection
+            .call_method(
+                Some(service),
+                path,
+                Some(PROPERTIES_INTERFACE),
+                "Get",
+                &(interface, "version"),
+            )
+            .await
+        {
+            Ok(_) => Ok(ServiceFact::Present),
+            Err(zbus::Error::MethodError(name, _, _)) if interface_is_absent(name.as_str()) => {
+                Ok(ServiceFact::Absent)
+            }
+            Err(error) => Err(classify(&error)),
+        }
+    });
+    probe.unwrap_or(ServiceFact::Unread)
 }
 
 /// Whether the compositor on `path` advertises `interface` at or above
