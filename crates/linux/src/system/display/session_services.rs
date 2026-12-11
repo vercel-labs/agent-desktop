@@ -1,8 +1,9 @@
 //! The session facts that live behind a service: a bus name that has an owner, or a tool on `PATH`.
 
 use std::sync::Mutex;
+use std::time::Duration;
 
-use agent_desktop_core::Deadline;
+use agent_desktop_core::{AdapterError, Deadline};
 use zbus::Connection;
 
 use crate::system::bus::session_bus::SessionBus;
@@ -223,28 +224,39 @@ fn interface_is_absent(name: &str) -> bool {
 /// property every desktop-portal interface carries. An unknown interface is
 /// absent; any other failure leaves the fact unread.
 fn interface_fact(service: &str, path: &str, interface: &str, deadline: Deadline) -> ServiceFact {
-    let Ok(connection) = SessionBus::get(deadline) else {
-        return ServiceFact::Unread;
-    };
-    let probe = within(deadline, async {
-        match connection
-            .call_method(
-                Some(service),
-                path,
-                Some(PROPERTIES_INTERFACE),
-                "Get",
-                &(interface, "version"),
-            )
-            .await
-        {
-            Ok(_) => Ok(ServiceFact::Present),
-            Err(zbus::Error::MethodError(name, _, _)) if interface_is_absent(name.as_str()) => {
-                Ok(ServiceFact::Absent)
+    interface_fact_with(deadline, |probe_deadline| {
+        let connection = SessionBus::get(probe_deadline)?;
+        within(probe_deadline, async {
+            match connection
+                .call_method(
+                    Some(service),
+                    path,
+                    Some(PROPERTIES_INTERFACE),
+                    "Get",
+                    &(interface, "version"),
+                )
+                .await
+            {
+                Ok(_) => Ok(ServiceFact::Present),
+                Err(zbus::Error::MethodError(name, _, _)) if interface_is_absent(name.as_str()) => {
+                    Ok(ServiceFact::Absent)
+                }
+                Err(error) => Err(classify(&error)),
             }
-            Err(error) => Err(classify(&error)),
-        }
-    });
-    probe.unwrap_or(ServiceFact::Unread)
+        })
+    })
+}
+
+/// Bounds an optional capability read and leaves the caller time to report
+/// an unread fact even when the desktop portal never answers.
+fn interface_fact_with(
+    deadline: Deadline,
+    read: impl FnOnce(Deadline) -> Result<ServiceFact, AdapterError>,
+) -> ServiceFact {
+    let probe_deadline = deadline
+        .reserving(deadline.remaining() / 4)
+        .capped(Duration::from_secs(1));
+    read(probe_deadline).unwrap_or(ServiceFact::Unread)
 }
 
 /// Whether the compositor on `path` advertises `interface` at or above
