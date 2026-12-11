@@ -86,12 +86,14 @@ impl ObservationRequest {
     }
 
     pub fn snapshot(options: &TreeOptions, deadline: Deadline) -> Self {
+        let mut requirements = EvidenceRequirements::snapshot();
+        requirements.ref_evidence.descriptors = true;
         Self {
             deadline,
             max_raw_depth: Self::MAX_RAW_DEPTH,
             max_logical_depth: Self::snapshot_logical_depth(options),
             surface: options.surface,
-            evidence_plan: EvidencePlan::uniform(EvidenceRequirements::snapshot()),
+            evidence_plan: EvidencePlan::uniform(requirements),
             budget: ObservationBudget::default(),
             observation_mode: ObservationMode {
                 skeleton: options.skeleton,

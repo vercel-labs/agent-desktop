@@ -211,7 +211,13 @@ fn descriptor_fields_absent_serialize_to_the_legacy_shape() {
     let node = descriptor_node();
     let json = serde_json::to_string(&node).unwrap();
 
-    for key in ["subrole", "role_description", "placeholder", "dom_classes"] {
+    for key in [
+        "subrole",
+        "role_description",
+        "placeholder",
+        "dom_classes",
+        "shortcut",
+    ] {
         assert!(
             !json.contains(key),
             "descriptor field {key} must be absent when unset, json={json}"
@@ -230,6 +236,7 @@ fn descriptor_fields_present_serialize_under_documented_names() {
         role_description: Some("Push button".into()),
         placeholder: Some("Enter name".into()),
         dom_classes: vec!["btn".into(), "primary".into()],
+        shortcut: Some("cmd+shift+p".into()),
         ..Default::default()
     };
     let json = serde_json::to_string(&node).unwrap();
@@ -238,6 +245,7 @@ fn descriptor_fields_present_serialize_under_documented_names() {
     assert!(json.contains("\"role_description\":\"Push button\""));
     assert!(json.contains("\"placeholder\":\"Enter name\""));
     assert!(json.contains("\"dom_classes\":[\"btn\",\"primary\"]"));
+    assert!(json.contains("\"shortcut\":\"cmd+shift+p\""));
 }
 
 /// Empty `dom_classes` is omitted rather than serialized as an empty array,

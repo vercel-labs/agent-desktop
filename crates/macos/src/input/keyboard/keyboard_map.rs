@@ -66,7 +66,7 @@ fn letter(key: &str) -> Option<char> {
     }
 }
 
-fn key_name_to_code(key: &str) -> Result<u16, AdapterError> {
+pub(crate) fn key_name_to_code(key: &str) -> Result<u16, AdapterError> {
     let code = match key {
         "a" => 0,
         "b" => 11,

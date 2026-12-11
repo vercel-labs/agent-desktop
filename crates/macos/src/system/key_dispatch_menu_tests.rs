@@ -49,6 +49,7 @@ fn facts(cmd_char: Result<&str, i32>, modifiers: Result<Option<i64>, i32>) -> Me
     MenuShortcutRead {
         cmd_char: cmd_char.map(str::to_owned),
         modifiers,
+        virtual_key: Ok(None),
     }
 }
 
