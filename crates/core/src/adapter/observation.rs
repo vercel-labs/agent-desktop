@@ -219,6 +219,14 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("get_live_value"))
     }
 
+    fn get_element_url(
+        &self,
+        _: &NativeHandle,
+        _: Deadline,
+    ) -> Result<Option<String>, AdapterError> {
+        Err(AdapterError::not_supported("get_element_url"))
+    }
+
     /// Selected text offsets in UTF-16 code units, or unavailable evidence.
     fn get_text_selection(
         &self,

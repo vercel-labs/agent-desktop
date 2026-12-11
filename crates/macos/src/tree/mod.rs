@@ -30,6 +30,7 @@ pub(crate) mod surface_inventory;
 pub(crate) mod surface_kind;
 pub(crate) mod surface_read;
 pub(crate) mod surface_search;
+pub(crate) mod surface_url;
 pub(crate) mod surface_window;
 pub(crate) mod surfaces;
 pub(crate) mod window_surface;
