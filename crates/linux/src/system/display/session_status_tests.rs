@@ -76,7 +76,7 @@ fn every_facts() -> Vec<Facts> {
 fn status_agrees_with_the_delivery_decision_for_every_record_and_fact() {
     for (caps, display, window_control) in records() {
         for facts in every_facts() {
-            let value = surface(&caps, &facts, true);
+            let value = surface(&caps, &facts, true, ExtensionState::Unavailable);
             let status = |delivered| {
                 if delivered {
                     "headed_only"
@@ -144,7 +144,7 @@ fn a_wayland_capture_reports_unavailable_only_when_no_capture_service_is_known()
             native_capture: native,
             ..Facts::filled(ServiceFact::Absent)
         };
-        surface(&caps, &facts, true)["routes"]["capture"].clone()
+        surface(&caps, &facts, true, ExtensionState::Unavailable)["routes"]["capture"].clone()
     };
     assert_eq!(
         capture(ServiceFact::Absent, ServiceFact::Absent),
@@ -167,7 +167,7 @@ fn a_wayland_capture_reports_unavailable_only_when_no_capture_service_is_known()
 #[test]
 fn an_x11_listener_that_never_answers_reports_no_display_and_no_route() {
     let caps = SessionCapabilities::for_test(DesktopTransport::X11Native(":1".into()), None);
-    let value = surface(&caps, &Facts::UNREAD, false);
+    let value = surface(&caps, &Facts::UNREAD, false, ExtensionState::Unavailable);
     assert_eq!(value["display"], "none");
     for route in [
         "pointer",
@@ -196,7 +196,10 @@ fn a_silent_x_server_never_gets_the_x11_answer_the_status_needs() {
     drop(listener);
     std::fs::remove_file(&socket).expect("cleanup");
     assert!(!answered);
-    assert_eq!(surface(&caps, &Facts::UNREAD, answered)["display"], "none");
+    assert_eq!(
+        surface(&caps, &Facts::UNREAD, answered, ExtensionState::Unavailable)["display"],
+        "none"
+    );
 }
 
 fn alive(_: &str) -> Result<(), crate::system::x11::MonitorFault> {
@@ -232,7 +235,7 @@ fn a_portal_free_wlroots_session_reports_native_capture_and_clipboard() {
         native_clipboard: ServiceFact::Present,
         ..Facts::filled(ServiceFact::Absent)
     };
-    let value = surface(&caps, &facts, false);
+    let value = surface(&caps, &facts, false, ExtensionState::Unavailable);
     assert_eq!(value["display"], "wayland");
     assert_eq!(value["routes"]["capture"], "headed_only");
     assert_eq!(value["routes"]["clipboard"], "headed_only");

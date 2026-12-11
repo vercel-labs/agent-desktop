@@ -15,6 +15,7 @@ use super::finished;
 use super::session_generation::failure;
 use super::session_services::{Facts, Service, ServiceMemo, read_live};
 use crate::system::context::service_owner::PeerLocality;
+use crate::system::shell::extension::{ExtensionMemo, ExtensionState};
 use crate::system::x11::MonitorFault;
 
 pub(crate) const DISPLAY_VARIABLE: &str = "DISPLAY";
@@ -74,6 +75,7 @@ pub(crate) struct SessionCapabilities {
     xwayland: Option<String>,
     x11_answer: AtomicBool,
     services: ServiceMemo,
+    extension: ExtensionMemo,
 }
 
 pub(super) struct Memo(Mutex<Option<Arc<SessionCapabilities>>>);
@@ -210,6 +212,7 @@ impl SessionCapabilities {
             xwayland,
             x11_answer: AtomicBool::new(false),
             services: ServiceMemo::new(),
+            extension: ExtensionMemo::new(),
         }
     }
 
@@ -229,6 +232,7 @@ impl SessionCapabilities {
             xwayland: xwayland.map(str::to_owned),
             x11_answer: AtomicBool::new(false),
             services: ServiceMemo::new(),
+            extension: ExtensionMemo::new(),
         }
     }
 
@@ -323,15 +327,14 @@ impl SessionCapabilities {
     pub(crate) fn facts(&self, deadline: Deadline) -> Facts {
         self.facts_of(&Service::ALL, deadline)
     }
+
+    /// The GNOME Shell extension's state in this epoch; off Wayland it is never asked.
+    pub(crate) fn extension(&self, deadline: Deadline) -> ExtensionState {
+        self.extension.state(self, deadline)
+    }
 }
 
-/// What the socket table and the file system say about a socket file: a
-/// listener is reachable, a socket file nobody listens on is refusing, and a
-/// path that is no socket file at all is missing. The table never overrides
-/// the file, so a row naming a path that is not a socket file proves nothing.
-/// A table that is not complete cannot refuse: a socket file with no row may
-/// have its listener in another network namespace, and the connection that
-/// follows reports a refusal itself.
+/// Classifies a socket file against the kernel listening table when complete.
 pub(super) fn reach_from(
     table: &[u8],
     path: &Path,
@@ -348,9 +351,7 @@ pub(super) fn reach_from(
     }
 }
 
-/// The kernel's table of unix sockets, the one reader every caller shares. It
-/// is read as bytes because a socket name is raw bytes: one name that is not
-/// UTF-8 must not discard the rows of every other socket.
+/// Reads the kernel unix socket table as raw bytes.
 pub(crate) fn unix_table() -> std::io::Result<Vec<u8>> {
     std::fs::read(UNIX_TABLE)
 }
@@ -374,9 +375,7 @@ pub(super) fn local_number(display: &str) -> Option<&str> {
     (!number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())).then_some(number)
 }
 
-/// Probes endpoints without connecting to them, by reading the kernel's table
-/// of unix sockets. A connection opened and dropped without a handshake makes
-/// some X servers reset the next client that connects right after it.
+/// Probes an endpoint from the kernel unix socket table without connecting.
 pub(super) fn socket_reach(endpoint: Endpoint<'_>) -> Reach {
     match endpoint {
         Endpoint::Wayland(socket) => path_reach(socket),
