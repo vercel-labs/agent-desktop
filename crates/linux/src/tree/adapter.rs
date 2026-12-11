@@ -26,7 +26,7 @@ impl ObservationOps for LinuxAdapter {
             crate::system::display::session_services::Facts::UNREAD
         };
         let x11_answers = crate::system::display::session_status::x11_answers(&caps, deadline);
-        let extension = caps.extension(deadline);
+        let extension = caps.extension().state(deadline);
         let surface =
             crate::system::display::session_status::surface(&caps, &facts, x11_answers, extension);
         Some(crate::system::shell::with_support(self.bus(), surface))

@@ -185,7 +185,7 @@ fn read_with(
     let native = pending.finish(deadline).unwrap_or(X11Read::Unavailable);
     let (windows, endpoint) = without_helpers(windows, caps, &native, deadline)?;
     let mut windows = without_ghosts(windows, &native);
-    let shell = || caps.shell_windows(deadline);
+    let shell = || caps.extension().windows(deadline);
     let kept = windows.len();
     let mut recovered = Vec::new();
     if full {

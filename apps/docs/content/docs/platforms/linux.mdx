@@ -75,7 +75,7 @@ Ref actions are semantic AT-SPI calls that never move the pointer or change the 
     <tr><td>Wait</td><td>All modes; <code>--notification</code> on GNOME</td><td></td><td></td></tr>
     <tr><td>Notifications</td><td><code>list-notifications</code>, even with the list closed</td><td>Every dismiss and action, on X11</td><td>GNOME Shell only; otherwise <code>PLATFORM_NOT_SUPPORTED</code></td></tr>
     <tr><td>Shell surfaces</td><td><code>snapshot --surface system-tray</code> with a StatusNotifierWatcher</td><td><code>open-system-surface</code> for <code>action-center</code>, and for <code>system-tray</code> when a StatusNotifierWatcher is present</td><td><code>quick-settings</code>, <code>taskbar</code>, <code>start-menu</code>, and <code>system-tray-overflow</code> refuse</td></tr>
-    <tr><td>System</td><td><code>status</code>, <code>permissions</code>, <code>version</code>, <code>batch</code>, <code>skills</code>, <code>session</code>, <code>trace</code>, <code>cursor-overlay</code></td><td></td><td>Wayland: the overlay setting saves with <code>rendered: false</code></td></tr>
+    <tr><td>System</td><td><code>status</code>, <code>permissions</code>, <code>version</code>, <code>batch</code>, <code>skills</code>, <code>session</code>, <code>trace</code>, <code>cursor-overlay</code></td><td></td><td>Wayland without the GNOME Shell extension: the overlay setting saves with <code>rendered: false</code></td></tr>
   </tbody>
 </table>
 
@@ -143,6 +143,8 @@ After you log in again, enable it and check that agent-desktop sees it:
 gnome-extensions enable agent-desktop@agent-browser
 agent-desktop status
 ```
+
+With the extension connected, `cursor-overlay enable` returns `rendered: true` and the extension draws each agent's cursor and label above every window (not the typing caret, which Wayland does not place); a travel is answered once the cursor arrives, and `screenshot` holds the cursors off the stage while it captures. The extension takes colours only as numbers and refuses a request that is too long, names an unknown field, or carries a value out of range.
 
 `data.session.shell_extension` is `connected` when the extension answers. agent-desktop believes it only when the process that serves the Wayland display owns its bus name and it speaks the same protocol version. Another owner of the name or another version shows `degraded`, and agent-desktop then reads windows as if the extension were absent. An answer that fails or is late shows `unavailable` for that call, and agent-desktop asks again on the next use. The extension only reads window rectangles; it changes nothing in the shell.
 
