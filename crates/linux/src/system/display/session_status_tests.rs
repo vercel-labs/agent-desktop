@@ -51,16 +51,19 @@ fn every_facts() -> Vec<Facts> {
                         for virtual_keyboard in FACTS {
                             for virtual_pointer in FACTS {
                                 for portal_grant in FACTS {
-                                    all.push(Facts {
-                                        remote_desktop,
-                                        portal_screenshot,
-                                        wl_clipboard_tools,
-                                        native_capture,
-                                        native_clipboard,
-                                        virtual_keyboard,
-                                        virtual_pointer,
-                                        portal_grant,
-                                    });
+                                    for portal_remote_desktop in FACTS {
+                                        all.push(Facts {
+                                            remote_desktop,
+                                            portal_screenshot,
+                                            wl_clipboard_tools,
+                                            native_capture,
+                                            native_clipboard,
+                                            virtual_keyboard,
+                                            virtual_pointer,
+                                            portal_grant,
+                                            portal_remote_desktop,
+                                        });
+                                    }
                                 }
                             }
                         }

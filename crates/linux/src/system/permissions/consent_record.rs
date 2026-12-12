@@ -169,6 +169,11 @@ pub(crate) fn automation_state(
         ServiceFact::Unread => return PermissionState::Unknown,
         ServiceFact::Present => {}
     }
+    match facts.portal_remote_desktop {
+        ServiceFact::Absent => return PermissionState::NotRequired,
+        ServiceFact::Unread => return PermissionState::Unknown,
+        ServiceFact::Present => {}
+    }
     match (facts.portal_grant, pending) {
         (ServiceFact::Present, _) => PermissionState::Granted,
         (_, true) => PermissionState::Denied {

@@ -66,6 +66,7 @@ fn no_grant() -> Facts {
         virtual_keyboard: ServiceFact::Absent,
         virtual_pointer: ServiceFact::Absent,
         portal_grant: ServiceFact::Absent,
+        portal_remote_desktop: ServiceFact::Present,
         ..Facts::UNREAD
     }
 }
@@ -122,4 +123,78 @@ fn a_granted_or_carried_session_returns_without_a_helper() {
         ..no_grant()
     };
     assert!(request_with(&carried, Some(&dir), never).is_ok());
+}
+
+#[test]
+fn a_request_without_a_remote_desktop_interface_opens_no_dialog() {
+    let dir = scratch("no-interface");
+    let never = |_: &Path| -> Result<(), AdapterError> { panic!("no helper may start") };
+    let facts = Facts {
+        portal_remote_desktop: ServiceFact::Absent,
+        ..no_grant()
+    };
+    assert!(request_with(&facts, Some(&dir), never).is_ok());
+}
+
+#[test]
+fn a_request_with_an_unreadable_remote_desktop_interface_opens_no_dialog() {
+    let dir = scratch("unread-interface");
+    let never = |_: &Path| -> Result<(), AdapterError> { panic!("no helper may start") };
+    let facts = Facts {
+        portal_remote_desktop: ServiceFact::Unread,
+        ..no_grant()
+    };
+    let error = request_with(&facts, Some(&dir), never).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Timeout);
+    assert_eq!(
+        error.details.as_ref().unwrap()["kind"],
+        "portal_capability_unread"
+    );
+    assert!(
+        error
+            .suggestion
+            .as_deref()
+            .is_some_and(|text| text.contains("Retry"))
+    );
+}
+
+#[test]
+fn a_missing_remote_desktop_interface_is_not_reported_as_denied_automation() {
+    use crate::system::permissions::consent_record::automation_state;
+    let facts = Facts {
+        portal_remote_desktop: ServiceFact::Absent,
+        ..no_grant()
+    };
+    assert_eq!(
+        automation_state(&facts, false, None),
+        agent_desktop_core::PermissionState::NotRequired
+    );
+}
+
+#[test]
+fn an_unreadable_remote_desktop_interface_leaves_automation_unknown() {
+    use crate::system::permissions::consent_record::automation_state;
+    let facts = Facts {
+        portal_remote_desktop: ServiceFact::Unread,
+        ..no_grant()
+    };
+    assert_eq!(
+        automation_state(&facts, false, None),
+        agent_desktop_core::PermissionState::Unknown
+    );
+}
+
+#[test]
+fn virtual_devices_keep_automation_out_of_the_portal_when_remote_desktop_is_absent() {
+    use crate::system::permissions::consent_record::automation_state;
+    let facts = Facts {
+        virtual_keyboard: ServiceFact::Present,
+        virtual_pointer: ServiceFact::Present,
+        portal_remote_desktop: ServiceFact::Absent,
+        ..no_grant()
+    };
+    assert_eq!(
+        automation_state(&facts, false, None),
+        agent_desktop_core::PermissionState::NotRequired
+    );
 }
