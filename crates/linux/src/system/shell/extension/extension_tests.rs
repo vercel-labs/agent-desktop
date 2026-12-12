@@ -94,8 +94,35 @@ fn off_wayland_the_extension_is_unavailable_and_never_asked() {
     let caps = SessionCapabilities::for_test(DesktopTransport::X11Native(":9".into()), None);
     let deadline = Deadline::after(1_000).expect("a deadline");
     let memo = ExtensionMemo::new();
-    assert_eq!(memo.state(&caps, deadline), ExtensionState::Unavailable);
-    assert_eq!(memo.windows(&caps, deadline), None);
+    let extension = Extension::new(&caps, &memo);
+    assert_eq!(extension.state(deadline), ExtensionState::Unavailable);
+    assert_eq!(extension.windows(deadline), None);
+    let request = cursor_request::cursor_request(
+        &agent_desktop_core::CursorOverlayControl::disable("s1".to_owned()),
+    );
+    assert_eq!(
+        extension.update_cursor(&request, deadline).ok(),
+        Some(CursorDelivery::NotConnected)
+    );
+    assert_eq!(extension.while_held(deadline, || 7), 7);
+    assert_eq!(memo.kept(), None);
+}
+
+#[test]
+fn a_connected_cursor_request_that_gets_no_answer_is_a_delivery_failure() {
+    use crate::system::display::session_capabilities::DesktopTransport;
+    let caps = SessionCapabilities::for_test(DesktopTransport::Wayland("/missing".into()), None);
+    let memo = ExtensionMemo::new();
+    memo.keep(
+        Seen::Probed(ExtensionState::Connected),
+        ":987654321.987654321".into(),
+    );
+    let extension = Extension::new(&caps, &memo);
+    let deadline = Deadline::after(1_000).expect("deadline");
+    assert_eq!(
+        extension.update_cursor("{}", deadline).ok(),
+        Some(CursorDelivery::Failed)
+    );
 }
 
 #[test]

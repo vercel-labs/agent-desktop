@@ -8,12 +8,14 @@ use x11rb::protocol::xproto::*;
 use x11rb::rust_connection::RustConnection;
 use x11rb::x11_utils::TryParse;
 
-use agent_desktop_core::{AdapterError, CursorOverlayControl, Deadline, FileLock};
+use agent_desktop_core::{AdapterError, CursorOverlayControl, Deadline, ErrorCode, FileLock};
 
 use crate::system::display::display_error::display_cause_error;
 use crate::system::display::session_capabilities::SessionCapabilities;
 use crate::system::display::session_route::{Intent, Refusal, Route, route_for};
 use crate::system::display::session_services::Facts;
+use crate::system::shell::extension::CursorDelivery;
+use crate::system::shell::extension::cursor_request::cursor_request;
 
 #[path = "cursor_overlay_capture.rs"]
 mod capture;
@@ -54,6 +56,9 @@ pub(super) fn connect(display: &str) -> Result<(RustConnection, usize), AdapterE
     Ok((connection, index))
 }
 
+/// Draws one overlay control: through the display's renderer on X11, and on
+/// a Wayland desktop through the GNOME Shell extension where it is connected.
+/// Anywhere else the overlay is not drawn.
 pub(crate) fn update(control: &CursorOverlayControl) -> Result<(), AdapterError> {
     control.validate()?;
     let deadline = Deadline::after(4_000)?;
@@ -64,8 +69,28 @@ pub(crate) fn update(control: &CursorOverlayControl) -> Result<(), AdapterError>
             crate::system::overlay::renderer::client::update(display, control, deadline)
         }
         Route::Unavailable(Refusal::NoDisplay(cause)) => Err(display_cause_error(&cause)),
-        _ => Err(AdapterError::not_supported("cursor overlay on Wayland")
-            .with_details(serde_json::json!({"rendered": false, "cause": "wayland_session"}))),
+        _ => delivery_result(
+            caps.extension()
+                .update_cursor(&cursor_request(control), deadline)?,
+        ),
+    }
+}
+
+fn delivery_result(delivery: CursorDelivery) -> Result<(), AdapterError> {
+    match delivery {
+        CursorDelivery::Delivered => Ok(()),
+        CursorDelivery::NotConnected => {
+            Err(AdapterError::not_supported("cursor overlay on Wayland")
+                .with_suggestion(
+                    "On GNOME, install and enable the agent-desktop GNOME Shell extension \
+                 (agent-desktop@agent-browser) to draw the overlay",
+                )
+                .with_details(serde_json::json!({"rendered": false, "cause": "wayland_session"})))
+        }
+        CursorDelivery::Failed => Err(AdapterError::new(
+            ErrorCode::ActionFailed,
+            "The agent-desktop GNOME Shell extension did not acknowledge the cursor overlay request",
+        )),
     }
 }
 
