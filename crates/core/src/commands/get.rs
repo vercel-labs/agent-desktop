@@ -19,6 +19,7 @@ pub enum GetProperty {
     Bounds,
     Role,
     States,
+    Url,
 }
 
 pub fn execute(
@@ -64,6 +65,10 @@ pub fn execute(
                 json!(live.map_or(entry.capabilities.states, |state| state.states)),
                 None,
             )
+        }
+        GetProperty::Url => {
+            let live = optional_live_read(adapter.get_element_url(&handle, deadline))?;
+            ("url", json!(live), None)
         }
     };
 

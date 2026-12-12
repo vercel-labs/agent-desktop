@@ -49,7 +49,8 @@ permission prompts or a visible setup guide.
    Recovery guidance never overrides the headless rule.
 
 `get` can fall back to saved values, names, bounds, or states, and `is` can use saved states.
-Only `get` bounds report `live`; use a fresh snapshot for post-action proof.
+`--property url` is the exception: a saved snapshot carries no link destination, so it is either
+the live destination of a link or `null`. Only `get` bounds report `live`; use a fresh snapshot for post-action proof.
 
 Fast path: one observation, then one call per step. These forms cover most tasks;
 replace `<...>` with values from real output and use `--help` only for anything else.
