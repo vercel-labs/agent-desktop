@@ -1,6 +1,7 @@
 //! The one mapping between a toolkit's logical coordinates and X pixels.
 
 use super::extents::is_sentinel;
+use crate::system::shell::extension::shell_window::StagePlace;
 use crate::system::window::native_correlation::NativeCorrelation;
 use crate::system::window::surface_state::SurfaceTransport;
 use crate::system::x11::{X11Client, X11Read};
@@ -104,7 +105,7 @@ impl Uncalibrated {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SurfaceEpoch {
     generation: u64,
-    frame: Extents,
+    pub(crate) frame: Extents,
     client: Option<(u32, Extents)>,
 }
 
@@ -135,6 +136,11 @@ impl Calibration {
         self.space
     }
 
+    #[cfg(test)]
+    pub(crate) fn origin(&self) -> (i32, i32) {
+        self.origin
+    }
+
     pub(crate) fn to_device(self, rect: Extents) -> Option<Extents> {
         self.scale.scale_rect(rect)?.offset(self.origin)
     }
@@ -147,53 +153,52 @@ impl Calibration {
     }
 }
 
-#[cfg(test)]
-impl Calibration {
-    pub(crate) fn for_test(steps: u8, origin: (i32, i32), space: Space) -> Self {
-        let Transform::Calibrated(identity) = Transform::shell_identity() else {
-            unreachable!("the shell identity is calibrated");
-        };
-        Self {
-            scale: Quarter::new(steps).expect("a quarter step"),
+impl Transform {
+    fn unit(epoch: SurfaceEpoch, origin: (i32, i32), space: Space) -> Self {
+        let scale = Quarter::UNIT;
+        Self::Calibrated(Calibration {
+            epoch,
+            scale,
             origin,
             space,
-            epoch: SurfaceEpoch {
-                frame: Extents {
-                    x: origin.0,
-                    y: origin.1,
-                    width: 0,
-                    height: 0,
-                },
-                ..identity.epoch
-            },
-        }
-    }
-}
-
-#[cfg(test)]
-impl Transform {
-    pub(crate) fn at_for_test(steps: u8, origin: (i32, i32), space: Space) -> Self {
-        Self::Calibrated(Calibration::for_test(steps, origin, space))
-    }
-}
-
-impl Transform {
-    pub(crate) fn shell_identity() -> Self {
-        Self::Calibrated(Calibration {
-            epoch: SurfaceEpoch {
-                generation: 0,
-                frame: Extents {
-                    x: 0,
-                    y: 0,
-                    width: 0,
-                    height: 0,
-                },
-                client: None,
-            },
-            scale: Quarter::UNIT,
-            origin: (0, 0),
-            space: Space::Screen,
         })
+    }
+
+    pub(crate) fn shell_identity() -> Self {
+        let frame = Extents {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+        };
+        let (generation, client) = (0, None);
+        let epoch = SurfaceEpoch {
+            generation,
+            frame,
+            client,
+        };
+        Self::unit(epoch, (0, 0), Space::Screen)
+    }
+
+    /// A native Wayland frame the compositor placed: its window coordinates
+    /// start at the origin of `place.space` on the stage, at the stage's own
+    /// scale. The epoch holds both stage rectangles, so a window that moved
+    /// since a point was aimed is another epoch.
+    pub(crate) fn on_stage(
+        generation: u64,
+        place: StagePlace,
+        frame_origin: (i32, i32),
+    ) -> Option<Self> {
+        let epoch = SurfaceEpoch {
+            generation,
+            frame: place.space,
+            client: Some((0, place.frame)),
+        };
+        let origin = (
+            place.space.x.checked_sub(frame_origin.0)?,
+            place.space.y.checked_sub(frame_origin.1)?,
+        );
+        Some(Self::unit(epoch, origin, Space::Window))
     }
 
     /// The scale to aim through: the calibration's own, or, when the point

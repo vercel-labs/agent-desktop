@@ -189,6 +189,7 @@ pub(super) fn place_windows(
         stack: None,
         endpoint: Endpoint::Unknown,
         generation: 0,
+        shell: None,
     };
     let states = surface_states(listed, &evidence);
     crate::system::window::window_listing::project(listed, &states, state);

@@ -14,9 +14,9 @@ use crate::system::x11::protocol::WindowX11State;
 use crate::system::x11::stacking::frame_window_state;
 use crate::system::x11::{DisplayReader, MonitorReader};
 use crate::system::{ACCESSIBLE_INTERFACE, REGISTRY_ROOT_PATH, SharedBus, shell, within};
-use crate::tree::placement::Placement;
 use crate::tree::placement::offscreen::{OffscreenInput, offscreen};
 use crate::tree::placement::transform::{Transform, Uncalibrated};
+use crate::tree::placement::{Placement, WaylandStage};
 use crate::tree::properties::node_read::call;
 use crate::tree::properties::toolkit_id::ToolkitId;
 use crate::tree::properties::toolkit_trust::{read_toolkit, reports_global_position};
@@ -226,8 +226,13 @@ fn place(
         container: element
             .scroll_container()
             .and_then(|container| read_window_extents(bus, container, deadline)),
-        wayland_unplaced: !reports_global_position(&toolkit)
-            && matches!(caps.desktop(), DesktopTransport::Wayland(_)),
+        wayland: if !reports_global_position(&toolkit)
+            && matches!(caps.desktop(), DesktopTransport::Wayland(_))
+        {
+            WaylandStage::Unplaced
+        } else {
+            WaylandStage::NotApplicable
+        },
         toolkit,
         ..Placement::default()
     };
@@ -274,6 +279,7 @@ fn place(
     let skipped = placed.frame_iconified == Some(true) || (wholly_outside(&placed) && global);
     let window = std::cell::Cell::new(FrameWindow::Unknown);
     let transform = std::cell::Cell::new(None);
+    let on_stage = std::cell::Cell::new(false);
     let popup_frame = crate::tree::placement::popup_frame::uses_popup_origin(
         read.role,
         &placed.toolkit,
@@ -297,6 +303,7 @@ fn place(
             let found = match read_surface_shared(bus, caps, frame, deadline) {
                 Ok(Some((_, state))) => {
                     transform.set(state.pointer_transform());
+                    on_stage.set(state.on_stage());
                     frame_window_state(&DisplayReader::new(caps), deadline, &state)
                 }
                 Ok(None) | Err(_) => FrameWindow::Unknown,
@@ -327,6 +334,9 @@ fn place(
     };
     placed.popup_origin = popup_origin;
     placed.transform = transform.get();
+    if on_stage.get() && placed.wayland == WaylandStage::Unplaced {
+        placed.wayland = WaylandStage::Placed;
+    }
     placed.x11 = x11;
     placed
 }

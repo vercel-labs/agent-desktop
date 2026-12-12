@@ -1,9 +1,11 @@
-//! The agent-desktop GNOME Shell extension. It runs inside the compositor.
-//! Its source is `crates/linux/assets/gnome-shell-extension/`.
+//! The agent-desktop GNOME Shell extension. It runs inside the compositor and
+//! reports where windows sit, which no Wayland client can read. Its source is
+//! `crates/linux/assets/gnome-shell-extension/`.
 //!
-//! Property: the extension is `Connected` only when the unique bus name that
-//! the process serving this Wayland desktop owns answered the protocol
-//! version this build speaks. Anything else is `Degraded` or `Unavailable`.
+//! Property: a window list is believed only from the unique bus name that the
+//! process serving this Wayland desktop owns and that answered the protocol
+//! version this build speaks. Anything else leaves every caller on the reads
+//! it makes without the extension.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -15,6 +17,10 @@ use crate::system::bus::session_bus::SessionBus;
 use crate::system::display::session_capabilities::SessionCapabilities;
 use crate::system::process::protected::is_display_owner;
 use crate::system::{NAME_HAS_NO_OWNER, SERVICE_UNKNOWN, owner_process_id, within};
+
+pub(crate) mod shell_window;
+
+pub(crate) use shell_window::ShellWindow;
 
 const BUS_NAME: &str = "dev.agentbrowser.AgentDesktop";
 const OBJECT_PATH: &str = "/dev/agentbrowser/AgentDesktop";
@@ -28,9 +34,9 @@ const GONE: [&str; 5] = [
     "org.freedesktop.DBus.Error.UnknownObject",
     "org.freedesktop.DBus.Error.UnknownInterface",
 ];
-/// The share of a caller's budget one extension probe may take, so a shell
-/// that stops answering leaves the extension unavailable for that call
-/// instead of spending the command.
+/// The share of a caller's budget one extension read may take, so a shell
+/// that stops answering leaves geometry unknown for that call instead of
+/// spending the command.
 const READ_SLICE: Duration = Duration::from_millis(500);
 
 /// What this desktop's agent-desktop GNOME Shell extension can answer.
@@ -59,23 +65,24 @@ impl ExtensionState {
 /// What one use of the extension saw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Seen {
-    /// The owner of the name was judged from what it answered.
+    /// The owner of the name gave an answer, and it was judged.
     Probed(ExtensionState),
     /// The name or the method no longer exists.
     Gone,
     /// The bus gave no answer in time or failed. That says nothing about the
-    /// owner, so nothing is kept.
+    /// owner, so the state stays as it was.
     Transient,
 }
 
 /// The state an epoch keeps after `seen`. Only `Connected` and `Degraded` are
-/// kept, and only from a real answer: an unavailable extension, a late
-/// answer and a failed call are asked again on the next use, so one enabled
-/// later is seen, and an owner that left is judged afresh.
-pub(crate) fn settle(seen: Seen) -> Option<ExtensionState> {
+/// kept, and only from a real answer: an unavailable extension is asked again
+/// on the next use, so one enabled later is seen, an owner that left is
+/// judged afresh, and a late answer or a failed call changes nothing.
+pub(crate) fn settle(kept: Option<ExtensionState>, seen: Seen) -> Option<ExtensionState> {
     match seen {
-        Seen::Probed(ExtensionState::Unavailable) | Seen::Gone | Seen::Transient => None,
+        Seen::Probed(ExtensionState::Unavailable) | Seen::Gone => None,
         Seen::Probed(state) => Some(state),
+        Seen::Transient => kept,
     }
 }
 
@@ -174,6 +181,22 @@ fn probe(caps: &SessionCapabilities, deadline: Deadline) -> (Seen, String) {
     (Seen::Probed(judge(Some(pid), serves, version)), owner)
 }
 
+/// The windows the owner lists, or what the failed read saw. A reply whose
+/// shape is wrong is the owner's wrong answer.
+fn read_windows(owner: &str, deadline: Deadline) -> Result<Vec<ShellWindow>, Seen> {
+    let connection = SessionBus::get(deadline).map_err(|_| Seen::Transient)?;
+    let list = (OBJECT_PATH, INTERFACE, "ListWindows");
+    match within(deadline, async {
+        Ok(call::<String>(&connection, owner, list, &()).await)
+    }) {
+        Ok(Ok(json)) => {
+            shell_window::parse_windows(&json).ok_or(Seen::Probed(ExtensionState::Degraded))
+        }
+        Ok(Err(error)) => Err(seen_after(&error)),
+        Err(_) => Err(Seen::Transient),
+    }
+}
+
 /// The extension's state for one epoch of the session's endpoints, settled
 /// by [`settle`], with the unique bus name that answered while it is
 /// connected.
@@ -196,7 +219,8 @@ impl ExtensionMemo {
             return;
         }
         let mut slot = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        *slot = settle(seen).map(|state| (state, owner));
+        let kept = slot.as_ref().map(|(state, _)| *state);
+        *slot = settle(kept, seen).map(|state| (state, owner));
     }
 
     /// The extension's current state, with degradation sticky for the epoch.
@@ -215,6 +239,42 @@ impl ExtensionMemo {
         let (seen, owner) = probe(caps, deadline.capped(READ_SLICE));
         self.keep(seen, owner);
         reported_state(seen)
+    }
+
+    fn current(&self, caps: &SessionCapabilities, deadline: Deadline) -> (ExtensionState, String) {
+        if !caps.wayland_desktop() {
+            return (ExtensionState::Unavailable, String::new());
+        }
+        if let Some(kept) = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+        {
+            return kept;
+        }
+        let (seen, owner) = probe(caps, deadline.capped(READ_SLICE));
+        self.keep(seen, owner.clone());
+        match seen {
+            Seen::Probed(state) => (state, owner),
+            Seen::Gone | Seen::Transient => (ExtensionState::Unavailable, String::new()),
+        }
+    }
+
+    /// Every window GNOME Shell manages, or `None` where the extension is not
+    /// connected or its answer fails or is late, which leaves the kept state
+    /// as it was and asks again on the next use.
+    pub(crate) fn windows(
+        &self,
+        caps: &SessionCapabilities,
+        deadline: Deadline,
+    ) -> Option<Vec<ShellWindow>> {
+        let (ExtensionState::Connected, owner) = self.current(caps, deadline) else {
+            return None;
+        };
+        read_windows(&owner, deadline.capped(READ_SLICE))
+            .map_err(|seen| self.keep(seen, owner))
+            .ok()
     }
 }
 

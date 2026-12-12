@@ -1,9 +1,9 @@
-use super::Placement;
 use super::calibrate::pointer_bounds;
 use super::extents::{admits, aimable, is_sentinel, off_every_display};
 use super::offscreen::{OffscreenInput, offscreen};
 use super::placed_states::PlacedStates;
 use super::transform::{Quarter, Transform};
+use super::{Placement, WaylandStage};
 use crate::tree::properties::toolkit_trust::reports_global_position;
 use crate::tree::vocabulary::states::{SHOWING, StateBits, VISIBLE};
 use crate::tree::{Extents, Field, ObservedRead};
@@ -135,7 +135,8 @@ fn global_device_rect(extents: Extents, placement: &Placement) -> Option<Extents
 
 /// The rectangle a pointer is aimed at: a global toolkit's own extents in X
 /// pixels where the frame was measured and as the toolkit read them where it
-/// was not, the provable pointer rectangle otherwise.
+/// was not, the provable pointer rectangle otherwise: on a Wayland frame the
+/// compositor placed, the window rectangle on the stage.
 pub(crate) fn pointer_extents(read: &ObservedRead, placement: &Placement) -> Option<Extents> {
     let Field::Present(screen) = &read.node.extents else {
         return None;
@@ -145,6 +146,12 @@ pub(crate) fn pointer_extents(read: &ObservedRead, placement: &Placement) -> Opt
             Some(Transform::Uncalibrated(_)) | None => Some(*screen),
             Some(Transform::Calibrated(_)) => global_device_rect(*screen, placement),
         };
+    }
+    if placement.wayland == WaylandStage::Placed {
+        return placement
+            .transform?
+            .calibration()?
+            .to_device(placement.node?);
     }
     let window = measured_scale(placement)?.scale_rect(placement.node?)?;
     let origin = placement.popup_origin.or_else(|| {
@@ -163,8 +170,10 @@ pub(crate) fn pointer_extents(read: &ObservedRead, placement: &Placement) -> Opt
 /// there is no rectangle to prove it on screen, but the toolkit's own flags
 /// say it is mapped and shown, and that is all that is claimed.
 fn on_a_mapped_wayland_frame(read: &ObservedRead, placement: &Placement) -> bool {
-    placement.wayland_unplaced
-        && placement.x11.is_none()
+    matches!(
+        placement.wayland,
+        WaylandStage::Unplaced | WaylandStage::Placed
+    ) && placement.x11.is_none()
         && placement.frame.is_some()
         && placement.frame_iconified == Some(false)
         && state_bits(read) == Some((true, true))

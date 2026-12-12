@@ -211,9 +211,13 @@ fn place_of(
 }
 
 /// The place of a frame from what the displays say about it: only a frame
-/// with one client of its own and a measured transform has a place.
+/// with one client of its own and a measured transform has a place, or a
+/// native Wayland frame the compositor placed, whose window coordinates start
+/// at its transform's origin.
 fn place_from(state: &SurfaceState) -> Option<FramePlace> {
-    state.unique_client()?;
+    if !state.on_stage() {
+        state.unique_client()?;
+    }
     let Placement::Known {
         visible,
         transform: Transform::Calibrated(calibration),
@@ -223,8 +227,13 @@ fn place_from(state: &SurfaceState) -> Option<FramePlace> {
         return None;
     };
     let drawn = (visible.width > 0 && visible.height > 0).then_some(visible);
+    let origin = if state.on_stage() {
+        (calibration.epoch().frame.x, calibration.epoch().frame.y)
+    } else {
+        (visible.x, visible.y)
+    };
     Some(FramePlace {
-        origin: (visible.x, visible.y),
+        origin,
         drawn,
         scale: calibration.scale(),
     })

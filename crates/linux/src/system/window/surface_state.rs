@@ -4,7 +4,9 @@ use agent_desktop_core::ProcessIdentity;
 
 use super::native_correlation::{NativeCorrelation, classify};
 use super::surface_mapping::{active_of, agreed, clients_of, mapping_of, stacking_of};
+use super::surface_stage::stage_placement;
 use crate::system::registry::listed_window::ListedWindow;
+use crate::system::shell::extension::ShellWindow;
 use crate::system::x11::protocol::Desktops;
 use crate::system::x11::{ClientList, X11Client, X11Read};
 use crate::tree::placement::transform::{
@@ -133,15 +135,22 @@ impl SurfaceState {
         }
     }
 
-    /// The transform a pointer is aimed through: only an X11 or XWayland
-    /// surface has one, because a native Wayland surface is refused before
-    /// any spatial read.
+    /// The transform node bounds are placed through: an X11 or XWayland
+    /// surface's, and a native Wayland surface's only where the compositor
+    /// placed it. A pointer aimed at a native Wayland surface is still refused
+    /// by its route before any spatial read.
     pub(crate) fn pointer_transform(&self) -> Option<Transform> {
-        matches!(
-            self.transport,
-            SurfaceTransport::X11Native | SurfaceTransport::XWayland
-        )
-        .then(|| self.transform())
+        match self.transport {
+            SurfaceTransport::X11Native | SurfaceTransport::XWayland => Some(self.transform()),
+            SurfaceTransport::WaylandNative => self.on_stage().then(|| self.transform()),
+            SurfaceTransport::Unknown => None,
+        }
+    }
+
+    /// Whether the compositor placed this native Wayland surface on its stage.
+    pub(crate) fn on_stage(&self) -> bool {
+        self.transport == SurfaceTransport::WaylandNative
+            && self.transform().calibration().is_some()
     }
 
     #[cfg(test)]
@@ -185,6 +194,9 @@ pub(crate) struct SurfaceEvidence<'a> {
     pub(crate) stack: Option<&'a [u32]>,
     pub(crate) endpoint: Endpoint,
     pub(crate) generation: u64,
+    /// GNOME Shell's window list. It is read once, and only for a pass that
+    /// holds a native Wayland frame.
+    pub(crate) shell: Option<&'a dyn Fn() -> Option<Vec<ShellWindow>>>,
 }
 
 fn transport_of(
@@ -235,7 +247,13 @@ fn placement_of(
     correlation: &X11Read<NativeCorrelation>,
     clients: &[X11Client],
     evidence: (u64, SurfaceTransport),
+    shell: Option<&[ShellWindow]>,
 ) -> Placement {
+    if evidence.1 == SurfaceTransport::WaylandNative
+        && let Some(placed) = shell.and_then(|shell| stage_placement(window, shell, evidence.0))
+    {
+        return placed;
+    }
     let ids = match correlation {
         X11Read::Ready(verdict) => clients_of(verdict),
         _ => &[],
@@ -305,15 +323,28 @@ pub(crate) fn surface_states(
         _ => &[],
     };
     let shared: Arc<[X11Client]> = Arc::from(clients);
+    let verdict_of = |correlation: &X11Read<NativeCorrelation>| match correlation {
+        X11Read::Ready(verdict) => verdict.clone(),
+        _ => NativeCorrelation::Incomplete,
+    };
+    let transports: Vec<SurfaceTransport> = windows
+        .iter()
+        .zip(&verdicts)
+        .map(|(window, correlation)| {
+            let verdict = verdict_of(correlation);
+            transport_of(evidence.endpoint, window, &verdict, evidence.native)
+        })
+        .collect();
+    let shell = transports
+        .contains(&SurfaceTransport::WaylandNative)
+        .then(|| evidence.shell.and_then(|read| read()))
+        .flatten();
     windows
         .iter()
         .zip(verdicts)
-        .map(|(window, correlation)| {
-            let verdict = match &correlation {
-                X11Read::Ready(verdict) => verdict.clone(),
-                _ => NativeCorrelation::Incomplete,
-            };
-            let transport = transport_of(evidence.endpoint, window, &verdict, evidence.native);
+        .zip(transports)
+        .map(|((window, correlation), transport)| {
+            let verdict = verdict_of(&correlation);
             SurfaceState {
                 owner: window
                     .info
@@ -330,6 +361,7 @@ pub(crate) fn surface_states(
                     &correlation,
                     clients,
                     (evidence.generation, transport),
+                    shell.as_deref(),
                 ),
                 stacking: evidence
                     .stack
@@ -348,6 +380,10 @@ mod tests;
 #[cfg(test)]
 #[path = "surface_state_place_tests.rs"]
 mod place_tests;
+
+#[cfg(test)]
+#[path = "surface_state_stage_tests.rs"]
+mod stage_tests;
 
 #[cfg(test)]
 #[path = "surface_state_shadow_tests.rs"]

@@ -7,18 +7,37 @@ const STATES: [ExtensionState; 3] = [
 ];
 
 #[test]
-fn every_use_settles_as_the_table_says() {
+fn every_kept_state_and_every_use_settles_as_the_table_says() {
     use ExtensionState::{Connected as C, Degraded as D, Unavailable as U};
-    let table = [
-        (Seen::Probed(U), None),
-        (Seen::Probed(C), Some(C)),
-        (Seen::Probed(D), Some(D)),
-        (Seen::Gone, None),
-        (Seen::Transient, None),
+    let uses = [
+        Seen::Probed(U),
+        Seen::Probed(C),
+        Seen::Probed(D),
+        Seen::Gone,
+        Seen::Transient,
     ];
-    for (seen, want) in table {
-        assert_eq!(settle(seen), want, "{seen:?}");
+    let table = [
+        (None, [None, Some(C), Some(D), None, None]),
+        (Some(C), [None, Some(C), Some(D), None, Some(C)]),
+        (Some(D), [None, Some(C), Some(D), None, Some(D)]),
+        (Some(U), [None, Some(C), Some(D), None, Some(U)]),
+    ];
+    for (kept, row) in table {
+        for (seen, want) in uses.into_iter().zip(row) {
+            assert_eq!(settle(kept, seen), want, "{kept:?} {seen:?}");
+        }
     }
+}
+
+#[test]
+fn transient_probe_preserves_connected_owner() {
+    let memo = ExtensionMemo::new();
+    memo.keep(Seen::Probed(ExtensionState::Connected), ":1.5".into());
+    memo.keep(Seen::Transient, String::new());
+    assert_eq!(
+        memo.0.lock().unwrap().clone(),
+        Some((ExtensionState::Connected, ":1.5".into()))
+    );
 }
 
 #[test]
@@ -76,6 +95,7 @@ fn off_wayland_the_extension_is_unavailable_and_never_asked() {
     let deadline = Deadline::after(1_000).expect("a deadline");
     let memo = ExtensionMemo::new();
     assert_eq!(memo.state(&caps, deadline), ExtensionState::Unavailable);
+    assert_eq!(memo.windows(&caps, deadline), None);
 }
 
 #[test]

@@ -185,6 +185,7 @@ fn read_with(
     let native = pending.finish(deadline).unwrap_or(X11Read::Unavailable);
     let (windows, endpoint) = without_helpers(windows, caps, &native, deadline)?;
     let mut windows = without_ghosts(windows, &native);
+    let shell = || caps.shell_windows(deadline);
     let kept = windows.len();
     let mut recovered = Vec::new();
     if full {
@@ -210,6 +211,7 @@ fn read_with(
                 stack: stack.as_deref(),
                 endpoint,
                 generation: caps.generation(),
+                shell: Some(&shell),
             },
         );
         remember_ids(&windows[..kept], &states[..kept], ids.as_ref());
@@ -229,6 +231,7 @@ fn read_with(
             stack: None,
             endpoint,
             generation: caps.generation(),
+            shell: Some(&shell),
         },
     );
     Ok(SurfaceRead {

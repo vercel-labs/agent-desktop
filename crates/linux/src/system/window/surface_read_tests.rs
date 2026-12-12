@@ -96,6 +96,7 @@ fn a_session_with_no_x11_display_answers_with_no_state_for_a_showing_frame_and_d
                 stack: None,
                 endpoint: Endpoint::Unknown,
                 generation: 0,
+                shell: None,
             },
         );
         assert_eq!(states[0].mapping, Mapping::Unknown);
@@ -127,6 +128,7 @@ fn two_shown_same_titled_frames_on_one_client_are_both_listed_and_both_ambiguous
             stack: None,
             endpoint: Endpoint::X11Native,
             generation: 0,
+            shell: None,
         },
     );
     for state in &states {

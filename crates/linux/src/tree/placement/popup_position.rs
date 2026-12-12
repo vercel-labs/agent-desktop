@@ -4,7 +4,7 @@ use crate::tree::atspi_element;
 use crate::tree::live_read::live_project::{live_bounds, pointer_rect};
 use crate::tree::live_read::{BusReader, read_live};
 use crate::tree::observe::node_evidence::NodeEvidence;
-use crate::tree::placement::Placement;
+use crate::tree::placement::{Placement, WaylandStage};
 
 /// What a search for the screen position of a popup item found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +31,7 @@ pub(crate) fn position_of(node: &NodeEvidence, global: bool, placed: &Placement)
     let unread = placed.node.is_none() || placed.frame.is_none();
     match pointer_rect(&node.read, placed) {
         Some(_) => PopupPosition::Placed,
-        None if placed.wayland_unplaced || unread => PopupPosition::Unplaceable,
+        None if placed.wayland == WaylandStage::Unplaced || unread => PopupPosition::Unplaceable,
         None => PopupPosition::Unmapped,
     }
 }
