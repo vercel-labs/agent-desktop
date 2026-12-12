@@ -4,10 +4,11 @@ use super::{
 use crate::system::app::app_names::{NAMES_DIR, RuntimeTextStore, named_stem};
 use crate::system::bus::bus_slice::within_slice;
 use crate::system::context::cached_connection::ReadView;
-use crate::system::process::proc_stat;
+use crate::system::context::service_owner::PeerLocality;
 use crate::system::process::process_facts::{self, ProcessFacts};
 use crate::system::process::process_instance::contradicts_run;
 use crate::system::process::process_lookup::Lookup;
+use crate::system::process::{foreign, proc_stat};
 use crate::system::registry::registry_app::{AppQuery, RegistryApp, assemble, skipped};
 use crate::tree::AtspiElement;
 use crate::tree::properties::node_read::read_name;
@@ -157,7 +158,16 @@ async fn read_known(connection: &Connection, root: AtspiElement, query: &AppQuer
     if excluded_by_pid(query, pid) {
         return AppRead::Excluded;
     }
-    let facts = match process_facts::lookup(pid) {
+    let foreign_instance = (!matches!(PeerLocality::of(connection).await, PeerLocality::Local(_)))
+        .then(|| foreign::instance_of(&connection.server_guid().to_string(), root.bus_name()));
+    if let Some(instance) = &foreign_instance {
+        foreign::record(pid, instance.clone());
+    }
+    let lookup = || match &foreign_instance {
+        Some(instance) => Lookup::Found(foreign::facts(instance.clone())),
+        None => process_facts::lookup(pid),
+    };
+    let facts = match lookup() {
         Lookup::Found(facts) => facts,
         other => return unreadable_process(&root, other),
     };
@@ -168,7 +178,7 @@ async fn read_known(connection: &Connection, root: AtspiElement, query: &AppQuer
     let how = enrichment(query, query.enrich && proc_stat::is_stopped(pid));
     let instance = candidate.facts.instance.clone();
     let learned = learn(connection, &root, how, &instance).await;
-    let (read, remember) = conclude(candidate, learned, process_facts::lookup(pid), &root);
+    let (read, remember) = conclude(candidate, learned, lookup(), &root);
     if let (Some(name), Some(names)) = (remember, RuntimeTextStore::in_runtime_dir(NAMES_DIR)) {
         names.remember(&named_stem(root.bus_name(), &instance), &name);
     }

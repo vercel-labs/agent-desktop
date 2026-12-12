@@ -61,6 +61,7 @@ agent-desktop snapshot --app gnome-calculator -w "button:7"
   </thead>
   <tbody>
     <tr><td><code>AGENT_DESKTOP_HOME</code></td><td>Relocates the <a href="#state-root">state root</a>. Must be an absolute path.</td></tr>
+    <tr><td><code>AGENT_DESKTOP_SNAPSHOT_TTL_SECS</code></td><td>Age limit in whole seconds for saved snapshots, measured from the snapshot directory creation time, or its mtime where the filesystem reports none. An older snapshot is <code>SNAPSHOT_NOT_FOUND</code> with <code>details.reason</code> <code>expired</code>, and the next save removes it. Unset, empty, <code>0</code> or non-numeric means no age limit, and the newest 128 per namespace are kept.</td></tr>
     <tr><td><code>AGENT_DESKTOP_SESSION</code></td><td>Session id used when <code>--session</code> is not passed. <code>session start</code> prints the line that sets it. An empty value is <code>INVALID_ARGS</code>.</td></tr>
     <tr><td><code>AGENT_DESKTOP_AGENT_ID</code></td><td>Subagent id used when <code>--agent-id</code> is not passed.</td></tr>
     <tr><td><code>AGENT_DESKTOP_MACOS_HELPER_PATH</code></td><td>macOS only. Absolute path to the packaged <code>agent-desktop-macos-helper</code>. The npm launcher sets it.</td></tr>

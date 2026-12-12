@@ -284,6 +284,9 @@ fn stale_tmp_files_are_swept_and_fresh_ones_kept() {
     assert!(base_tmp.exists());
 }
 
+#[path = "refs_store_retention_tests.rs"]
+mod retention_tests;
+
 #[path = "refs_store_pruning_tests.rs"]
 mod pruning_tests;
 

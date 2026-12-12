@@ -1,4 +1,5 @@
-use agent_desktop_core::{AdapterError, AppInfo, Deadline, ErrorCode};
+use crate::system::process::process_identity::PidOwnership;
+use agent_desktop_core::{AdapterError, AppInfo, Deadline};
 
 pub(crate) fn list_apps_until(deadline: Deadline) -> Result<Vec<AppInfo>, AdapterError> {
     #[cfg(test)]
@@ -39,36 +40,24 @@ fn list_apps_with_filter(
     })?;
     enrich_process_instances(
         apps,
-        crate::system::process::process_identity::token_for_pid,
+        crate::system::process::process_identity::classify_owner,
     )
 }
 
 fn enrich_process_instances(
     apps: Vec<AppInfo>,
-    mut resolve: impl FnMut(i32) -> Result<Option<String>, AdapterError>,
+    mut resolve: impl FnMut(i32) -> Result<PidOwnership, AdapterError>,
 ) -> Result<Vec<AppInfo>, AdapterError> {
     let mut enriched = Vec::with_capacity(apps.len());
     for mut app in apps {
         let pid = crate::system::process::process_identity::to_pid_t(app.pid)?;
-        app.process_instance = match resolve(pid) {
-            Ok(Some(instance)) => Some(instance),
-            Ok(None) => continue,
-            Err(error) if is_cross_uid_identity_error(&error) => continue,
-            Err(error) => return Err(error),
+        app.process_instance = match resolve(pid)? {
+            PidOwnership::Owned(instance) => Some(instance),
+            PidOwnership::Denied | PidOwnership::Gone => continue,
         };
         enriched.push(app);
     }
     Ok(enriched)
-}
-
-pub(crate) fn is_cross_uid_identity_error(error: &AdapterError) -> bool {
-    error.code == ErrorCode::PermDenied
-        && error
-            .details
-            .as_ref()
-            .and_then(|details| details.get("kind"))
-            .and_then(serde_json::Value::as_str)
-            == Some("process_identity_permission")
 }
 
 fn app_from_command(pid: i32, command: &[u8]) -> Result<Option<AppInfo>, AdapterError> {

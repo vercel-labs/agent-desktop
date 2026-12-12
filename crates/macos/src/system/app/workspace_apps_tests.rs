@@ -225,7 +225,7 @@ fn app_inventory_labels_menu_bar_apps_and_drops_headless_services() {
         true,
         |pid| {
             probed.push(pid);
-            Ok(Some(format!("instance-{pid}")))
+            Ok(PidOwnership::Owned(format!("instance-{pid}")))
         },
     )
     .unwrap();
@@ -270,9 +270,9 @@ fn scoped_lookup_never_probes_unrelated_applications() {
         |pid| {
             probed.push(pid);
             if pid == 418 {
-                Err(AdapterError::permission_denied())
+                Ok(PidOwnership::Denied)
             } else {
-                Ok(Some(format!("instance-{pid}")))
+                Ok(PidOwnership::Owned(format!("instance-{pid}")))
             }
         },
     )
@@ -296,7 +296,7 @@ fn scoped_lookup_propagates_selected_identity_denial() {
         deadline(),
         |_| true,
         false,
-        |_| Err(AdapterError::permission_denied()),
+        |_| Ok(PidOwnership::Denied),
     )
     .unwrap_err();
 
@@ -319,24 +319,11 @@ fn scoped_lookup_preserves_all_same_name_processes() {
         deadline(),
         |app| app.name.eq_ignore_ascii_case("Target"),
         false,
-        |pid| Ok(Some(format!("instance-{pid}"))),
+        |pid| Ok(PidOwnership::Owned(format!("instance-{pid}"))),
     )
     .unwrap();
 
     assert_eq!(apps.iter().map(|app| app.pid).collect::<Vec<_>>(), [10, 11]);
-}
-
-fn cross_uid_identity_denial() -> AdapterError {
-    AdapterError::new(
-        ErrorCode::PermDenied,
-        "Permission denied reading process identity for pid 526",
-    )
-    .with_details(serde_json::json!({
-        "kind": "process_identity_permission",
-        "source": "libproc",
-        "operation": "PROC_PIDTBSDINFO",
-        "pid": 526,
-    }))
 }
 
 #[test]
@@ -357,9 +344,9 @@ fn complete_inventory_skips_apps_owned_by_another_uid() {
         true,
         |pid| {
             if pid == 526 {
-                Err(cross_uid_identity_denial())
+                Ok(PidOwnership::Denied)
             } else {
-                Ok(Some(format!("instance-{pid}")))
+                Ok(PidOwnership::Owned(format!("instance-{pid}")))
             }
         },
     )
@@ -383,7 +370,7 @@ fn scoped_lookup_still_reports_cross_uid_denial_of_the_selected_app() {
         deadline(),
         |_| true,
         false,
-        |_| Err(cross_uid_identity_denial()),
+        |_| Ok(PidOwnership::Denied),
     )
     .unwrap_err();
 

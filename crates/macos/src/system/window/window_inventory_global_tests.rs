@@ -6,6 +6,9 @@ use rustc_hash::FxHashMap;
 #[path = "window_inventory_global_focus_tests.rs"]
 mod focus;
 
+#[path = "window_inventory_global_owner_tests.rs"]
+mod owner;
+
 #[derive(Clone)]
 struct Owners {
     launches: FxHashMap<i32, Option<f64>>,

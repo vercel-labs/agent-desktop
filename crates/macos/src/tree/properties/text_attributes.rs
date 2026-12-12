@@ -58,6 +58,22 @@ mod imp {
             .map_err(|_| MALFORMED_AX_VALUE)
     }
 
+    /// Decodes an already fetched value with the rules of
+    /// `copy_string_attr_result`: a non-string or undecodable value is
+    /// malformed and a value cut short by the text budget is truncated.
+    pub(crate) fn decode_complete_string(value: &CFType) -> Result<String, i32> {
+        let text = value.downcast::<CFString>().ok_or(MALFORMED_AX_VALUE)?;
+        let mut usage = crate::tree::observation_usage::ObservationUsage::new(
+            agent_desktop_core::ObservationBudget::default(),
+        );
+        let bounded = BoundedString::from_cf(&text, &mut usage).map_err(|_| MALFORMED_AX_VALUE)?;
+        if bounded.complete {
+            Ok(bounded.value)
+        } else {
+            Err(TEXT_TRUNCATED)
+        }
+    }
+
     pub(crate) fn copy_value_typed(
         el: &AXElement,
         deadline: agent_desktop_core::Deadline,
@@ -144,5 +160,5 @@ mod imp {
 
 pub(crate) use imp::{
     copy_string_attr_bounded_result, copy_string_attr_result, copy_value_typed,
-    copy_value_typed_bounded_result, copy_value_typed_result,
+    copy_value_typed_bounded_result, copy_value_typed_result, decode_complete_string,
 };
