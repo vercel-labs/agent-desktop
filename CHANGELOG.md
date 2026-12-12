@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+* Add `element-at --xy X,Y`, which returns the ref of the element under a screen point and whether the point reaches it, so a point from a screenshot can become a ref action instead of a physical click.
+
 ## [1.4.1](https://github.com/vercel-labs/agent-desktop/compare/v1.4.0...v1.4.1) (2026-12-09)
 
 ### New Features
@@ -136,6 +142,7 @@
 ### Documentation
 
 * Rewrite the agent skills (`skills/`) for cross-platform consistency and remove `--headed` as a recovery suggestion ([#667](https://github.com/vercel-labs/agent-desktop/pull/667)), document `AD_*` enum constants and `wait --surface` in `apps/docs` ([#689](https://github.com/vercel-labs/agent-desktop/pull/689), [#705](https://github.com/vercel-labs/agent-desktop/pull/705)), add golden JSON contract fixtures ([#665](https://github.com/vercel-labs/agent-desktop/pull/665)), replace Linux and Windows live fixture rigs with unit test support and `scripts/check-no-app-names.sh` ([#663](https://github.com/vercel-labs/agent-desktop/pull/663)), and update the docs header lockup and content-hashed Vercel Labs OG cards ([#732](https://github.com/vercel-labs/agent-desktop/pull/732), [#733](https://github.com/vercel-labs/agent-desktop/pull/733), [#734](https://github.com/vercel-labs/agent-desktop/pull/734)).
+>>>>>>> origin/main
 
 ## [1.3.1](https://github.com/vercel-labs/agent-desktop/compare/v1.3.0...v1.3.1) (2026-11-13)
 
