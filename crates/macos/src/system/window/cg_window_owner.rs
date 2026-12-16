@@ -1,6 +1,4 @@
-use super::cg_window::{
-    WindowRecord, WindowRecordScope, ensure_before_deadline, window_records_until,
-};
+use super::cg_window::{WindowRecord, WindowRecordScope, capture_once, ensure_before_deadline};
 use crate::system::process::process_identity::PidOwnership;
 use agent_desktop_core::{AdapterError, Deadline};
 
@@ -44,7 +42,7 @@ pub(super) fn app_records_until(
     deadline: Deadline,
     pids: &rustc_hash::FxHashSet<i32>,
 ) -> Result<Vec<WindowRecord>, AdapterError> {
-    let records = window_records_until(deadline, WindowRecordScope::Pids(pids))?;
+    let records = capture_once(deadline, WindowRecordScope::Pids(pids))?;
     if records.is_empty() {
         require_readable_app_owner_with(
             pids,
