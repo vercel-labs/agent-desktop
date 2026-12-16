@@ -1,5 +1,6 @@
 use super::*;
 use crate::AccessibilityNode;
+use crate::refs::ref_capture_proof::CaptureProof;
 
 fn boundary(role: &str, name: Option<&str>) -> AccessibilityNode {
     let mut node = node(role, name);

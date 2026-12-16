@@ -109,45 +109,45 @@ impl RefMap {
     /// survives.
     pub fn remove_by_root_ref(&mut self, root: &str) {
         let root_entry = self.inner.get(root);
-        let mut removed: HashSet<String> = HashSet::new();
+        let mut children_by_root: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut removed: HashSet<&str> = HashSet::new();
         for (ref_id, entry) in &self.inner {
-            if ref_id == root {
-                continue;
+            let owner = entry.scope.root_ref.as_deref();
+            if let Some(owner) = owner {
+                children_by_root.entry(owner).or_default().push(ref_id);
             }
-            let owned = entry.scope.root_ref.as_deref() == Some(root);
             let replaced = root_entry.is_some_and(|parent| same_capture_descendant(entry, parent));
-            if owned || replaced {
-                removed.insert(ref_id.clone());
+            if owner == Some(root) || replaced {
+                removed.insert(ref_id);
             }
         }
-        let mut pending: Vec<String> = removed.iter().cloned().collect();
+        let mut pending: Vec<&str> = removed.iter().copied().collect();
         while let Some(owner) = pending.pop() {
-            for (ref_id, entry) in &self.inner {
-                if removed.contains(ref_id)
-                    || ref_id == root
-                    || entry.scope.root_ref.as_deref() != Some(owner.as_str())
-                {
+            for &ref_id in children_by_root.get(owner).map_or(&[][..], Vec::as_slice) {
+                if removed.contains(ref_id) || ref_id == root {
                     continue;
                 }
-                removed.insert(ref_id.clone());
-                pending.push(ref_id.clone());
+                removed.insert(ref_id);
+                pending.push(ref_id);
             }
         }
-        self.inner.retain(|ref_id, _| !removed.contains(ref_id));
+        let doomed: HashSet<String> = removed.into_iter().map(str::to_string).collect();
+        self.inner
+            .retain(|ref_id, _| ref_id == root || !doomed.contains(ref_id));
     }
 
     pub fn validate(&self) -> Result<(), AppError> {
+        const INVALID: &str = "RefMap contains an invalid ref key";
+        const NON_CANONICAL: &str = "RefMap contains a non-canonical ref key";
         let mut max_id = 0_u32;
         for (ref_id, entry) in &self.inner {
-            let numeric = ref_id
-                .strip_prefix("@e")
-                .and_then(|value| value.parse::<u32>().ok())
-                .filter(|value| *value > 0)
-                .ok_or_else(|| AppError::invalid_input("RefMap contains an invalid ref key"))?;
-            if format!("@e{numeric}") != *ref_id {
-                return Err(AppError::invalid_input(
-                    "RefMap contains a non-canonical ref key",
-                ));
+            let digits = ref_id.strip_prefix("@e");
+            let parsed = digits.and_then(|value| value.parse::<u32>().ok());
+            let Some((digits, numeric)) = digits.zip(parsed.filter(|value| *value > 0)) else {
+                return Err(AppError::invalid_input(INVALID));
+            };
+            if digits.starts_with('0') || digits.starts_with('+') {
+                return Err(AppError::invalid_input(NON_CANONICAL));
             }
             max_id = max_id.max(numeric);
             crate::refs::refs_validate::validate_ref_entry(entry)?;
