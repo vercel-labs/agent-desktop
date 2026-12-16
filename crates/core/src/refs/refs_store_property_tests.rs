@@ -40,7 +40,6 @@ fn store() -> (TempDir, RefStore) {
     let dir = TempDir::new();
     let store = RefStore {
         base_dir: dir.path().join("state"),
-        allow_legacy_migration: false,
         snapshot_ttl: None,
     };
     (dir, store)

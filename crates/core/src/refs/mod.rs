@@ -169,21 +169,6 @@ impl RefMap {
         }
         Ok(json)
     }
-
-    #[cfg(test)]
-    pub(crate) fn save(&self) -> Result<(), AppError> {
-        let json = self.serialize_with_size_check()?;
-        let path = refmap_path()?;
-        write_private_file(&path, json.as_bytes())
-    }
-
-    pub fn load() -> Result<Self, AppError> {
-        let path = refmap_path()?;
-        let json = crate::storage::private_file::read_private_bounded(&path, MAX_REFMAP_BYTES)?;
-        let map: Self = serde_json::from_slice(&json)?;
-        map.validate()?;
-        Ok(map)
-    }
 }
 
 impl Default for RefMap {
@@ -206,10 +191,6 @@ fn same_capture_descendant(entry: &RefEntry, parent: &RefEntry) -> bool {
         && entry.scope.path_is_absolute == parent.scope.path_is_absolute
         && entry.scope.path.len() > parent.scope.path.len()
         && entry.scope.path.starts_with(&parent.scope.path)
-}
-
-fn refmap_path() -> Result<PathBuf, AppError> {
-    Ok(crate::storage::state_root::resolve_configured_state_root()?.join("last_refmap.json"))
 }
 
 pub(crate) fn new_snapshot_id() -> String {

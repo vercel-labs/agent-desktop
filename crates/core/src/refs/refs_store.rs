@@ -24,7 +24,6 @@ pub(crate) const STALE_TMP_MAX_AGE: std::time::Duration = std::time::Duration::f
 #[derive(Debug, Clone)]
 pub struct RefStore {
     base_dir: PathBuf,
-    allow_legacy_migration: bool,
     snapshot_ttl: Option<std::time::Duration>,
 }
 
@@ -39,13 +38,11 @@ impl RefStore {
             validate_session_id(session_id)?;
             return Ok(Self {
                 base_dir: state_root.join("sessions").join(session_id),
-                allow_legacy_migration: false,
                 snapshot_ttl: prune::snapshot_ttl_from_env(),
             });
         }
         Ok(Self {
             base_dir: state_root,
-            allow_legacy_migration: true,
             snapshot_ttl: prune::snapshot_ttl_from_env(),
         })
     }
@@ -137,9 +134,6 @@ impl RefStore {
     pub fn load_latest(&self) -> Result<RefMap, AppError> {
         if let Some(id) = self.read_latest_snapshot_id()? {
             return self.load_snapshot_from_base(&self.base_dir, &id);
-        }
-        if let Some(refmap) = self.migrate_legacy_latest()? {
-            return Ok(refmap);
         }
         Err(AppError::Adapter(AdapterError::snapshot_not_found(
             "latest",
@@ -335,28 +329,6 @@ impl RefStore {
     ) -> Result<T, AppError> {
         let _lock = RefStoreLock::acquire_detached(&self.lock_path())?;
         f()
-    }
-
-    fn migrate_legacy_latest(&self) -> Result<Option<RefMap>, AppError> {
-        if !self.allow_legacy_migration {
-            return Ok(None);
-        }
-        self.with_write_lock(|| {
-            if let Some(id) = self.read_latest_snapshot_id()? {
-                return self.load_snapshot_from_base(&self.base_dir, &id).map(Some);
-            }
-            let refmap = match RefMap::load() {
-                Ok(refmap) => refmap,
-                Err(err) => {
-                    tracing::debug!("legacy last_refmap.json migration skipped: {err}");
-                    return Ok(None);
-                }
-            };
-            let snapshot_id = new_snapshot_id();
-            self.save_snapshot_unlocked(&snapshot_id, &refmap)?;
-            self.set_latest_unlocked(&snapshot_id)?;
-            Ok(Some(refmap))
-        })
     }
 }
 

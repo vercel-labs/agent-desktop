@@ -236,30 +236,6 @@ fn update_existing_snapshot_does_not_promote_latest_pointer() {
 }
 
 #[test]
-fn default_store_migrates_legacy_latest_refmap() {
-    let _guard = HomeGuard::new();
-    map_with("Legacy").save().unwrap();
-
-    let store = RefStore::new().unwrap();
-    let loaded = store.load_latest().unwrap();
-
-    assert_eq!(loaded.len(), 1);
-    assert!(store.latest_snapshot_id().unwrap().is_some());
-}
-
-#[test]
-fn session_store_does_not_migrate_global_legacy_refmap() {
-    let _guard = HomeGuard::new();
-    map_with("Legacy").save().unwrap();
-
-    let store = RefStore::for_session(Some("fresh-agent")).unwrap();
-    let err = store.load(None).unwrap_err();
-
-    assert_eq!(err.code(), "SNAPSHOT_NOT_FOUND");
-    assert!(store.latest_snapshot_id().unwrap().is_none());
-}
-
-#[test]
 fn stale_tmp_files_are_swept_and_fresh_ones_kept() {
     let _guard = HomeGuard::new();
     let store = RefStore::new().unwrap();
