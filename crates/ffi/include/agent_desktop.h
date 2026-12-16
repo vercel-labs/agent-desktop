@@ -74,25 +74,19 @@
 
 #define AD_DELIVERY_SEMANTICS_SIZE 8
 
-#define AD_DISPLAY_INFO_VERSION 1
+#define AD_OPTIONAL_U64_SIZE 16
 
-#define AD_DISPLAY_INFO_SIZE 64
+#define AD_OPTIONAL_USIZE_SIZE 16
+
+#define AD_STRING_SLICE_SIZE 16
 
 #define AD_DRAG_PARAMS_SIZE 48
 
-#define AD_ELEMENT_STATE_SIZE 32
+#define AD_MODIFIER_CMD 0
 
-#define AD_EXACT_REF_ENTRY_VERSION 2
+#define AD_NOTIFICATION_ACTION_REQUEST_SIZE 32
 
-#define AD_EXACT_REF_ENTRY_SIZE 224
-
-#define AD_EXACT_SURFACE_INFO_VERSION 2
-
-#define AD_EXACT_SURFACE_INFO_SIZE 48
-
-#define AD_EXACT_WINDOW_INFO_VERSION 2
-
-#define AD_EXACT_WINDOW_INFO_SIZE 96
+#define AD_NOTIFICATION_IDENTITY_SIZE 16
 
 #define AD_FIND_CONTROL_SIZE 24
 
@@ -110,23 +104,25 @@
 
 #define AD_FIND_STATE_SLICE_SIZE 16
 
-#define AD_MODIFIER_CMD 0
+/**
+ * Pinned size of `AdWaitArgs` on 64-bit targets. The compile-time
+ * assert below and the `ad_wait_args_size()` runtime getter form the
+ * 3-layer pin: Rust const assert, C `_Static_assert` in the header,
+ * and the test in `c_abi_layout.rs`.
+ */
+#define AD_WAIT_ARGS_SIZE 104
 
-#define AD_NODE_SIZE 112
+#define AD_WAIT_MODE_SIZE 48
 
-#define AD_NODE_CONTENT_SIZE 48
+#define AD_WAIT_PREDICATE_SIZE 40
 
-#define AD_NODE_PRESENTATION_SIZE 48
+#define AD_WAIT_SCOPE_SIZE 16
 
-#define AD_NODE_RELATION_SIZE 12
+#define AD_WAIT_SURFACE_MODES_SIZE 3
 
-#define AD_NOTIFICATION_ACTION_REQUEST_SIZE 32
+#define AD_EXACT_REF_ENTRY_VERSION 2
 
-#define AD_NOTIFICATION_IDENTITY_SIZE 16
-
-#define AD_OPTIONAL_U64_SIZE 16
-
-#define AD_OPTIONAL_USIZE_SIZE 16
+#define AD_EXACT_REF_ENTRY_SIZE 224
 
 #define AD_REF_CAPABILITIES_SIZE 32
 
@@ -160,23 +156,27 @@
 
 #define AD_REF_SOURCE_SIZE 40
 
-#define AD_STRING_SLICE_SIZE 16
+#define AD_DISPLAY_INFO_VERSION 1
 
-/**
- * Pinned size of `AdWaitArgs` on 64-bit targets. The compile-time
- * assert below and the `ad_wait_args_size()` runtime getter form the
- * 3-layer pin: Rust const assert, C `_Static_assert` in the header,
- * and the test in `c_abi_layout.rs`.
- */
-#define AD_WAIT_ARGS_SIZE 104
+#define AD_DISPLAY_INFO_SIZE 64
 
-#define AD_WAIT_MODE_SIZE 48
+#define AD_EXACT_SURFACE_INFO_VERSION 2
 
-#define AD_WAIT_PREDICATE_SIZE 40
+#define AD_EXACT_SURFACE_INFO_SIZE 48
 
-#define AD_WAIT_SCOPE_SIZE 16
+#define AD_EXACT_WINDOW_INFO_VERSION 2
 
-#define AD_WAIT_SURFACE_MODES_SIZE 3
+#define AD_EXACT_WINDOW_INFO_SIZE 96
+
+#define AD_ELEMENT_STATE_SIZE 32
+
+#define AD_NODE_SIZE 112
+
+#define AD_NODE_CONTENT_SIZE 48
+
+#define AD_NODE_PRESENTATION_SIZE 48
+
+#define AD_NODE_RELATION_SIZE 12
 
 /**
  * New result codes may be appended in future releases. Always handle values
@@ -2082,19 +2082,7 @@ size_t ad_action_result_size(void);
 
 size_t ad_action_step_size(void);
 
-size_t ad_display_info_size(void);
-
 size_t ad_drag_params_size(void);
-
-size_t ad_element_state_size(void);
-
-size_t ad_exact_ref_entry_size(void);
-
-size_t ad_exact_surface_info_size(void);
-
-size_t ad_exact_window_info_size(void);
-
-size_t ad_ref_entry_size(void);
 
 /**
  * Returns the size of `AdWaitArgs` as compiled. Ctypes and other
@@ -2102,6 +2090,18 @@ size_t ad_ref_entry_size(void);
  * `sizeof` before passing args to `ad_wait`.
  */
 size_t ad_wait_args_size(void);
+
+size_t ad_exact_ref_entry_size(void);
+
+size_t ad_ref_entry_size(void);
+
+size_t ad_display_info_size(void);
+
+size_t ad_exact_surface_info_size(void);
+
+size_t ad_exact_window_info_size(void);
+
+size_t ad_element_state_size(void);
 
 /**
  * Focuses a generation-pinned exact window.

@@ -29,8 +29,8 @@ pub(crate) fn validate_display_info(display: &DisplayInfo) -> Result<(), Adapter
 
 pub(crate) fn display_info_to_c(display: &DisplayInfo) -> AdDisplayInfo {
     AdDisplayInfo {
-        version: crate::types::display_info::AD_DISPLAY_INFO_VERSION,
-        size: crate::types::display_info::AD_DISPLAY_INFO_SIZE as u32,
+        version: crate::types::surfaces::AD_DISPLAY_INFO_VERSION,
+        size: crate::types::surfaces::AD_DISPLAY_INFO_SIZE as u32,
         id: string_to_c_lossy(&display.id),
         bounds: crate::convert::rect_to_c(&display.bounds),
         is_primary: display.is_primary,

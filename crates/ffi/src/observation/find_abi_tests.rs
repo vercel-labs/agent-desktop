@@ -94,8 +94,8 @@ fn subtree_named(name: &str, complete: bool) -> ObservedSubtree {
 
 fn ffi_window() -> AdExactWindowInfo {
     AdExactWindowInfo {
-        version: crate::types::exact_window_info::AD_EXACT_WINDOW_INFO_VERSION,
-        size: crate::types::exact_window_info::AD_EXACT_WINDOW_INFO_SIZE as u32,
+        version: crate::types::surfaces::AD_EXACT_WINDOW_INFO_VERSION,
+        size: crate::types::surfaces::AD_EXACT_WINDOW_INFO_SIZE as u32,
         window: AdWindowInfo {
             id: c"w-1".as_ptr(),
             title: c"Fixture".as_ptr(),
@@ -117,7 +117,7 @@ fn ffi_window() -> AdExactWindowInfo {
 
 fn query() -> AdFindQuery {
     let mut query = unsafe { std::mem::zeroed::<AdFindQuery>() };
-    query.control.version = crate::types::find_query::AD_FIND_QUERY_VERSION;
+    query.control.version = crate::types::queries::AD_FIND_QUERY_VERSION;
     query.control.selection.kind = AdFindSelectionKind::Strict as i32;
     query.control.timeout_ms = TEST_TIMEOUT_MS;
     query.filter.identity.name = c"Save".as_ptr();

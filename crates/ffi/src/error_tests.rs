@@ -137,11 +137,11 @@ fn last_error_preserves_delivery_and_retry_semantics() {
     );
     assert_eq!(
         semantics.delivery,
-        crate::types::AdDeliveryDisposition::DeliveryUncertain as i32
+        crate::types::actions::AdDeliveryDisposition::DeliveryUncertain as i32
     );
     assert_eq!(
         semantics.retry,
-        crate::types::AdRetryDisposition::Unsafe as i32
+        crate::types::actions::AdRetryDisposition::Unsafe as i32
     );
 }
 
