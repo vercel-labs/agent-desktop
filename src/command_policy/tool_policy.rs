@@ -16,9 +16,9 @@ pub(crate) fn command_access(path: &[String]) -> CommandAccess {
     let words = path.iter().map(String::as_str).collect::<Vec<_>>();
     match words.as_slice() {
         [
-            "snapshot" | "find" | "get" | "is" | "wait" | "status" | "version" | "screenshot"
-            | "permissions" | "clipboard-get" | "list-windows" | "list-displays" | "list-apps"
-            | "list-surfaces" | "list-notifications",
+            "snapshot" | "find" | "element-at" | "get" | "is" | "wait" | "status" | "version"
+            | "screenshot" | "permissions" | "clipboard-get" | "list-windows" | "list-displays"
+            | "list-apps" | "list-surfaces" | "list-notifications",
         ]
         | ["skills", ..]
         | ["session", "list"]

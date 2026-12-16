@@ -33,6 +33,7 @@ pub(crate) fn policy_for(cmd: &Commands) -> PermissionNeed {
 
         Commands::Snapshot(_)
         | Commands::Find(_)
+        | Commands::ElementAt(_)
         | Commands::ListSurfaces(_)
         | Commands::ListNotifications(_) => Accessibility,
 
@@ -208,6 +209,9 @@ pub(crate) fn preflight_context(
 
 pub(crate) fn validate_args(cmd: &Commands) -> Result<(), AppError> {
     match cmd {
+        Commands::ElementAt(args) => {
+            args.point()?;
+        }
         Commands::MouseClick(args) => {
             args.resolved_point()?;
         }

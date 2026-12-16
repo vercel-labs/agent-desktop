@@ -63,6 +63,10 @@ fn validates_every_entry_before_the_first_side_effect() {
             {"command": "clipboard-clear", "args": {}},
             {"command": "click", "args": {"ref_id": "not-a-ref"}}
         ]),
+        json!([
+            {"command": "clipboard-clear", "args": {}},
+            {"command": "element-at", "args": {"xy": "bad"}}
+        ]),
     ] {
         let error = execute(
             args(commands, 60_000),

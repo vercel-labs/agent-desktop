@@ -263,6 +263,19 @@ is `true`. Refs from an early-stopped find are not proven unique over the whole
 window; each carries its element token, which re-identifies the element.
 Windows and Linux read the whole window.
 
+## Element-at result shape
+
+`element-at --xy X,Y` snapshots one window, so `snapshot_id`, `app`, `window_id`, `complete`, and the conditional `truncated` and `nodes_observed` mean what they mean in `snapshot`. `point` echoes the input and `candidates` counts the refs whose bounds hold it. The snapshot and every hit test spend from one `--timeout-ms` deadline; when it runs out the command fails with `TIMEOUT` and a retry is safe.
+
+`match` is `null` when no ref holds the point, and then there is no `hit`. Otherwise `match` carries `ref_id`, `role`, `name`, `bounds`, and `available_actions`, and `hit` says what the walk found. The walk goes from the smallest candidate up and only `intercepted` rules a candidate out; the first other outcome is the answer.
+
+| `hit` | Meaning |
+|---|---|
+| `reaches_target` | The point lands on the ref or one of its descendants. |
+| `intercepted` | Every candidate probed has something else on top. `match` is the smallest and `intercepted_by` holds that element's `role`, `name`, and `bounds`. A ref action can still reach it, though a headed click focuses the target's window and re-checks the point, refusing to dispatch if it stays covered; physical input at the point does not. |
+| `unknown` | The platform answered that it cannot tell. |
+| `cannot_land` | Either the ref could not be resolved or its hit test failed, so neither a ref action nor physical input at the point is verified to reach the element. `ref_error` carries the `code` (such as `STALE_REF` or `AMBIGUOUS_TARGET`), the `kind` from the error `details` when it has one (such as `identity_unproven`), and the `message`. Take a fresh snapshot to re-identify the target, or verify what is visible at the point with a full-display screenshot before falling back to physical input. |
+
 ## Typing details
 
 `type` echo-paces by default: it sends the text in chunks and reads the field back after each one, then reports what it observed under `details.typing`.
