@@ -1,7 +1,7 @@
 {
   "uuid": "agent-desktop@agent-browser",
   "name": "agent-desktop",
-  "description": "Lets the agent-desktop CLI find out that it runs inside a GNOME Wayland session.",
+  "description": "Lets the agent-desktop CLI read where windows sit in a GNOME Wayland session.",
   "shell-version": [
     "46",
     "47",

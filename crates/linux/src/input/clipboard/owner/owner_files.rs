@@ -32,7 +32,11 @@ fn open_private_dir(dir: &Path) -> io::Result<OwnedFd> {
     Ok(descriptor)
 }
 
-fn read_file_at(directory: &OwnedFd, name: &std::ffi::OsStr) -> io::Result<Vec<u8>> {
+fn read_file_at(
+    directory: &OwnedFd,
+    name: &std::ffi::OsStr,
+    require_private_mode: bool,
+) -> io::Result<Vec<u8>> {
     let descriptor = openat(
         directory,
         name,
@@ -46,6 +50,12 @@ fn read_file_at(directory: &OwnedFd, name: &std::ffi::OsStr) -> io::Result<Vec<u
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "the clipboard owner record is not a regular file owned by this user",
+        ));
+    }
+    if require_private_mode && metadata.st_mode & 0o077 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the private record is readable by other users",
         ));
     }
     if metadata.st_size < 0 || metadata.st_size as usize > MAX_RECORD_BYTES {
@@ -69,7 +79,14 @@ fn read_file_at(directory: &OwnedFd, name: &std::ffi::OsStr) -> io::Result<Vec<u
 
 pub(crate) fn read_named(dir: &Path, name: &str) -> io::Result<Vec<u8>> {
     let directory = open_private_dir(dir)?;
-    read_file_at(&directory, std::ffi::OsStr::new(name))
+    read_file_at(&directory, std::ffi::OsStr::new(name), false)
+}
+
+/// Reads `name` from a private directory owned by this user and refuses files
+/// with any group or other permission bits set.
+pub(crate) fn read_private_named(dir: &Path, name: &str) -> io::Result<Vec<u8>> {
+    let directory = open_private_dir(dir)?;
+    read_file_at(&directory, std::ffi::OsStr::new(name), true)
 }
 
 pub(crate) fn read_matching<T>(
@@ -96,7 +113,7 @@ pub(crate) fn read_matching<T>(
         let bytes = name.to_bytes();
         if bytes.starts_with(prefix.as_bytes()) && bytes.ends_with(suffix.as_bytes()) {
             let name = std::ffi::OsStr::from_bytes(bytes);
-            match read_file_at(&directory, name) {
+            match read_file_at(&directory, name, false) {
                 Ok(bytes) => {
                     let Some(record) = parse(&bytes) else {
                         continue;

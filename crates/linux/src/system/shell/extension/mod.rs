@@ -1,33 +1,44 @@
-//! The agent-desktop GNOME Shell extension. It runs inside the compositor.
-//! Its source is `crates/linux/assets/gnome-shell-extension/`.
+//! The agent-desktop GNOME Shell extension. It runs inside the compositor and
+//! places native Wayland windows, which no Wayland client can read. Its source
+//! is `crates/linux/assets/gnome-shell-extension/`.
 //!
-//! Property: the extension is `Connected` only when the unique bus name that
-//! the process serving this Wayland desktop owns answered the protocol
-//! version this build speaks. Anything else is `Degraded` or `Unavailable`.
+//! Property: a placement is believed only from the unique bus name that the
+//! process serving this Wayland desktop owns, that answered the protocol
+//! version this build speaks, and that accepts the session token this user
+//! wrote. Anything else leaves every caller on the reads it makes without the
+//! extension.
 
 use std::time::Duration;
 
 use agent_desktop_core::Deadline;
 use zbus::zvariant::OwnedValue;
 
+use crate::input::clipboard::owner::owner_files;
+use crate::system::app::app_names;
 use crate::system::bus::session_bus::SessionBus;
 use crate::system::context::service_owner::PeerLocality;
 use crate::system::display::session_capabilities::SessionCapabilities;
 use crate::system::process::protected::is_display_owner;
 use crate::system::{owner_process_id, within};
 
+pub(crate) mod shell_window;
+
+pub(crate) use shell_window::{PlaceQuery, StagePlace};
+
 const BUS_NAME: &str = "dev.agentbrowser.AgentDesktop";
 const OBJECT_PATH: &str = "/dev/agentbrowser/AgentDesktop";
 const INTERFACE: &str = "dev.agentbrowser.AgentDesktop.Shell";
 const BUS_DAEMON: &str = "org.freedesktop.DBus";
-const PROTOCOL_VERSION: u32 = 1;
+const PROTOCOL_VERSION: u32 = 2;
+const SHELL_DIR: &str = "agent-desktop-shell";
+const TOKEN_FILE: &str = "token";
 const MISMATCH: [&str; 2] = [
     "org.freedesktop.DBus.Error.UnknownProperty",
     "org.freedesktop.DBus.Error.InvalidArgs",
 ];
-/// The share of a caller's budget one extension probe may take, so a shell
-/// that stops answering leaves the extension unavailable for that call
-/// instead of spending the command.
+/// The share of a caller's budget one extension read may take, so a shell
+/// that stops answering leaves geometry unknown for that call instead of
+/// spending the command.
 const READ_SLICE: Duration = Duration::from_millis(500);
 
 /// What this desktop's agent-desktop GNOME Shell extension can answer.
@@ -111,20 +122,20 @@ fn read_version(connection: &zbus::Connection, owner: &str, deadline: Deadline) 
     }
 }
 
-fn probe(caps: &SessionCapabilities, deadline: Deadline) -> ExtensionState {
+fn probe(caps: &SessionCapabilities, deadline: Deadline) -> (ExtensionState, String) {
     let Ok(connection) = SessionBus::get(deadline) else {
-        return ExtensionState::Unavailable;
+        return (ExtensionState::Unavailable, String::new());
     };
     let daemon = ("/org/freedesktop/DBus", BUS_DAEMON, "GetNameOwner");
     let owner = match within(deadline, async {
         Ok(call::<String>(&connection, BUS_DAEMON, daemon, &(BUS_NAME,)).await)
     }) {
         Ok(Ok(owner)) => owner,
-        _ => return ExtensionState::Unavailable,
+        _ => return (ExtensionState::Unavailable, String::new()),
     };
     let locality = match within(deadline, async { Ok(PeerLocality::of(&connection).await) }) {
         Ok(locality) => locality,
-        Err(_) => return ExtensionState::Unavailable,
+        Err(_) => return (ExtensionState::Unavailable, String::new()),
     };
     let relation = owner_of(locality, || {
         let pid = within(deadline, async {
@@ -135,9 +146,12 @@ fn probe(caps: &SessionCapabilities, deadline: Deadline) -> ExtensionState {
         is_display_owner(caps, pid, deadline).ok()
     });
     match relation {
-        Owner::Desktop => read_version(&connection, &owner, deadline),
-        Owner::Other => ExtensionState::Degraded,
-        Owner::Unproven => ExtensionState::Unavailable,
+        Owner::Desktop => match read_version(&connection, &owner, deadline) {
+            ExtensionState::Connected => (ExtensionState::Connected, owner),
+            state => (state, String::new()),
+        },
+        Owner::Other => (ExtensionState::Degraded, String::new()),
+        Owner::Unproven => (ExtensionState::Unavailable, String::new()),
     }
 }
 
@@ -146,7 +160,55 @@ pub(crate) fn state(caps: &SessionCapabilities, deadline: Deadline) -> Extension
     if !caps.wayland_desktop() {
         return ExtensionState::Unavailable;
     }
-    probe(caps, deadline.capped(READ_SLICE))
+    probe(caps, deadline.capped(READ_SLICE)).0
+}
+
+fn read_token() -> Option<String> {
+    let dir = app_names::runtime_subdir(SHELL_DIR)?;
+    let bytes = owner_files::read_private_named(&dir, TOKEN_FILE).ok()?;
+    let token = String::from_utf8(bytes).ok()?;
+    shell_window::valid_token(&token).then_some(token)
+}
+
+fn read_places(
+    connection: &zbus::Connection,
+    owner: &str,
+    token: &str,
+    queries: &str,
+    count: usize,
+    deadline: Deadline,
+) -> Option<Vec<Option<StagePlace>>> {
+    let place = (OBJECT_PATH, INTERFACE, "PlaceWindows");
+    let reply = within(deadline, async {
+        Ok(call::<String>(connection, owner, place, &(token, queries)).await)
+    })
+    .ok()?
+    .ok()?;
+    shell_window::parse_places(&reply, count)
+}
+
+/// Places the native Wayland queries through the connected extension.
+pub(crate) fn place_windows(
+    caps: &SessionCapabilities,
+    queries: &[PlaceQuery],
+    deadline: Deadline,
+) -> Option<Vec<Option<StagePlace>>> {
+    if !caps.wayland_desktop() {
+        return None;
+    }
+    if queries.is_empty() {
+        return Some(Vec::new());
+    }
+    let count = queries.len();
+    let queries = shell_window::queries_json(queries)?;
+    let deadline = deadline.capped(READ_SLICE);
+    let (state, owner) = probe(caps, deadline);
+    if state != ExtensionState::Connected {
+        return None;
+    }
+    let token = read_token()?;
+    let connection = SessionBus::get(deadline).ok()?;
+    read_places(&connection, &owner, &token, &queries, count, deadline)
 }
 
 #[cfg(test)]

@@ -220,6 +220,30 @@ fn records_in_rejects_an_oversized_record() {
 
 #[cfg(unix)]
 #[test]
+fn read_private_named_rejects_a_file_readable_by_other_users() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let guard_dir = ScratchDir::new("owner-record-loose");
+    let dir = guard_dir.path().to_path_buf();
+    owner_files::ensure_private_dir(&dir).expect("private dir");
+    let path = dir.join("token");
+    std::fs::write(&path, b"secret").expect("secret");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("loose mode");
+    assert_eq!(
+        owner_files::read_private_named(&dir, "token")
+            .expect_err("a private file readable by other users is refused")
+            .kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("private mode");
+    assert_eq!(
+        owner_files::read_private_named(&dir, "token").expect("0600 file reads"),
+        b"secret"
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn records_in_rejects_a_permissive_directory() {
     use std::os::unix::fs::PermissionsExt;
 

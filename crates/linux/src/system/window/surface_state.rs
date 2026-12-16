@@ -3,8 +3,10 @@ use std::sync::Arc;
 use agent_desktop_core::ProcessIdentity;
 
 use super::native_correlation::{NativeCorrelation, classify};
-use super::surface_mapping::{active_of, agreed, clients_of, mapping_of, stacking_of};
+use super::surface_mapping::{active_of, agreed_shadow, clients_of, mapping_of, stacking_of};
+use super::surface_stage::{ShellPlaces, stage_placement, stage_places};
 use crate::system::registry::listed_window::ListedWindow;
+use crate::system::shell::extension::StagePlace;
 use crate::system::x11::protocol::Desktops;
 use crate::system::x11::{ClientList, X11Client, X11Read};
 use crate::tree::placement::transform::{
@@ -133,15 +135,22 @@ impl SurfaceState {
         }
     }
 
-    /// The transform a pointer is aimed through: only an X11 or XWayland
-    /// surface has one, because a native Wayland surface is refused before
-    /// any spatial read.
+    /// The transform node bounds are placed through: an X11 or XWayland
+    /// surface's, and a native Wayland surface's only where the compositor
+    /// placed it. A pointer aimed at a native Wayland surface is still refused
+    /// by its route before any spatial read.
     pub(crate) fn pointer_transform(&self) -> Option<Transform> {
-        matches!(
-            self.transport,
-            SurfaceTransport::X11Native | SurfaceTransport::XWayland
-        )
-        .then(|| self.transform())
+        match self.transport {
+            SurfaceTransport::X11Native | SurfaceTransport::XWayland => Some(self.transform()),
+            SurfaceTransport::WaylandNative => self.on_stage().then(|| self.transform()),
+            SurfaceTransport::Unknown => None,
+        }
+    }
+
+    /// Whether the compositor placed this native Wayland surface on its stage.
+    pub(crate) fn on_stage(&self) -> bool {
+        self.transport == SurfaceTransport::WaylandNative
+            && self.transform().calibration().is_some()
     }
 
     #[cfg(test)]
@@ -185,6 +194,9 @@ pub(crate) struct SurfaceEvidence<'a> {
     pub(crate) stack: Option<&'a [u32]>,
     pub(crate) endpoint: Endpoint,
     pub(crate) generation: u64,
+    /// GNOME Shell's placement reader. It is asked once, and only for a pass
+    /// that holds a native Wayland frame.
+    pub(crate) shell: Option<&'a ShellPlaces<'a>>,
 }
 
 fn transport_of(
@@ -212,16 +224,6 @@ fn transport_of(
     }
 }
 
-fn agreed_shadow(clients: &[X11Client], ids: &[u32]) -> Option<Shadow> {
-    agreed(ids, |id| {
-        clients
-            .iter()
-            .find(|client| client.id == id)
-            .map(|client| client.shadow)
-    })
-    .flatten()
-}
-
 /// The rectangle `list-windows` reports and the transform that maps the
 /// toolkit's coordinates to X pixels. The rectangle is the one client's drawn
 /// area in X pixels, less its client-side shadow and never its window
@@ -235,7 +237,13 @@ fn placement_of(
     correlation: &X11Read<NativeCorrelation>,
     clients: &[X11Client],
     evidence: (u64, SurfaceTransport),
+    place: Option<StagePlace>,
 ) -> Placement {
+    if evidence.1 == SurfaceTransport::WaylandNative
+        && let Some(placed) = place.and_then(|place| stage_placement(window, place, evidence.0))
+    {
+        return placed;
+    }
     let ids = match correlation {
         X11Read::Ready(verdict) => clients_of(verdict),
         _ => &[],
@@ -305,15 +313,26 @@ pub(crate) fn surface_states(
         _ => &[],
     };
     let shared: Arc<[X11Client]> = Arc::from(clients);
+    let verdict_of = |correlation: &X11Read<NativeCorrelation>| match correlation {
+        X11Read::Ready(verdict) => verdict.clone(),
+        _ => NativeCorrelation::Incomplete,
+    };
+    let transports: Vec<SurfaceTransport> = windows
+        .iter()
+        .zip(&verdicts)
+        .map(|(window, correlation)| {
+            let verdict = verdict_of(correlation);
+            transport_of(evidence.endpoint, window, &verdict, evidence.native)
+        })
+        .collect();
+    let places = stage_places(windows, &transports, evidence.shell);
     windows
         .iter()
         .zip(verdicts)
-        .map(|(window, correlation)| {
-            let verdict = match &correlation {
-                X11Read::Ready(verdict) => verdict.clone(),
-                _ => NativeCorrelation::Incomplete,
-            };
-            let transport = transport_of(evidence.endpoint, window, &verdict, evidence.native);
+        .zip(transports)
+        .enumerate()
+        .map(|(index, ((window, correlation), transport))| {
+            let verdict = verdict_of(&correlation);
             SurfaceState {
                 owner: window
                     .info
@@ -330,6 +349,7 @@ pub(crate) fn surface_states(
                     &correlation,
                     clients,
                     (evidence.generation, transport),
+                    places[index],
                 ),
                 stacking: evidence
                     .stack
@@ -348,6 +368,10 @@ mod tests;
 #[cfg(test)]
 #[path = "surface_state_place_tests.rs"]
 mod place_tests;
+
+#[cfg(test)]
+#[path = "surface_state_stage_tests.rs"]
+mod stage_tests;
 
 #[cfg(test)]
 #[path = "surface_state_shadow_tests.rs"]

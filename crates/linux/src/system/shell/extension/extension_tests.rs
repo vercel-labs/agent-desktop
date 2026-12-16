@@ -72,6 +72,10 @@ fn only_a_definitive_protocol_mismatch_degrades_the_version_read() {
         Connected
     );
     assert_eq!(
+        version_state(Ok(OwnedValue::from(PROTOCOL_VERSION - 1))),
+        Degraded
+    );
+    assert_eq!(
         version_state(Ok(OwnedValue::from(PROTOCOL_VERSION + 1))),
         Degraded
     );

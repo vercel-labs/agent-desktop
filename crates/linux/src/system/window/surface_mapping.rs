@@ -1,8 +1,8 @@
 use super::native_correlation::NativeCorrelation;
-use super::surface_state::{Active, Mapping, Stacking};
+use super::surface_state::{Active, Mapping, Shadow, Stacking};
 use crate::system::registry::listed_window::ListedWindow;
 use crate::system::x11::protocol::Desktops;
-use crate::system::x11::{ClientList, X11Read};
+use crate::system::x11::{ClientList, X11Client, X11Read};
 
 pub(super) fn clients_of(correlation: &NativeCorrelation) -> &[u32] {
     match correlation {
@@ -16,6 +16,16 @@ pub(super) fn agreed<T: PartialEq>(ids: &[u32], read: impl Fn(u32) -> T) -> Opti
     let mut values = ids.iter().map(|id| read(*id));
     let first = values.next()?;
     values.all(|other| other == first).then_some(first)
+}
+
+pub(super) fn agreed_shadow(clients: &[X11Client], ids: &[u32]) -> Option<Shadow> {
+    agreed(ids, |id| {
+        clients
+            .iter()
+            .find(|client| client.id == id)
+            .map(|client| client.shadow)
+    })
+    .flatten()
 }
 
 pub(super) fn display_hidden(ids: &[u32], state: &X11Read<ClientList>) -> Option<bool> {
