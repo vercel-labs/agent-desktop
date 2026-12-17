@@ -1,11 +1,10 @@
-//! What one composed frame is made of, and whether the overlay has gone quiet.
+//! What one composed frame is made of.
 //!
 //! Held apart from the host so the host file stays inside the size cap and so
-//! the two pieces of per-frame state can be read without the paint path around
-//! them.
+//! what a frame draws can be read without the paint path around it.
 
 #[cfg(target_os = "windows")]
-pub(crate) use imp::{Presentation, RestState};
+pub(crate) use imp::Presentation;
 
 #[cfg(target_os = "windows")]
 mod imp {
@@ -14,7 +13,6 @@ mod imp {
     use agent_desktop_core::{
         CursorOverlayControl, CursorOverlayStyle, LABEL_FONT_POINTS, LabelPill, Point,
     };
-    use std::time::Instant;
 
     /// The three things a frame is composed from, plus when the card began
     /// appearing, and whether the cursor shows its pointer image.
@@ -84,15 +82,5 @@ mod imp {
             }
             shown
         }
-    }
-
-    /// Whether the overlay has faded out, and how long it has been quiet.
-    ///
-    /// The overlay does not sit on screen indefinitely after the last
-    /// instruction: it fades and orders itself away, and the next control
-    /// brings it straight back at full strength.
-    pub(crate) struct RestState {
-        pub(crate) resting: bool,
-        pub(crate) quiet_since: Instant,
     }
 }

@@ -27,6 +27,7 @@ fn the_shipped_ledger_targets_every_earlier_generation_and_not_the_live_one() {
             .map(|generation| pipe_name_for_generation(root(), SESSION, None, generation))
             .collect::<Vec<_>>()
     );
+    assert!(targets.contains(&pipe_name_for_generation(root(), SESSION, None, "w2")));
     assert!(!targets.contains(&pipe_name(root(), SESSION, None)));
 }
 
@@ -49,15 +50,17 @@ fn an_agent_upgrade_targets_that_agents_pipe_of_every_retired_generation() {
     }
 
     assert_eq!(targets, expected);
-    assert!(
-        !targets.contains(&pipe_name_for_generation(
-            root(),
-            SESSION,
-            Some("agent-b"),
-            earlier[0]
-        )),
-        "another agent's renderer is not this agent's to retire"
-    );
+    for generation in earlier {
+        assert!(
+            !targets.contains(&pipe_name_for_generation(
+                root(),
+                SESSION,
+                Some("agent-b"),
+                generation
+            )),
+            "another agent's renderer is not this agent's to retire"
+        );
+    }
     assert!(
         !targets.contains(&pipe_name(root(), SESSION, Some("agent-a"))),
         "the live generation must never be a retirement target"

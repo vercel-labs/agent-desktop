@@ -16,6 +16,7 @@ mod phase;
 mod pose;
 mod renderer_image;
 mod renderer_lifecycle;
+mod rest;
 mod style;
 mod submit;
 mod timing;
@@ -43,6 +44,7 @@ pub use phase::CursorPhase;
 pub use pose::CursorPose;
 pub use renderer_image::{RENDERER_IMAGE_STEM, is_renderer_image_stem};
 pub use renderer_lifecycle::{RendererEvent, RendererState};
+pub use rest::{OverlayVisibility, RestState};
 pub use style::CursorOverlayStyle;
 pub(crate) use submit::{
     cancel_drag, confirms_delivery, dispatch_mouse_event_with_cursor, input_was_delivered,
@@ -51,7 +53,7 @@ pub(crate) use submit::{
 };
 pub use timing::{
     CURSOR_ARRIVAL_TIMEOUT_MS, CURSOR_HIGHLIGHT_HOLD_MS, CURSOR_IDLE_REST_MS,
-    CURSOR_LABEL_REVEAL_MS, CURSOR_MOTION_BUDGET_MS, CURSOR_REST_FADE_MS,
+    CURSOR_LABEL_REVEAL_MS, CURSOR_MOTION_BUDGET_MS, CURSOR_REST_FADE_MS, rest_is_due, rest_wait,
 };
 
 #[cfg(test)]
@@ -61,9 +63,13 @@ mod image_tests;
 #[cfg(test)]
 mod motion_profile_tests;
 #[cfg(test)]
+mod rest_tests;
+#[cfg(test)]
 mod routing_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod timing_tests;
 
 #[cfg(test)]
 #[path = "greeting_tests.rs"]

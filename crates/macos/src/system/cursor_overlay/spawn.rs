@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use super::child::{MARKER, SOCKET_ENV};
 use super::peer::{peer_pid, peer_runs_renderer_image};
+use super::retire;
 
 const MAX_INSTRUCTION_BYTES: usize = 4 * 1024;
 
@@ -35,6 +36,7 @@ pub(crate) fn update(control: &CursorOverlayControl) -> Result<(), AdapterError>
     if send_until(&socket, control, deadline)? {
         return Ok(());
     }
+    retire_legacy(control, deadline);
     if control.is_transient() {
         return Ok(());
     }
@@ -195,6 +197,19 @@ fn terminate_child(child: &mut std::process::Child) -> bool {
     let _ = child.kill();
     Deadline::detached_after(2_000)
         .is_ok_and(|deadline| super::super::process::poll_reap(child, deadline))
+}
+
+/// Silences the renderers retired protocol versions left drawing for this
+/// session and, when the control names one, this agent. A `Disable` names no
+/// agent and every version decodes it, so one control reaches them all.
+fn retire_legacy(control: &CursorOverlayControl, deadline: Deadline) {
+    let Ok((sockets, _)) = retire::paths(control.session_id(), control.agent_id()) else {
+        return;
+    };
+    let disable = CursorOverlayControl::disable(control.session_id().to_owned());
+    for socket in sockets {
+        let _ = send_until(&socket, &disable, deadline);
+    }
 }
 
 fn send_until(

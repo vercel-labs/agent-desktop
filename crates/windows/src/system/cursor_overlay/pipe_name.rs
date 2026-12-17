@@ -22,10 +22,12 @@ use std::path::Path;
 /// sweep, so a renderer still drawing under it cannot be forgotten.
 ///
 /// `w2` displaced `w1` when an instruction gained the `arrival` field that
-/// names the target process: a `w1` renderer would refuse a control carrying
-/// it, so the sweep ends whatever `w1` left running and discovery still lists
-/// its per-agent pipes.
-pub(crate) const PROTOCOL_GENERATIONS: [&str; 2] = ["w1", "w2"];
+/// names the target process. `w3` displaced `w2` when `Enable` and `Present`
+/// gained `rest_ms`. Each older renderer denies unknown fields and refuses a
+/// control carrying a field it does not know, so the sweep ends whatever an
+/// earlier generation left running and discovery still lists its per-agent
+/// pipes.
+pub(crate) const PROTOCOL_GENERATIONS: [&str; 3] = ["w1", "w2", "w3"];
 
 /// The generation this build speaks. A child whose marker names a different
 /// one refuses to serve, and its pipe name differs, so a stale renderer is

@@ -51,6 +51,11 @@ pub(crate) fn sweep(root: &Path, session_id: &str, agent_id: Option<&str>) {
     }
 }
 
+/// The pipe names a sweep must clear: each retired generation's name for this
+/// agent and the agent-less name it may also have left drawing, plus any
+/// retired per-agent pipes discovery found for a session-wide sweep, and never
+/// a name of the generation this build is about to use. Pure, so what the sweep
+/// aims at can be asserted without a renderer to aim at.
 fn retirement_targets(
     root: &Path,
     session_id: &str,

@@ -230,6 +230,7 @@ fn send(
         context.cursor_overlay().style().clone(),
     )
     .with_motion(context.cursor_overlay().motion().clone())
+    .with_rest_ms(context.cursor_overlay().rest_ms())
     .with_agent_id(agent_route(context));
     update(adapter, &control)
 }

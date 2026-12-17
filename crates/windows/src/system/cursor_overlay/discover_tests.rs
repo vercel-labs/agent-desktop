@@ -75,20 +75,31 @@ fn another_sessions_agents_do_not_carry_this_sessions_prefix() {
 
 #[test]
 fn retired_discovery_matches_only_per_agent_pipes_of_retired_generations() {
-    let retired_generation = PROTOCOL_GENERATIONS[0];
+    let retired_generations = &PROTOCOL_GENERATIONS[..PROTOCOL_GENERATIONS.len() - 1];
     let live_generation = PROTOCOL_GENERATIONS[PROTOCOL_GENERATIONS.len() - 1];
-    let retired = pipe_name_for_generation(root(), SESSION, Some("agent-a"), retired_generation);
+    let retired = retired_generations
+        .iter()
+        .map(|generation| pipe_name_for_generation(root(), SESSION, Some("agent-a"), generation))
+        .collect::<Vec<_>>();
     let live = pipe_name_for_generation(root(), SESSION, Some("agent-a"), live_generation);
-    let agentless = pipe_name_for_generation(root(), SESSION, None, retired_generation);
+    let agentless = retired_generations
+        .iter()
+        .map(|generation| pipe_name_for_generation(root(), SESSION, None, generation))
+        .collect::<Vec<_>>();
     let bare = |name: &str| {
         name.strip_prefix(r"\\.\pipe\")
             .expect("an endpoint is a pipe name")
             .to_owned()
     };
-    let found = matching_pipes(
-        &retired_session_prefixes(root(), SESSION),
-        vec![bare(&retired), bare(&live), bare(&agentless)],
-    );
+    let names = retired
+        .iter()
+        .chain(agentless.iter())
+        .chain(std::iter::once(&live))
+        .map(|name| bare(name))
+        .collect::<Vec<_>>();
+    let found = matching_pipes(&retired_session_prefixes(root(), SESSION), names);
+    let mut expected = retired;
+    expected.sort();
 
-    assert_eq!(found, vec![retired]);
+    assert_eq!(found, expected);
 }

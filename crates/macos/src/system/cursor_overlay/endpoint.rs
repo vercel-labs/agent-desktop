@@ -3,7 +3,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
-pub(super) const PROTOCOL_VERSION: &str = "v3";
+pub(super) const PROTOCOL_VERSION: &str = "v4";
 
 pub(super) fn path(session_id: &str, agent_id: Option<&str>) -> Result<PathBuf, AdapterError> {
     let root = session::agent_desktop_dir()
@@ -12,48 +12,6 @@ pub(super) fn path(session_id: &str, agent_id: Option<&str>) -> Result<PathBuf, 
     ensure_socket_parent(&path)?;
     validate_socket_path(&path)?;
     Ok(path)
-}
-
-/// One protocol version older than this build's, and whether its renderers
-/// also bound one socket per agent.
-struct RetiredVersion {
-    version: Option<&'static str>,
-    per_agent: bool,
-}
-
-/// Every retired protocol version, oldest first: the unversioned first one,
-/// which bound one socket per session, then v2, which added one socket per
-/// agent. A renderer left running under any of them still draws, so teardown
-/// must reach them all.
-const RETIRED_VERSIONS: [RetiredVersion; 2] = [
-    RetiredVersion {
-        version: None,
-        per_agent: false,
-    },
-    RetiredVersion {
-        version: Some("v2"),
-        per_agent: true,
-    },
-];
-
-/// The agent-less socket of every retired version, plus the socket `agent_id`
-/// held under each version that bound one per agent. Missing the per-agent one
-/// left the previous cursor drawing for the session's whole life, because that
-/// renderer draws alone.
-fn retired_root_paths(root: &Path, session_id: &str, agent_id: Option<&str>) -> Vec<PathBuf> {
-    let mut paths = Vec::with_capacity(RETIRED_VERSIONS.len() + 1);
-    for retired in RETIRED_VERSIONS {
-        if let Some(agent_id) = agent_id.filter(|_| retired.per_agent) {
-            paths.push(path_for_version(
-                root,
-                session_id,
-                Some(agent_id),
-                retired.version,
-            ));
-        }
-        paths.push(path_for_version(root, session_id, None, retired.version));
-    }
-    paths
 }
 
 pub(super) fn lock_path() -> Result<PathBuf, AdapterError> {
@@ -66,7 +24,9 @@ fn path_for_root(root: &Path, session_id: &str, agent_id: Option<&str>) -> PathB
     path_for_version(root, session_id, agent_id, Some(PROTOCOL_VERSION))
 }
 
-fn path_for_version(
+/// The socket path one protocol version answers on, so a retired version's
+/// path is derived by the same naming rule rather than by a second copy of it.
+pub(super) fn path_for_version(
     root: &Path,
     session_id: &str,
     agent_id: Option<&str>,
@@ -99,7 +59,7 @@ fn private_fallback_root() -> PathBuf {
     PathBuf::from("/tmp").join(format!("agent-desktop-{}", unsafe { libc::geteuid() }))
 }
 
-fn ensure_socket_parent(path: &Path) -> Result<(), AdapterError> {
+pub(super) fn ensure_socket_parent(path: &Path) -> Result<(), AdapterError> {
     let Some(parent) = path.parent() else {
         return Ok(());
     };
@@ -152,7 +112,7 @@ fn validate_private_directory(parent: &Path) -> Result<bool, AdapterError> {
     Ok(true)
 }
 
-fn validate_socket_path(path: &Path) -> Result<bool, AdapterError> {
+pub(super) fn validate_socket_path(path: &Path) -> Result<bool, AdapterError> {
     match std::fs::symlink_metadata(path) {
         Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
@@ -189,27 +149,27 @@ pub(super) fn discover(
 }
 
 /// Lists every private socket a live renderer for the session can be behind,
-/// including the names of retired versions so teardown reaches a renderer
-/// started before an upgrade. Only teardown calls this.
+/// including the sockets retired protocol versions may still answer on. Only
+/// teardown calls this.
 fn discover_for_root(
     root: &Path,
     session_id: &str,
 ) -> Result<(Vec<PathBuf>, Option<AdapterError>), AdapterError> {
-    let prefixes = session_prefixes(root, session_id);
+    let prefixes = super::retire::session_prefixes(root, session_id);
     let fallback = private_fallback_root();
     let mut first_error = None;
     let mut paths = Vec::new();
-    for candidate in std::iter::once(path_for_root(root, session_id, None))
-        .chain(retired_root_paths(root, session_id, None))
-    {
-        match ensure_socket_parent(&candidate).and_then(|()| validate_socket_path(&candidate)) {
-            Ok(true) => paths.push(candidate),
-            Ok(false) => {}
-            Err(error) => {
-                first_error.get_or_insert(error);
-            }
+    let expected = path_for_root(root, session_id, None);
+    match ensure_socket_parent(&expected).and_then(|()| validate_socket_path(&expected)) {
+        Ok(true) => paths.push(expected),
+        Ok(false) => {}
+        Err(error) => {
+            first_error.get_or_insert(error);
         }
     }
+    let (retired, retired_error) = super::retire::validated_paths(root, session_id, None);
+    paths.extend(retired);
+    first_error = first_error.or(retired_error);
     let needs_fallback =
         path_for_root(root, session_id, Some("agent")).parent() == Some(fallback.as_path());
     let directories = if needs_fallback {
@@ -241,26 +201,6 @@ fn discover_for_root(
         });
     }
     Ok((paths, first_error))
-}
-
-/// The agent socket prefix of this version and of every retired version that
-/// bound one socket per agent, because discovery is how teardown finds the
-/// per-agent sockets whose ids it was never told.
-fn session_prefixes(root: &Path, session_id: &str) -> Vec<String> {
-    std::iter::once(Some(PROTOCOL_VERSION))
-        .chain(
-            RETIRED_VERSIONS
-                .iter()
-                .filter(|retired| retired.per_agent)
-                .map(|retired| retired.version),
-        )
-        .map(|version| {
-            format!(
-                ".cursor-overlay-{:016x}-",
-                endpoint_hash(root, session_id, version)
-            )
-        })
-        .collect()
 }
 
 fn collect_session_sockets(
@@ -309,7 +249,7 @@ fn collect_session_sockets(
     (paths, listing_error)
 }
 
-fn endpoint_hash(root: &Path, session_id: &str, protocol: Option<&str>) -> u64 {
+pub(super) fn endpoint_hash(root: &Path, session_id: &str, protocol: Option<&str>) -> u64 {
     let mut hash = 0xcbf29ce484222325_u64;
     for byte in root
         .as_os_str()
