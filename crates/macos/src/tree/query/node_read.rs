@@ -144,6 +144,13 @@ pub(crate) fn read_node(
             deadline,
         )
     });
+    let child_read = crate::tree::query::popup_children::attach(
+        element,
+        attrs.role.as_deref(),
+        child_read,
+        budget,
+        deadline,
+    );
     stats.reads.counts.child_reads += child_read.status.attempts;
     stats.reads.health.cannot_complete += child_read.status.health.cannot_complete;
     stats.reads.health.native_read_failures += child_read.status.health.native_read_failures;
