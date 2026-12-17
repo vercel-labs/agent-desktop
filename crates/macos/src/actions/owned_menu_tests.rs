@@ -1,4 +1,4 @@
-use super::menu_visibility;
+use super::{is_linked_popup_role, linked_popup_visible, menu_visibility};
 
 #[test]
 fn menu_verification_requires_visible_nonempty_geometry() {
@@ -31,4 +31,63 @@ fn menu_verification_requires_visible_nonempty_geometry() {
         ),
         Some(false)
     );
+}
+
+#[test]
+fn linked_popup_roles_accept_option_containers_and_reject_static_content() {
+    for role in ["AXMenu", "AXList", "AXOutline", "AXTable", "AXGrid"] {
+        assert!(is_linked_popup_role(role), "{role} should be a popup role");
+    }
+    for role in ["AXGroup", "AXStaticText", "AXButton", "AXTextField"] {
+        assert!(
+            !is_linked_popup_role(role),
+            "{role} should not be a popup role"
+        );
+    }
+}
+
+#[test]
+fn linked_popup_visibility_requires_uncollapsed_nonempty_visible_bounds() {
+    let bounds = agent_desktop_core::Rect {
+        x: 10.0,
+        y: 20.0,
+        width: 200.0,
+        height: 120.0,
+    };
+    assert!(linked_popup_visible(Some(true), None, None, Some(bounds)));
+    assert!(linked_popup_visible(
+        Some(true),
+        None,
+        Some(false),
+        Some(bounds)
+    ));
+    assert!(linked_popup_visible(None, None, None, Some(bounds)));
+    assert!(!linked_popup_visible(
+        Some(false),
+        Some(true),
+        Some(false),
+        Some(bounds)
+    ));
+    assert!(!linked_popup_visible(
+        Some(true),
+        Some(false),
+        Some(false),
+        Some(bounds)
+    ));
+    assert!(!linked_popup_visible(
+        Some(true),
+        None,
+        Some(true),
+        Some(bounds)
+    ));
+    assert!(!linked_popup_visible(Some(true), None, None, None));
+    assert!(!linked_popup_visible(
+        Some(true),
+        None,
+        None,
+        Some(agent_desktop_core::Rect {
+            height: 0.0,
+            ..bounds
+        })
+    ));
 }
