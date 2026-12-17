@@ -21,19 +21,24 @@ pub(crate) fn execute_type(
         ));
     }
     let headed = request.policy.is_headed();
-    let focused = !headed && crate::actions::cell_editor::holds_focus(element, deadline)?;
+    let focused = !headed
+        && crate::actions::background_keyboard::holds_focus(element, deadline).unwrap_or(false);
     if crate::actions::echo_typing::should_echo(request.typing_mode, headed || focused) {
         return echo_type(element, text, request, deadline);
     }
-    let step = if headed {
-        crate::actions::physical_keyboard::type_text(element, text, request.policy, deadline)?;
-        keyboard_step()
-    } else if focused {
-        crate::actions::background_keyboard::type_text(element, text, deadline)?;
-        keyboard_step()
-    } else {
-        insert_selected_text(element, text, deadline)?;
-        semantic_step()
+    let step = match typing_route(headed, focused) {
+        TypingRoute::ForegroundKeys => {
+            crate::actions::physical_keyboard::type_text(element, text, request.policy, deadline)?;
+            keyboard_step()
+        }
+        TypingRoute::BackgroundKeys => {
+            crate::actions::background_keyboard::type_text(element, text, deadline)?;
+            keyboard_step()
+        }
+        TypingRoute::SelectedText => {
+            insert_selected_text(element, text, deadline)?;
+            semantic_step()
+        }
     };
     let result = ActionResult::from_execution(&request.action, vec![step]);
     if request.typing_mode == TypingMode::EchoPaced {
@@ -43,6 +48,28 @@ pub(crate) fn execute_type(
         })));
     }
     Ok(result)
+}
+
+/// How typing reaches its target. A headed `type` activates the application
+/// and sends key events to it. A headless one sends key events to the
+/// target's own process when that process already reports the target as its
+/// keyboard focus, whatever element sits above it, and otherwise writes the
+/// selected text through the accessibility API.
+#[derive(Debug, PartialEq)]
+enum TypingRoute {
+    ForegroundKeys,
+    BackgroundKeys,
+    SelectedText,
+}
+
+fn typing_route(headed: bool, focused: bool) -> TypingRoute {
+    if headed {
+        TypingRoute::ForegroundKeys
+    } else if focused {
+        TypingRoute::BackgroundKeys
+    } else {
+        TypingRoute::SelectedText
+    }
 }
 
 fn echo_type(
@@ -162,6 +189,26 @@ fn prepare(element: &AXElement, deadline: Deadline) -> Result<(), AdapterError> 
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+
+    #[test]
+    fn a_focused_text_element_types_through_key_events_wherever_it_sits() {
+        assert_eq!(
+            super::typing_route(false, true),
+            super::TypingRoute::BackgroundKeys
+        );
+        assert_eq!(
+            super::typing_route(false, false),
+            super::TypingRoute::SelectedText
+        );
+        assert_eq!(
+            super::typing_route(true, false),
+            super::TypingRoute::ForegroundKeys
+        );
+        assert_eq!(
+            super::typing_route(true, true),
+            super::TypingRoute::ForegroundKeys
+        );
+    }
 
     #[test]
     fn type_writes_the_current_selection_instead_of_the_whole_value() {
