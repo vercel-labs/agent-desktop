@@ -328,7 +328,7 @@ agent-desktop resize-window --app gedit --width 800 --height 600
 
 `delivered_verified` means the adapter read the size back within `details.tolerance`. `details.units` names the unit the platform accepts and reports: `points` on macOS, `px` on Windows, and `pixels` on Linux. `details.observed` is a Linux addition. Errors: `INVALID_ARGS` for a non-finite or out-of-range size, `STALE_REF` when the window identity changed before the write, and `ACTION_FAILED` when the window manager clamped or ignored the request. After a failed write, read the bounds before you retry.
 
-Platform limits: the tolerance differs by OS, and on Linux window control uses an X11 client, so Wayland-native windows are refused. See [Linux](/desktop/platforms/linux).
+Platform limits: the tolerance is 2 points on macOS, 8 px on Windows, and 2 pixels on Linux. On Linux, window control uses an X11 client, so Wayland-native windows are refused. See [Linux](/desktop/platforms/linux).
 
 ## move-window
 
