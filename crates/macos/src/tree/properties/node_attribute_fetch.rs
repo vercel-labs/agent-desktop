@@ -7,6 +7,7 @@ mod imp {
             ax_element::AXElement,
             element_bounds::rect_from_parts,
             properties::ax_value,
+            properties::custom_content,
             properties::node_attr_states::NodeAttrStates,
             properties::node_attribute_decode,
             properties::node_attribute_names::copy_node_attribute_values,
@@ -37,7 +38,7 @@ mod imp {
         let mask = crate::tree::properties::node_attribute_names::safe_attribute_mask(requirements);
         let mut requested_count = u64::from(mask.count_ones());
         if crate::tree::locator_deadline::remaining(deadline).is_err() {
-            return failed_node_attribute_read(
+            return NodeAttributeRead::failed(
                 accessibility_sys::kAXErrorCannotComplete,
                 requested_count,
                 true,
@@ -49,7 +50,7 @@ mod imp {
             if !batch_result.is_null() {
                 drop(created_cf_array(batch_result));
             }
-            return failed_node_attribute_read(
+            return NodeAttributeRead::failed(
                 if batch_error == kAXErrorSuccess {
                     kAXErrorFailure
                 } else {
@@ -61,10 +62,10 @@ mod imp {
             );
         }
         let Some(attributes) = created_cf_array(batch_result) else {
-            return failed_node_attribute_read(kAXErrorFailure, requested_count, false, 1);
+            return NodeAttributeRead::failed(kAXErrorFailure, requested_count, false, 1);
         };
         if attributes.len() as u64 != requested_count {
-            return failed_node_attribute_read(kAXErrorFailure, requested_count, false, 1);
+            return NodeAttributeRead::failed(kAXErrorFailure, requested_count, false, 1);
         }
         let mut batch_reads = 1;
         let mut fallback_reads = 0;
@@ -76,6 +77,7 @@ mod imp {
         let mut vertical_bar = None;
         let mut horizontal_bar = None;
         let mut subrole = None;
+        let mut described_by = None;
         let mut status = NodeAttributeStatus::default();
         let mut deadline_exhausted = false;
         for (index, item) in crate::tree::properties::node_attribute_names::requested_indices(mask)
@@ -149,6 +151,7 @@ mod imp {
                     Some(_) => status.record_truncated(index),
                     None => status.record_slot_error(index, kAXErrorFailure),
                 },
+                23 => described_by = custom_content::described_by(&item),
                 _ => {}
             }
         }
@@ -254,6 +257,7 @@ mod imp {
                     placeholder: get(16),
                     description: get(2),
                 },
+                described_by,
                 role,
                 subrole,
                 value,
@@ -323,31 +327,6 @@ mod imp {
             });
         }
         Ok(unsafe { CFType::wrap_under_create_rule(value) })
-    }
-
-    fn failed_node_attribute_read(
-        error: i32,
-        requested_count: u64,
-        deadline_exhausted: bool,
-        batch_reads: u64,
-    ) -> NodeAttributeRead {
-        let mut status = NodeAttributeStatus::default();
-        status.record_batch_error(error);
-        NodeAttributeRead {
-            attrs: NodeAttrs::default(),
-            identifiers: NodeIdentifiers::from_fields(
-                agent_desktop_core::LocatorField::Unknown,
-                agent_desktop_core::LocatorField::Unknown,
-            ),
-            metrics: crate::tree::properties::node_attribute_metrics::NodeAttributeMetrics {
-                batch_reads,
-                requested_count,
-                fallback_reads: 0,
-                settable_reads: 0,
-                deadline_exhausted,
-            },
-            status,
-        }
     }
 
     fn title_ui_element_text(
