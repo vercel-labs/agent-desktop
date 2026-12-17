@@ -339,3 +339,50 @@ fn mentions_command(body: &str, command: &str) -> bool {
         !after.is_some_and(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
     })
 }
+
+const MOUSE_PAGE: &str = include_str!("../../apps/docs/content/docs/commands/mouse.mdx");
+const SCROLL_PAGE: &str = include_str!("../../apps/docs/content/docs/commands/scroll.mdx");
+const CLIPBOARD_PAGE: &str = include_str!("../../apps/docs/content/docs/commands/clipboard.mdx");
+const NOTIFICATION_PAGE: &str =
+    include_str!("../../apps/docs/content/docs/commands/notifications.mdx");
+const COMMAND_PAGES: &[&str] = &[MOUSE_PAGE, SCROLL_PAGE, CLIPBOARD_PAGE, NOTIFICATION_PAGE];
+
+fn page_sections(page: &str) -> Vec<(&str, &str)> {
+    let mut sections = Vec::new();
+    for (at, _) in page.match_indices("\n## ") {
+        let rest = &page[at + 4..];
+        let (name, tail) = rest.split_once('\n').unwrap_or((rest, ""));
+        let body = &tail[..tail.find("\n## ").unwrap_or(tail.len())];
+        sections.push((name.trim(), body));
+    }
+    sections
+}
+
+/// Every `##` section of a command page names a real subcommand and documents each
+/// flag that subcommand accepts, read from the clap tree the binary runs, so a new
+/// flag cannot ship without its line in the section it belongs to.
+#[test]
+fn command_page_sections_document_every_flag() {
+    let commands = Cli::command()
+        .get_subcommands()
+        .cloned()
+        .collect::<Vec<_>>();
+    for page in COMMAND_PAGES {
+        for (name, body) in page_sections(page) {
+            let command = commands
+                .iter()
+                .find(|command| command.get_name() == name)
+                .unwrap_or_else(|| panic!("`{name}` is not a subcommand"));
+            for flag in command
+                .get_arguments()
+                .filter(|argument| !matches!(argument.get_id().as_str(), "help" | "version"))
+                .filter_map(|argument| argument.get_long())
+            {
+                assert!(
+                    documents_flag(body, flag),
+                    "the `{name}` section does not document --{flag}"
+                );
+            }
+        }
+    }
+}

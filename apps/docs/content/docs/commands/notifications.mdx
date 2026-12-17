@@ -93,6 +93,7 @@ Presses a named action button on a notification.
 
 ```bash
 agent-desktop --headed notification-action INDEX ACTION --expected-app NAME
+agent-desktop --headed notification-action 2 Open --expected-title "Standup in 10 minutes"
 ```
 
 `ACTION` is a name from the notification's `actions`. The result is an action report, usually `delivered_unverified`: check the effect in the app. Errors: as for `dismiss-notification`, plus `ACTION_NOT_SUPPORTED` when the notification has no button with that name.
