@@ -48,7 +48,7 @@ fn kind(error: &AdapterError) -> &str {
         .unwrap_or_default()
 }
 
-const PID: u32 = 4242;
+const PID: u32 = u32::MAX;
 
 #[test]
 fn a_destroyed_object_and_an_exited_application_are_terminal() {

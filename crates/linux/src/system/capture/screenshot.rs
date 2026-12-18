@@ -158,15 +158,18 @@ fn with_capturer<T>(
     let cx = Capturer::new(caps, bus);
     match route {
         Route::X11(display) => cursor_overlay::with_hidden(display, deadline, || run(&cx)),
+        Route::PortalScreenshot => {
+            let hold_deadline = consent_deadline(deadline)?;
+            caps.extension().while_held(hold_deadline, || run(&cx))
+        }
         Route::MutterRemoteDesktop
         | Route::VirtualDevices
         | Route::PortalEis
-        | Route::PortalScreenshot
         | Route::WlScreenCopy
         | Route::WlClipboardTool
         | Route::WlDataControl
         | Route::Unknown
-        | Route::Unavailable(_) => run(&cx),
+        | Route::Unavailable(_) => caps.extension().while_held(deadline, || run(&cx)),
     }
 }
 

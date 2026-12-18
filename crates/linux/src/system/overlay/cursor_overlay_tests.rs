@@ -9,6 +9,17 @@ fn update(control: &CursorOverlayControl) -> Result<(), AdapterError> {
 }
 
 #[test]
+fn cursor_delivery_distinguishes_an_absent_extension_from_a_failed_request() {
+    assert!(delivery_result(CursorDelivery::Delivered).is_ok());
+    let absent = delivery_result(CursorDelivery::NotConnected).expect_err("not connected");
+    assert_eq!(absent.code, ErrorCode::PlatformNotSupported);
+    assert!(absent.suggestion.is_some());
+    assert_eq!(absent.details.expect("details")["rendered"], false);
+    let failed = delivery_result(CursorDelivery::Failed).expect_err("not acknowledged");
+    assert_eq!(failed.code, ErrorCode::ActionFailed);
+}
+
+#[test]
 fn a_wayland_cursor_refusal_is_explicit_without_x11_fallback() {
     const CHILD: &str = "AD_CURSOR_WAYLAND_TEST_CHILD";
     if std::env::var_os(CHILD).is_some() {
