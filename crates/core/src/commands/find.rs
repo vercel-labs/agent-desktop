@@ -22,7 +22,7 @@ pub struct FindFilterArgs {
     pub exact: bool,
 }
 
-/// Result-shaping fields: which of the matches to return. [`FindSelectionArgs::resolve`]
+/// Result-shaping fields: which of the matches to return. `FindSelectionArgs::resolve`
 /// turns them into the one mode they select, and refuses more than one.
 pub struct FindSelectionArgs {
     pub count: bool,
