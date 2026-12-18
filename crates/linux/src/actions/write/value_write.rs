@@ -1,17 +1,21 @@
+use std::time::Duration;
+
 use agent_desktop_core::{
-    Action, ActionResult, AdapterError, ChainRung, DeliveryObservation, DeliveryOutcome,
+    Action, ActionResult, AdapterError, ChainRung, Deadline, DeliveryObservation, DeliveryOutcome,
     DeliverySemantics, ErrorCode, InteractionPolicy, StepMechanism,
 };
 use zbus::zvariant::Value;
 
-use super::mutation::{WriteKind, WriteReply, effect_not_observed, is_secure, judge_effect};
+use super::mutation::{
+    Phase, WriteKind, WriteReply, deadline_error, effect_not_observed, is_secure, judge_effect,
+};
 use super::text_write::{self, EDITABLE_TEXT, LiveText, read_only_field, writable};
 use super::write_call::{Call, invoke};
 use crate::actions::call::Target;
 use crate::actions::call::run_semantic_chain;
 use crate::actions::scroll::scroll_bus::number;
 use crate::system::{PROPERTIES_INTERFACE, within};
-use crate::tree::capabilities::action_read::NodeView;
+use crate::tree::capabilities::action_read::{NodeView, read_node_view};
 use crate::tree::interfaces::VALUE_INTERFACE;
 use crate::tree::live_read::live_offscreen::toolkit_of;
 use crate::tree::properties::toolkit_trust::is_gecko;
@@ -86,9 +90,8 @@ impl LiveNumeric<'_> {
         )
     }
 
-    fn stored(&self) -> Option<f64> {
-        let target = self.target;
-        let view = target.view().ok()?;
+    fn stored(&self, deadline: Deadline) -> Option<f64> {
+        let view = read_node_view(self.target.bus, self.target.handle, deadline).ok()?;
         view.value()?
             .parse::<f64>()
             .ok()
@@ -268,10 +271,13 @@ fn agrees(stored: f64, requested: f64) -> bool {
     agent_desktop_core::value_matches("slider", &requested.to_string(), Some(&stored.to_string()))
 }
 
+const VALUE_SETTLE: Duration = Duration::from_millis(100);
+const VALUE_POLL: Duration = Duration::from_millis(10);
+
 fn numeric_write_ignored() -> AdapterError {
     effect_not_observed(
-        "The control still holds its old value, so the write was not applied",
-        "Operate the control with click or key presses instead",
+        "The control still reports its old value after the write",
+        "Check the current value before trying another input",
     )
 }
 
@@ -288,31 +294,47 @@ pub(crate) fn numeric_verdict(
     plan: Plan,
     reply: WriteReply,
     before: Option<f64>,
-    after: Option<f64>,
+    deadline: Deadline,
+    mut read: impl FnMut(Deadline) -> Option<f64>,
 ) -> Result<DeliveryOutcome, AdapterError> {
     if reply == WriteReply::Absent {
         return Err(read_only());
     }
-    let observed = if plan.readback_proves_commit {
-        judge_effect(
-            &plan.value,
-            before.as_ref(),
-            after.as_ref(),
-            |a, b| agrees(*a, *b),
-            numeric_write_ignored,
-        )?
-    } else {
-        DeliveryObservation::Unread
-    };
-    Ok(DeliveryOutcome::Delivered(observed))
+    if !plan.readback_proves_commit {
+        return Ok(DeliveryOutcome::Delivered(DeliveryObservation::Unread));
+    }
+    let settle = deadline.capped(VALUE_SETTLE);
+    let mut last = None;
+    let observed = settle.poll_until(
+        VALUE_SETTLE,
+        VALUE_POLL,
+        || {
+            let budget = if last.is_some() { settle } else { deadline };
+            if !budget.is_expired() {
+                last = read(budget).or(last);
+            }
+            judge_effect(
+                &plan.value,
+                before.as_ref(),
+                last.as_ref(),
+                |a, b| agrees(*a, *b),
+                numeric_write_ignored,
+            )
+        },
+        Result::is_ok,
+    );
+    deadline
+        .ensure_remaining()
+        .map_err(|error| deadline_error(error, Phase::InFlight))?;
+    observed.map(DeliveryOutcome::Delivered)
 }
 
 pub(crate) fn write_rungs<'a>(live: &'a LiveNumeric<'a>, plan: Plan) -> Vec<ChainRung<'a>> {
     let write = move || {
-        let before = live.stored();
+        let deadline = live.target.deadline;
+        let before = live.stored(deadline);
         let reply = live.set(plan.value)?;
-        let after = (reply == WriteReply::Done).then(|| live.stored()).flatten();
-        numeric_verdict(plan, reply, before, after)
+        numeric_verdict(plan, reply, before, deadline, |budget| live.stored(budget))
     };
     vec![ChainRung {
         label: VALUE_LABEL,
