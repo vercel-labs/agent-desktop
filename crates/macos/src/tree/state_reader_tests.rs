@@ -10,6 +10,7 @@ fn sample_attrs() -> NodeAttrs {
         subrole: None,
         value: Some("2".into()),
         name_evidence: agent_desktop_core::NameEvidence::default(),
+        described_by: None,
         states: NodeAttrStates::default(),
         bounds: Some(Rect {
             x: 0.0,
