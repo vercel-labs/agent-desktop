@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::tree::element::child_list::CHILD_LIST_LIMIT;
 use agent_desktop_core::AdapterError;
-use futures_util::future::{join, join4};
+use futures_util::future::{join, join4, join5};
 use zbus::export::serde::Serialize;
 use zbus::zvariant::{DynamicDeserialize, DynamicType, OwnedValue};
 use zbus::{Connection, Message};
@@ -12,7 +12,7 @@ use super::absence::gone_error;
 use super::cell_place::{GridRead, read_grid_facts};
 use super::field::ReadPurpose;
 use super::interface_reads::get_interfaces;
-use super::interface_reads::{read_actions, read_extents, with_desktop_fallback};
+use super::interface_reads::{read_actions, read_extents, read_key_binding, with_desktop_fallback};
 use crate::system::{ACCESSIBLE_INTERFACE, PROPERTIES_INTERFACE};
 use crate::tree::element::child_view::{ChildView, child_count_of, read_child_view};
 use crate::tree::{AtspiElement, ChildAddress, Field, NodeProperties, NodeTraits, RawNode};
@@ -276,6 +276,10 @@ pub(crate) async fn read_node_limited(
     let (interfaces, attributes) = second;
     let role = role.map(deserialize::<u32>);
     let liveness = Liveness::of(role.as_ref().and_then(|read| read.as_ref().err()));
+    let shortcut_reading = role
+        .as_ref()
+        .and_then(|read| read.as_ref().ok())
+        .is_some_and(|role| crate::tree::vocabulary::role_numbers::is_shortcut_bearing(*role));
     let mut properties = match properties {
         Some((name, description, child_count, accessible_id)) => NodeProperties {
             name: read_property(name, string_value, liveness)?,
@@ -297,7 +301,7 @@ pub(crate) async fn read_node_limited(
         Some(read) => field(read, liveness)?,
         None => Field::NotRequested,
     };
-    let (extents, actions, view, facts) = join4(
+    let (extents, actions, key_binding, view, facts) = join5(
         async {
             if purpose.bounds() {
                 let screen = read_extents(connection, element, &interfaces, liveness).await?;
@@ -313,6 +317,13 @@ pub(crate) async fn read_node_limited(
         async {
             if purpose.actions() {
                 read_actions(connection, element, &interfaces, liveness).await
+            } else {
+                Ok(Field::NotRequested)
+            }
+        },
+        async {
+            if purpose.actions() && shortcut_reading {
+                read_key_binding(connection, element, &interfaces, liveness).await
             } else {
                 Ok(Field::NotRequested)
             }
@@ -369,6 +380,7 @@ pub(crate) async fn read_node_limited(
         attributes: selected::<BTreeMap<String, String>>(attributes, liveness)?,
         extents: extents?,
         actions: actions?,
+        key_binding: key_binding?,
         children: view.children,
     };
     Ok((node, liveness))

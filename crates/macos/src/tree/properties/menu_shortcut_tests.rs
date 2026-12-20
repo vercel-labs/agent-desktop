@@ -120,3 +120,35 @@ fn characters_map_to_press_key_names() {
         Some("cmd+return")
     );
 }
+
+fn state(
+    cmd_char: Option<&str>,
+    modifiers: Option<i64>,
+    virtual_key: Option<i64>,
+) -> ShortcutState {
+    MenuShortcut {
+        cmd_char: cmd_char.map(str::to_owned),
+        modifiers,
+        virtual_key,
+    }
+    .shortcut()
+}
+
+#[test]
+fn blocked_and_allowed_menu_chords_publish_the_expected_state() {
+    for (cmd_char, modifiers, virtual_key) in [
+        (Some("Q"), Some(0), None),
+        (Some("Q"), Some(1), None),
+        (None, Some(2), Some(53)),
+    ] {
+        assert_eq!(
+            state(cmd_char, modifiers, virtual_key),
+            ShortcutState::Blocked
+        );
+    }
+    assert_eq!(
+        state(Some("N"), Some(0), None),
+        ShortcutState::Chord("cmd+n".into())
+    );
+    assert_eq!(state(None, Some(0), None), ShortcutState::Absent);
+}

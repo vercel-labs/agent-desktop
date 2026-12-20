@@ -12,6 +12,8 @@ pub(super) const ALL_PROPERTIES: &[TreeProperty] = &[
     TreeProperty::ClassName,
     TreeProperty::HelpText,
     TreeProperty::FullDescription,
+    TreeProperty::AcceleratorKey,
+    TreeProperty::AccessKey,
     TreeProperty::LabeledBy,
     TreeProperty::Value,
     TreeProperty::RangeValue,

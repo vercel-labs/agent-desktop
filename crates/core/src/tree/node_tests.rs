@@ -217,6 +217,7 @@ fn descriptor_fields_absent_serialize_to_the_legacy_shape() {
         "placeholder",
         "dom_classes",
         "shortcut",
+        "shortcut_raw",
     ] {
         assert!(
             !json.contains(key),
@@ -237,6 +238,7 @@ fn descriptor_fields_present_serialize_under_documented_names() {
         placeholder: Some("Enter name".into()),
         dom_classes: vec!["btn".into(), "primary".into()],
         shortcut: Some("cmd+shift+p".into()),
+        shortcut_raw: Some("Ctrl+K Ctrl+S".into()),
         ..Default::default()
     };
     let json = serde_json::to_string(&node).unwrap();
@@ -246,6 +248,7 @@ fn descriptor_fields_present_serialize_under_documented_names() {
     assert!(json.contains("\"placeholder\":\"Enter name\""));
     assert!(json.contains("\"dom_classes\":[\"btn\",\"primary\"]"));
     assert!(json.contains("\"shortcut\":\"cmd+shift+p\""));
+    assert!(json.contains("\"shortcut_raw\":\"Ctrl+K Ctrl+S\""));
 }
 
 /// Empty `dom_classes` is omitted rather than serialized as an empty array,

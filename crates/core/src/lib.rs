@@ -83,6 +83,7 @@ pub use input::mouse_click_count::{MAX_MOUSE_CLICK_COUNT, validate_mouse_click_c
 pub use input::mouse_event::MouseEvent;
 pub use input::mouse_event_kind::MouseEventKind;
 pub use input::pointer_observation::PointerObservation;
+pub use input::shortcut::ShortcutState;
 pub use input::text_chunk_progress::text_chunk_progress;
 pub use input::window_point::{
     covered, find_actionable, is_plain_click, local_in_frame, nothing_actionable,

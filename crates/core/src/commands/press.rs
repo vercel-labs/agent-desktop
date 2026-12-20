@@ -1,9 +1,6 @@
 use crate::{
-    AppError,
-    actions::action::Action,
-    adapter::PlatformAdapter,
-    commands::combo::{ensure_combo_allowed, parse_combo_normalized},
-    context::CommandContext,
+    AppError, KeyCombo, actions::action::Action, adapter::PlatformAdapter,
+    commands::combo::ensure_combo_allowed, context::CommandContext,
 };
 use serde_json::Value;
 
@@ -22,7 +19,7 @@ pub fn execute(
     context: &CommandContext,
 ) -> Result<Value, AppError> {
     super::helpers::validate_post_action_wait(context)?;
-    let combo = parse_combo_normalized(&args.combo)?;
+    let combo = KeyCombo::parse_normalized(&args.combo)?;
     ensure_combo_allowed(&combo, &args.combo, args.force, adapter)?;
     let deadline = crate::Deadline::standard()?;
 

@@ -233,14 +233,25 @@ When a ref action returns `delivery_uncertain` with a post-action wait selector,
 - `dismiss-all-notifications` derives `data.disposition` from each entry's own delivery evidence, not from counts: `not_delivered` (`retry: "safe"`) when nothing was found or every failure happened before anything was sent; `delivered_unverified` (`retry: "unsafe"`) when any entry's dispatch started; and `delivered_verified` (`retry: "unsafe"`) when every captured entry was dismissed or the remaining failures were all never dispatched. The `failures` list then names what a re-run still has to touch, and the retry stays unsafe because a re-run captures a fresh listing. An entry that vanished before its turn counts as dismissed.
 - A `TIMEOUT` from `find` and the other locator commands whose search could not prove its result carries `details.cause`: `deadline` (the search ran out of time; `details.retryable` is `true`), `unreadable_elements` (some native reads failed, so part of the tree is unknown; `details.retryable` is `false` for search kinds and `true` for selected-match hydration unless a traversal limit was hit), or `traversal_limit` (a fixed traversal limit was hit; `details.retryable` is `false`). When retrying cannot help, narrow the query with `--role` or `--name`, or run `snapshot`, which returns the readable part of the tree with `complete: false`.
 
-## Menu item shortcuts
+## Control shortcuts
 
-On macOS, a `menuitem` node in a snapshot carries `shortcut` when the item binds
-a key chord, such as `cmd+n`, `alt+shift+cmd+s`, or `cmd+delete`. The value uses
-the names `press` accepts: modifiers in the order `ctrl`, `alt`, `shift`, `cmd`,
-then the key. The field is absent, never null or empty, when the item binds
-nothing or binds a key `press` cannot send, and on every node that is not a menu
-item. It is a presentation field only and plays no part in ref identity.
+A menu item or button node carries `shortcut` when the platform publishes a
+single key chord for it: macOS menu items from their Command attributes, Windows
+controls from `AcceleratorKey`, and Linux AT-SPI menu items and buttons from
+`keyshortcuts` or `Action.GetKeyBinding`. The value uses the names `press`
+accepts: modifiers in the order `ctrl`, `alt`, `shift`, then the platform's Meta
+name (`cmd` on macOS, `win` on Windows, `super` on Linux), then the key. Examples
+are `cmd+n`, `alt+shift+cmd+s`, `ctrl+shift+s`, and `<Primary>b` normalized to
+`ctrl+b`.
+
+The field is absent, never null or empty, when the control binds nothing, when
+the platform value is not one chord `press` can send, or when the chord is one
+`press` blocks without `--force` (such as `cmd+q` on macOS or `alt+f4` on
+Windows). A platform value that is not one sendable chord is reported verbatim
+as `shortcut_raw` instead: a multi-chord sequence such as `Ctrl+K Ctrl+S`, an
+unrecognized key, or a Windows `AccessKey` mnemonic. A blocked chord sets
+neither field. Both fields are presentation only and play no part in ref
+identity.
 
 ## Find result shape
 

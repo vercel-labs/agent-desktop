@@ -1,8 +1,4 @@
-use crate::{
-    AppError,
-    adapter::PlatformAdapter,
-    commands::combo::{ensure_combo_allowed, parse_combo_normalized},
-};
+use crate::{AppError, KeyCombo, adapter::PlatformAdapter, commands::combo::ensure_combo_allowed};
 use serde_json::Value;
 
 pub struct KeyDownArgs {
@@ -11,7 +7,7 @@ pub struct KeyDownArgs {
 }
 
 pub fn execute(args: KeyDownArgs, adapter: &dyn PlatformAdapter) -> Result<Value, AppError> {
-    let combo = parse_combo_normalized(&args.combo)?;
+    let combo = KeyCombo::parse_normalized(&args.combo)?;
     ensure_combo_allowed(&combo, &args.combo, args.force, adapter)?;
     Err(crate::commands::input_hold_policy::reject(
         "key-down", "press",

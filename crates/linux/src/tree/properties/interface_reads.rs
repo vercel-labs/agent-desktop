@@ -1,4 +1,4 @@
-use super::absence::Liveness;
+use super::absence::{Liveness, UNKNOWN_INTERFACE, UNKNOWN_METHOD};
 use super::node_read::{COMPONENT_INTERFACE, Reply, call, deserialize, field};
 use crate::system::bus::bus_slice::within_slice;
 use crate::system::{ACCESSIBLE_INTERFACE, PROPERTIES_INTERFACE};
@@ -305,6 +305,42 @@ pub(in crate::tree) async fn read_actions(
             }
         },
     )
+}
+
+/// Reads the first action's keyboard binding. A toolkit that does not
+/// implement `GetKeyBinding` is a settled absence; a transport failure ends
+/// observation.
+pub(in crate::tree) async fn read_key_binding(
+    connection: &Connection,
+    element: &AtspiElement,
+    interfaces: &Field<Vec<String>>,
+    liveness: Liveness,
+) -> Result<Field<String>, AdapterError> {
+    if let Some(skipped) = skipped_without(interfaces, ACTION_INTERFACE) {
+        return Ok(skipped);
+    }
+    let reply = bounded_call(
+        connection,
+        element,
+        (ACTION_INTERFACE, "GetKeyBinding"),
+        &(0i32),
+    )
+    .await;
+    let Some(reply) = reply else {
+        return Ok(Field::Failed(
+            "GetKeyBinding did not answer in time".to_owned(),
+        ));
+    };
+    match deserialize::<String>(reply) {
+        Ok(text) if !text.trim().is_empty() => Ok(Field::Present(text)),
+        Ok(_) => Ok(Field::Absent),
+        Err(zbus::Error::MethodError(name, _, _))
+            if name.as_str() == UNKNOWN_METHOD || name.as_str() == UNKNOWN_INTERFACE =>
+        {
+            Ok(Field::Absent)
+        }
+        Err(error) => field::<String>(Err(error), liveness),
+    }
 }
 
 /// The one decoder of an `Accessible.GetInterfaces` reply.

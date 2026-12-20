@@ -121,15 +121,18 @@ pub(crate) fn descriptors(
     role_name: &Field<String>,
     placeholder: &PlaceholderRead,
     attributes: &AttributeRead,
+    key_binding: &Field<String>,
     in_web_document: bool,
 ) -> NodeDescriptor {
-    NodeDescriptor {
+    let mut descriptor = NodeDescriptor {
         subrole: subrole(role, role_name, attributes),
         role_description: non_blank(attributes, "roledescription").map(str::to_owned),
         placeholder: placeholder.text().map(str::to_owned),
         dom_classes: classes(attributes, in_web_document),
         ..Default::default()
-    }
+    };
+    super::shortcut::shortcut(attributes, key_binding).apply_to(&mut descriptor);
+    descriptor
 }
 
 const WEB_KEYS: [&str; 3] = ["tag", "xml-roles", "toolkit"];

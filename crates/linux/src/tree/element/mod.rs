@@ -136,6 +136,7 @@ pub(crate) struct RawNode {
     pub(crate) attributes: Field<BTreeMap<String, String>>,
     pub(crate) extents: Field<Extents>,
     pub(crate) actions: Field<Vec<String>>,
+    pub(crate) key_binding: Field<String>,
     pub(crate) children: Field<Vec<ChildAddress>>,
 }
 
@@ -149,6 +150,7 @@ impl RawNode {
             attributes: Field::Failed(detail.to_owned()),
             extents: Field::Failed(detail.to_owned()),
             actions: Field::Failed(detail.to_owned()),
+            key_binding: Field::Failed(detail.to_owned()),
             children: Field::Failed(detail.to_owned()),
         }
     }
@@ -167,6 +169,7 @@ impl RawNode {
             failure("attributes", &self.attributes),
             failure("extents", &self.extents),
             failure("actions", &self.actions),
+            failure("key_binding", &self.key_binding),
             failure("children", &self.children),
         ]
         .into_iter()

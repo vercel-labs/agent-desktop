@@ -32,7 +32,7 @@ pub(crate) fn preflight_text(text: &str, deadline: Deadline) -> Result<(), Adapt
 }
 
 pub(super) mod keyboard_event;
-pub(super) mod keyboard_map;
+pub(crate) mod keyboard_map;
 pub(super) mod keyboard_send;
 pub(super) mod keyboard_text;
 

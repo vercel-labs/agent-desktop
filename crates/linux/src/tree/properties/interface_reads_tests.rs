@@ -216,3 +216,41 @@ fn an_empty_action_count_is_an_empty_list() {
     let run = run_actions(BulkBehavior::Refuses, 0, false);
     assert_eq!(run.actions, listed(&[]));
 }
+
+struct BindingFixture;
+
+#[zbus::interface(name = "org.a11y.atspi.Action")]
+impl BindingFixture {
+    fn get_key_binding(&self, _index: i32) -> String {
+        "<Primary>b".to_owned()
+    }
+}
+
+#[test]
+fn the_first_action_key_binding_is_read_from_the_action_interface() {
+    use crate::tree::properties::absence::Liveness;
+    use crate::tree::properties::node_read::COMPONENT_INTERFACE;
+    use zbus::connection::Builder;
+
+    let (near, far) = std::os::unix::net::UnixStream::pair().unwrap();
+    let (client, server) = zbus::block_on(futures_lite::future::zip(
+        Builder::async_io_unix_stream(near).p2p().build(),
+        Builder::async_io_unix_stream(far)
+            .server(zbus::Guid::generate())
+            .unwrap()
+            .p2p()
+            .serve_at("/node", BindingFixture)
+            .unwrap()
+            .build(),
+    ));
+    let _server = server.unwrap();
+    let element = crate::tree::AtspiElement::new(":1.1", "/node", 1);
+    let binding = zbus::block_on(super::read_key_binding(
+        &client.unwrap(),
+        &element,
+        &listed(&[COMPONENT_INTERFACE, ACTION_INTERFACE]),
+        Liveness::Alive,
+    ))
+    .unwrap();
+    assert_eq!(binding, Field::Present("<Primary>b".to_owned()));
+}

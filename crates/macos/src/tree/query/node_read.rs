@@ -62,9 +62,10 @@ pub(crate) fn read_node(
         Default::default()
     };
     if requirements.ref_evidence.descriptors && raw_role == Some("AXMenuItem") {
-        descriptors.shortcut = menu_shortcut::read_menu_shortcut(element, deadline)
+        menu_shortcut::read_menu_shortcut(element, deadline)
             .lenient()
-            .chord();
+            .shortcut()
+            .apply_to(&mut descriptors);
     }
     let identifiers = identifier_evidence(&read.identifiers, grid_cell, requirements.identifiers);
     update_identifier_stats(&identifiers, stats);

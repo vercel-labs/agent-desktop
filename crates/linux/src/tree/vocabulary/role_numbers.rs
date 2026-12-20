@@ -55,6 +55,16 @@ pub(crate) fn is_menu_item(role: u32) -> bool {
     matches!(role, MENU_ITEM | CHECK_MENU_ITEM | RADIO_MENU_ITEM)
 }
 
+/// Whether an AT-SPI node can publish a keyboard shortcut: menu items and
+/// buttons, the controls whose `Action` interface names a key binding.
+pub(crate) fn is_shortcut_bearing(role: u32) -> bool {
+    is_menu_item(role)
+        || matches!(
+            role,
+            PUSH_BUTTON | TOGGLE_BUTTON | RADIO_BUTTON | PUSH_BUTTON_MENU
+        )
+}
+
 pub(crate) fn carries_checked(role: u32) -> bool {
     matches!(
         role,

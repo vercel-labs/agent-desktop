@@ -105,6 +105,7 @@ pub(crate) fn read_of(role: u32, name: &str, actions: &[&str]) -> ObservedRead {
             height: 10,
         }),
         actions: Field::Present(actions.iter().map(|name| (*name).to_owned()).collect()),
+        key_binding: Field::Present(String::new()),
         children: Field::Present(Vec::new()),
     };
     ObservedRead::plain(node)

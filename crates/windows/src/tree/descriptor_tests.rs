@@ -223,3 +223,39 @@ fn an_element_without_the_grid_pattern_has_no_counts() {
     assert_eq!(descriptors.row_count, None);
     assert_eq!(descriptors.column_count, None);
 }
+
+/// A single chord is normalized; a blocked chord, multi-chord, unknown key
+/// and `AccessKey` mnemonic follow their explicit descriptor states.
+#[test]
+fn shortcut_descriptor_covers_chord_raw_and_blocked_states() {
+    let chord = from_reads(&[(TreeProperty::AcceleratorKey, text("Ctrl+Shift+S"))]);
+    assert_eq!(
+        descriptors(&chord).shortcut.as_deref(),
+        Some("ctrl+shift+s")
+    );
+    assert_eq!(descriptors(&chord).shortcut_raw, None);
+    let win = from_reads(&[(TreeProperty::AcceleratorKey, text("Win+Shift+S"))]);
+    assert_eq!(descriptors(&win).shortcut.as_deref(), Some("shift+win+s"));
+
+    for (property, value) in [
+        (TreeProperty::AcceleratorKey, "Ctrl+K Ctrl+S"),
+        (TreeProperty::AcceleratorKey, "Ctrl+OemPlus"),
+        (TreeProperty::AccessKey, "F"),
+    ] {
+        let raw = from_reads(&[(property, text(value))]);
+        assert_eq!(descriptors(&raw).shortcut, None, "{property:?} {value}");
+        assert_eq!(descriptors(&raw).shortcut_raw.as_deref(), Some(value));
+    }
+    let both = from_reads(&[
+        (TreeProperty::AcceleratorKey, text("Ctrl+S")),
+        (TreeProperty::AccessKey, text("S")),
+    ]);
+    assert_eq!(descriptors(&both).shortcut.as_deref(), Some("ctrl+s"));
+    assert_eq!(descriptors(&both).shortcut_raw, None);
+
+    for accelerator in ["Alt+F4", "Win+L", "Ctrl+Shift+Esc", "Ctrl+Alt+F4"] {
+        let blocked = from_reads(&[(TreeProperty::AcceleratorKey, text(accelerator))]);
+        assert_eq!(descriptors(&blocked).shortcut, None, "{accelerator}");
+        assert_eq!(descriptors(&blocked).shortcut_raw, None, "{accelerator}");
+    }
+}

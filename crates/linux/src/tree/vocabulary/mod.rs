@@ -3,6 +3,7 @@ pub(super) mod label_read;
 pub(super) mod name_evidence;
 pub(crate) mod role_numbers;
 pub(super) mod roles;
+pub(super) mod shortcut;
 pub(crate) mod states;
 
 use agent_desktop_core::{IdentifierEvidence, LocatorField, NodeDescriptor};
@@ -71,6 +72,7 @@ pub(crate) fn resolve_vocabulary(
                 &traits.role_name,
                 &placeholder,
                 &node.attributes,
+                &node.key_binding,
                 in_web_document,
             )
         },

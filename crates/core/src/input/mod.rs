@@ -10,5 +10,6 @@ pub(crate) mod mouse_click_count;
 pub(crate) mod mouse_event;
 pub(crate) mod mouse_event_kind;
 pub(crate) mod pointer_observation;
+pub(crate) mod shortcut;
 pub(crate) mod text_chunk_progress;
 pub(crate) mod window_point;
