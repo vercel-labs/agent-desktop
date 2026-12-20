@@ -69,9 +69,8 @@ fn editable(node: &RawNode) -> bool {
 
 /// Which read supplies this node's value. Only the roles that carry one are
 /// read, and only through an interface the node names. A password field has
-/// no value source. A table cell holds its content in its `Text` interface:
-/// the content is the cell's value whether or not the cell can be edited. Free text counts only on an editable text node: a
-/// read-only text node is content, not a control value.
+/// no value source. Table cells and terminals expose their text as a value
+/// even when read-only. Ordinary text nodes must be editable.
 pub(crate) fn value_source(node: &RawNode) -> ValueSource {
     let Some(role) = node.traits.role.present() else {
         return ValueSource::Unknown;
@@ -86,7 +85,8 @@ pub(crate) fn value_source(node: &RawNode) -> ValueSource {
         ENTRY | COMBO_BOX => (ValueSource::Text, TEXT_INTERFACE),
         TABLE_CELL => (ValueSource::CellText, TEXT_INTERFACE),
         TEXT | TERMINAL if node.traits.states.is_unread() => return ValueSource::Unknown,
-        TEXT | TERMINAL if editable(node) => (ValueSource::Text, TEXT_INTERFACE),
+        TERMINAL => (ValueSource::Text, TEXT_INTERFACE),
+        TEXT if editable(node) => (ValueSource::Text, TEXT_INTERFACE),
         _ => return ValueSource::None,
     };
     if node.traits.interfaces.is_unread() {
