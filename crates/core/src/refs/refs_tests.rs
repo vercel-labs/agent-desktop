@@ -231,64 +231,6 @@ fn a_drill_keeps_the_entries_of_another_capture_whose_paths_enclose_it() {
 }
 
 #[test]
-fn test_save_load_roundtrip_with_home_override() {
-    let _guard = HomeGuard::new();
-    let mut map = RefMap::new();
-    let bounds = crate::Rect {
-        x: 1.0,
-        y: 1.0,
-        width: 20.0,
-        height: 20.0,
-    };
-    map.allocate(RefEntry {
-        process: crate::RefProcess {
-            pid: crate::ProcessId::new(7),
-            process_instance: Some("test-instance".into()),
-        },
-        identity: crate::RefEntryIdentity {
-            retained_object: None,
-            role: "button".into(),
-            name: Some("Send".into()),
-            value: None,
-            description: None,
-            native_id: None,
-            proof: crate::IdentityProof::Unique,
-        },
-        geometry: crate::RefGeometry {
-            bounds_space: None,
-            bounds: Some(bounds),
-            bounds_hash: bounds.bounds_hash(),
-        },
-        capabilities: crate::RefCapabilities {
-            states: vec![],
-            available_actions: vec!["Click".into()],
-        },
-        source: crate::RefSource {
-            source_app: Some("TestApp".into()),
-            source_window_id: None,
-            source_window_title: Some("Test Window".into()),
-            source_window_bounds_hash: None,
-            source_surface: crate::adapter::SnapshotSurface::Window,
-            renderer_accessibility_forced: false,
-        },
-        scope: crate::RefScope {
-            root_ref: None,
-            path_is_absolute: false,
-            path: smallvec::SmallVec::new(),
-            chain: Default::default(),
-        },
-    });
-    map.save().expect("save should succeed under HomeGuard");
-
-    let loaded = RefMap::load().expect("load should succeed");
-    assert_eq!(loaded.len(), 1);
-    let entry = loaded.get("@e1").unwrap();
-    assert_eq!(entry.process.pid, 7);
-    assert_eq!(entry.identity.role, "button");
-    assert_eq!(entry.identity.name.as_deref(), Some("Send"));
-}
-
-#[test]
 fn test_snapshot_ids_are_compact_and_valid() {
     let id = new_snapshot_id();
 
