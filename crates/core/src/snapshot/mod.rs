@@ -272,6 +272,7 @@ pub(crate) mod snapshot_owner;
 pub(crate) mod snapshot_ref;
 pub mod snapshot_surface;
 pub(crate) mod surface_target;
+pub mod text;
 pub(crate) use surface_target::{resolve_window, resolve_window_for_surface};
 #[cfg(test)]
 #[path = "snapshot_tests.rs"]

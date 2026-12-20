@@ -202,6 +202,26 @@ An older snapshot stays on disk until it is pruned, and its refs keep resolving 
 
 An unknown, expired or pruned baseline is `SNAPSHOT_NOT_FOUND`. A baseline of another window, app, surface or flag set, a `--root` or wait snapshot, or a tree too large for the 1 MB cap is `INVALID_ARGS`. There is no fallback to the full tree.
 
+## Read a window as text
+
+`snapshot --text` returns the same observation as an indented outline in `data.text` instead of the JSON `tree`, with `data.format: "text"`. It saves the snapshot and allocates refs the same way, so a ref in the outline is used as printed. It is for reading a window's content: one line per node costs far fewer tokens than the JSON tree and reads like a document.
+
+```bash
+agent-desktop snapshot --app Notes --text
+```
+
+```text
+window "Notes"
+  button "Save" desc "Save the note" @s26u7pv9qta5g4:e1
+  textfield "Title" = "Meeting notes" [focused] @s26u7pv9qta5g4:e2
+  statictext "Last edited today"
+```
+
+- A line reads `role "name" = "value" [states] desc "..." hint "..." (N children) @ref`; an empty field is left out, and a value equal to the name is written once.
+- `bounds` and `available_actions` are not rendered; use the JSON tree when you need them.
+- A `secure` node's value is written `<secure>` and never as text.
+- `--text` composes with `-i`, `--compact`, `--skeleton`, `--root`, `--surface`, `--max-depth`, and `--wait-for`; it cannot combine with `--since`, whose delta is node JSON.
+
 ## Where refs are stored
 
 `RefStore` keeps one file per snapshot at `snapshots/<snapshot_id>/refmap.json` under the [state root](/desktop/configuration#state-root). Inside a [session](/desktop/sessions), the same layout sits under `sessions/<session_id>/`, and a lookup never searches another session's snapshots.

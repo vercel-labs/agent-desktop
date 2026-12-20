@@ -191,6 +191,7 @@ pub(super) fn selector(
         window_id: None,
         opts: TreeOptions::default(),
         timeout_ms,
+        text: false,
     };
     crate::commands::wait_selector::execute(input, adapter, &CommandContext::default())
 }

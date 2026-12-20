@@ -90,6 +90,7 @@ fn snapshot_command(kind: SnapshotSurface) -> serde_json::Value {
             timeout_ms: Some(10_000),
             force_electron_a11y: false,
             since: None,
+            text: false,
         },
         &adapter,
         &context,

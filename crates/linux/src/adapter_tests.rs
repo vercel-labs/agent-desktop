@@ -38,6 +38,7 @@ fn snapshot_args(surface: SnapshotSurface) -> agent_desktop_core::commands::snap
         timeout_ms: None,
         force_electron_a11y: false,
         since: None,
+        text: false,
     }
 }
 

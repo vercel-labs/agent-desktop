@@ -25,6 +25,8 @@ pub struct WaitSelectorInput {
     pub window_id: Option<String>,
     pub opts: TreeOptions,
     pub timeout_ms: u64,
+    /// Present the matched snapshot as the text outline instead of a tree.
+    pub text: bool,
 }
 
 pub fn execute(
@@ -294,7 +296,12 @@ fn materialized_response(
     trace_artifacts::copy_refmap_if_full(context, &store, &snapshot_id, &result.refmap)?;
     result.bind_snapshot_id(snapshot_id);
     emit_snapshot_saved(context, &result)?;
-    snapshot_cmd::format_snapshot_fields(&result, Some(elapsed_ms), Some(&input.query_raw))
+    snapshot_cmd::format_snapshot_fields(
+        &result,
+        Some(elapsed_ms),
+        Some(&input.query_raw),
+        input.text,
+    )
 }
 
 fn target_absent_response(query_raw: &str, elapsed_ms: u128) -> Value {

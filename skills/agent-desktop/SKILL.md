@@ -37,7 +37,8 @@ permission prompts or a visible setup guide.
 
 1. Observe with `agent-desktop snapshot -i --app "<app>"`. In a large window,
    take a skeleton and drill the relevant container with `--root`.
-   Omit `-i` when you need static labels to distinguish rows.
+   Omit `-i` when you need static labels to distinguish rows; `--text` returns a
+   readable text outline with the same refs.
 2. Act on a qualified ref from that observation. Prefer a semantic ref action
    over coordinates, and `check` or `uncheck` over `toggle` or `click`: they verify the state.
 3. Verify the requested outcome with an independent read: a fresh snapshot
@@ -144,8 +145,7 @@ Read `data.complete` even on success: `complete: false` or `truncated` means mis
 evidence, not absence; use a larger budget or drill a proven root.
 For `identity_unproven` on a tokenless ref, take a new whole-window snapshot with
 enough budget; drilling that unproven ref cannot repair it.
-A timed-out root drill returns no partial replacement.
-A thin accessibility tree does not prove an empty window or folder.
+A timed-out root drill returns no partial replacement. A thin tree does not prove an empty window or folder.
 
 ## Sandboxes
 
