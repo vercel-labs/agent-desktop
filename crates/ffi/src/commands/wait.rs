@@ -4,7 +4,7 @@ use crate::convert::string::optional_adapter_string;
 use crate::error::{self, AdResult};
 use crate::ffi_try::trap_panic;
 use crate::pointer_guard::guard_non_null;
-use crate::types::wait_args::AdWaitArgs;
+use crate::types::queries::AdWaitArgs;
 use agent_desktop_core::AdapterError;
 use agent_desktop_core::commands::wait::{WaitArgs, WaitModeArgs, WaitPredicateArgs};
 use agent_desktop_core::commands::wait_surface::SurfaceWait;
