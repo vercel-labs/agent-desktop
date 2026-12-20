@@ -162,9 +162,8 @@ pub(in crate::system) fn assemble_global_windows<S: OwnerSnapshotView>(
 
 /// Drops a window that is neither on screen, minimized, nor listed by its
 /// owner's accessibility windows: a pseudo-window no one can act on. A window
-/// the owner lists stays, so a minimized or other-Space window is kept. A
-/// window with no area that is not minimized has nothing to see or act on,
-/// even when its owner lists it.
+/// the owner lists stays, so a minimized or other-Space window is kept, and a
+/// window with no area that is not minimized has nothing to act on.
 pub(in crate::system) fn narrow_to_real_global_windows(windows: &mut Vec<WindowInfo>) {
     windows.retain(is_real_global_window);
 }
