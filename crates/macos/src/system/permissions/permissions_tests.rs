@@ -168,3 +168,25 @@ fn a_missing_system_events_is_started_before_the_prompt_is_asked_for() {
 fn the_passive_automation_state_is_the_same_for_a_missing_target_and_an_unasked_consent() {
     assert_eq!(map_automation_probe(-600), map_automation_probe(-1744));
 }
+
+#[test]
+fn scoped_accessibility_trust_reports_denied_with_upgrade_guidance() {
+    let state = map_accessibility_trust(
+        accessibility_trust::AccessibilityTrust::ScopedToSelectedApps,
+        accessibility_trust::PermissionFlow::ProtectionOverride,
+    );
+    match state {
+        PermissionState::Denied { suggestion } => {
+            assert!(suggestion.contains("limited to selected apps"));
+            assert!(suggestion.contains("Control Your Entire Mac and All Apps"));
+        }
+        other => panic!("expected Denied for scoped accessibility, got {other:?}"),
+    }
+    assert_eq!(
+        map_accessibility_trust(
+            accessibility_trust::AccessibilityTrust::Full,
+            accessibility_trust::PermissionFlow::ProtectionOverride,
+        ),
+        PermissionState::Granted
+    );
+}

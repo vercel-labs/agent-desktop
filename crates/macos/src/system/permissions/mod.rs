@@ -6,26 +6,6 @@ pub(crate) const AUTOMATION_SUGGESTION: &str = "Open System Settings > Privacy &
 
 #[cfg(target_os = "macos")]
 mod imp {
-    use accessibility_sys::{
-        AXIsProcessTrusted, AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt,
-    };
-    use core_foundation::{
-        base::TCFType, boolean::CFBoolean, dictionary::CFDictionary, string::CFString,
-    };
-
-    pub(super) fn is_trusted() -> bool {
-        unsafe { AXIsProcessTrusted() }
-    }
-
-    pub(super) fn request_trust() -> bool {
-        unsafe {
-            let key = CFString::wrap_under_get_rule(kAXTrustedCheckOptionPrompt);
-            let val = CFBoolean::true_value();
-            let dict = CFDictionary::from_CFType_pairs(&[(key.as_CFType(), val.as_CFType())]);
-            AXIsProcessTrustedWithOptions(dict.as_concrete_TypeRef())
-        }
-    }
-
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
         fn CGPreflightScreenCaptureAccess() -> bool;
@@ -166,7 +146,7 @@ fn request_report_with(
 }
 
 pub(crate) fn prompt_accessibility() -> bool {
-    imp::request_trust()
+    accessibility_trust::register_accessibility_request()
 }
 
 pub(crate) fn prompt_screen_recording() -> bool {
@@ -177,8 +157,12 @@ pub(crate) fn prompt_automation() -> bool {
     imp::request_automation_permission()
 }
 
+pub(crate) fn probe_accessibility_trust() -> accessibility_trust::AccessibilityTrust {
+    accessibility_trust::probe()
+}
+
 pub(crate) fn preflight_accessibility() -> bool {
-    imp::is_trusted()
+    probe_accessibility_trust().is_full()
 }
 
 pub(crate) fn preflight_screen_recording() -> bool {
@@ -186,7 +170,10 @@ pub(crate) fn preflight_screen_recording() -> bool {
 }
 
 pub(crate) fn accessibility_suggestion() -> &'static str {
-    accessibility_trust::current_flow().accessibility_denied_suggestion()
+    let flow = accessibility_trust::current_flow();
+    probe_accessibility_trust()
+        .suggestion(flow)
+        .unwrap_or_else(|| flow.accessibility_denied_suggestion())
 }
 
 pub(crate) fn screen_recording_suggestion() -> &'static str {
@@ -203,8 +190,23 @@ fn permission_state(granted: bool, suggestion: &'static str) -> PermissionState 
     }
 }
 
+fn map_accessibility_trust(
+    trust: accessibility_trust::AccessibilityTrust,
+    flow: accessibility_trust::PermissionFlow,
+) -> PermissionState {
+    match trust.suggestion(flow) {
+        None => PermissionState::Granted,
+        Some(suggestion) => PermissionState::Denied {
+            suggestion: suggestion.into(),
+        },
+    }
+}
+
 fn accessibility_report_state() -> PermissionState {
-    permission_state(imp::is_trusted(), accessibility_suggestion())
+    map_accessibility_trust(
+        accessibility_trust::probe(),
+        accessibility_trust::current_flow(),
+    )
 }
 
 fn screen_recording_report_state() -> PermissionState {

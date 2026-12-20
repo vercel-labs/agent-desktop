@@ -60,3 +60,30 @@ fn suggestions_match_each_os_regime() {
     assert!(sr_27_3.contains("Screen & System Audio Recording"));
     assert!(!sr_27_3.contains("drag"));
 }
+
+#[test]
+fn accessibility_trust_fails_closed_when_scoped_or_missing_wildcard_on_27_3() {
+    let legacy = PermissionFlow::Accessibility;
+    let override_flow = PermissionFlow::ProtectionOverride;
+
+    assert_eq!(
+        AccessibilityTrust::classify(false, Some(true), override_flow),
+        AccessibilityTrust::Denied
+    );
+    assert_eq!(
+        AccessibilityTrust::classify(true, None, legacy),
+        AccessibilityTrust::Full
+    );
+    assert_eq!(
+        AccessibilityTrust::classify(true, None, override_flow),
+        AccessibilityTrust::ScopedToSelectedApps
+    );
+    assert_eq!(
+        AccessibilityTrust::classify(true, Some(false), override_flow),
+        AccessibilityTrust::ScopedToSelectedApps
+    );
+    assert_eq!(
+        AccessibilityTrust::classify(true, Some(true), override_flow),
+        AccessibilityTrust::Full
+    );
+}
