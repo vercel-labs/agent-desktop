@@ -32,7 +32,17 @@ fn off_wayland_the_extension_is_unavailable_and_never_asked() {
     use crate::system::display::session_capabilities::DesktopTransport;
     let caps = SessionCapabilities::for_test(DesktopTransport::X11Native(":9".into()), None);
     let deadline = Deadline::after(1_000).expect("a deadline");
+    let extension = Extension::new(&caps);
     assert_eq!(state(&caps, deadline), ExtensionState::Unavailable);
+    assert_eq!(extension.state(deadline), ExtensionState::Unavailable);
+    let request = cursor_request::cursor_request(
+        &agent_desktop_core::CursorOverlayControl::disable("s1".to_owned()),
+    );
+    assert_eq!(
+        extension.update_cursor(&request, deadline).ok(),
+        Some(CursorDelivery::NotConnected)
+    );
+    assert_eq!(extension.while_held(deadline, || 7), 7);
 }
 
 #[test]

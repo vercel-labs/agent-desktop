@@ -15,7 +15,7 @@ use super::finished;
 use super::session_generation::failure;
 use super::session_services::{Facts, Service, ServiceMemo, read_live};
 use crate::system::context::service_owner::PeerLocality;
-use crate::system::shell::extension::ExtensionState;
+use crate::system::shell::extension::Extension;
 use crate::system::x11::MonitorFault;
 
 pub(crate) const DISPLAY_VARIABLE: &str = "DISPLAY";
@@ -325,9 +325,9 @@ impl SessionCapabilities {
         self.facts_of(&Service::ALL, deadline)
     }
 
-    /// The GNOME Shell extension's state for this use; off Wayland it is never asked.
-    pub(crate) fn extension(&self, deadline: Deadline) -> ExtensionState {
-        crate::system::shell::extension::state(self, deadline)
+    /// The GNOME Shell extension as this display sees it; off Wayland it is never asked.
+    pub(crate) fn extension(&self) -> Extension<'_> {
+        Extension::new(self)
     }
 }
 
