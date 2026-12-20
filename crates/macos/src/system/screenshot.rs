@@ -283,9 +283,7 @@ mod imp {
             || lower.contains("denied")
         {
             return AdapterError::new(ErrorCode::PermDenied, "Screen Recording permission denied")
-                .with_suggestion(
-                    "Run agent-desktop permissions --guide. It opens System Settings > Privacy & Security > Screen Recording with a guide that shows which app to add.",
-                )
+                .with_suggestion(crate::system::permissions::screen_recording_suggestion())
                 .with_platform_detail(combined.trim());
         }
         let detail = combined.trim();
