@@ -33,6 +33,18 @@ fn guide_covers_only_missing_permissions() {
 }
 
 #[test]
+fn probe_exit_codes_round_trip_denied_granted_scoped_and_unknown() {
+    assert_eq!(probe_exit_code(PROBE_GRANTED), 0);
+    assert_eq!(probe_exit_code(PROBE_DENIED), 1);
+    assert_eq!(probe_exit_code(PROBE_SCOPED), 2);
+    assert_eq!(decode_probe_exit_code(Some(0)), PROBE_GRANTED);
+    assert_eq!(decode_probe_exit_code(Some(1)), PROBE_DENIED);
+    assert_eq!(decode_probe_exit_code(Some(2)), PROBE_SCOPED);
+    assert_eq!(decode_probe_exit_code(Some(99)), PROBE_UNKNOWN);
+    assert_eq!(decode_probe_exit_code(None), PROBE_UNKNOWN);
+}
+
+#[test]
 fn the_guide_lock_stays_held_from_the_check_through_the_child() {
     let path = std::env::temp_dir().join(format!("{LOCK_NAME}.{}.test", std::process::id()));
     let lock = lock_file(&path).unwrap().unwrap();

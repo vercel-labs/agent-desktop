@@ -3,12 +3,20 @@
 #import <stdbool.h>
 #import <stdint.h>
 
-typedef bool (*ADGuideGranted)(uint8_t step);
+typedef uint8_t (*ADGuideProbe)(uint8_t step);
+typedef void (*ADGuideRegister)(uint8_t step);
 
 static const uint8_t ADGuideAccessibility = 1;
 static const uint8_t ADGuideScreenRecording = 2;
+static const uint8_t ADGuideFlowDeviceControl = 1;
+static const uint8_t ADGuideFlowProtectionOverride = 2;
+static const uint8_t ADGuideProbeDenied = 0;
+static const uint8_t ADGuideProbeGranted = 1;
+static const uint8_t ADGuideProbeScoped = 2;
+static const uint8_t ADGuideProbeUnknown = 3;
 static const NSTimeInterval ADGuideLifetime = 600;
 static const NSTimeInterval ADGuideDropRetry = 15;
+static const NSTimeInterval ADGuideRegisterRefresh = 90;
 static const CGFloat ADGuideWidth = 340;
 static const CGFloat ADGuideGap = 16;
 static const CGFloat ADGuideAuroraHeight = 96;
@@ -260,23 +268,36 @@ static NSColor *ADGuideGray(CGFloat white) {
 @property(nonatomic, copy) NSString *hostName;
 @property(nonatomic, strong) NSDate *deadline;
 @property(nonatomic, strong) NSDate *droppedAt;
-@property(nonatomic) ADGuideGranted granted;
+@property(nonatomic, strong) NSDate *lastRegisteredAt;
+@property(nonatomic) ADGuideProbe probe;
+@property(nonatomic) ADGuideRegister registerStep;
+@property(nonatomic) uint8_t flow;
+@property(nonatomic) uint8_t initialAccessibility;
 @property(nonatomic) uint8_t remaining;
 @property(nonatomic) uint8_t current;
 @property(nonatomic) int total;
 @property(nonatomic) int completed;
+@property(nonatomic) BOOL scoped;
 @property(nonatomic) BOOL advancing;
 @property(nonatomic) BOOL probing;
 @property(nonatomic) NSRect lastSettings;
 @end
 
 @implementation ADGuide
-- (instancetype)initWithSteps:(uint8_t)steps host:(NSString *)hostPath granted:(ADGuideGranted)granted {
+- (BOOL)usesPickerFlow {
+    return self.flow == ADGuideFlowProtectionOverride;
+}
+
+- (instancetype)initWithSteps:(uint8_t)steps flow:(uint8_t)flow initialAccessibility:(uint8_t)initialAccessibility
+                         host:(NSString *)hostPath probe:(ADGuideProbe)probe registerStep:(ADGuideRegister)registerStep {
     self = [super init];
     if (self == nil) {
         return nil;
     }
-    _granted = granted;
+    _probe = probe;
+    _registerStep = registerStep;
+    _flow = flow;
+    _initialAccessibility = initialAccessibility;
     _remaining = steps;
     _total = ((steps & ADGuideAccessibility) ? 1 : 0) + ((steps & ADGuideScreenRecording) ? 1 : 0);
     _deadline = [NSDate dateWithTimeIntervalSinceNow:ADGuideLifetime];
@@ -445,28 +466,59 @@ static NSColor *ADGuideGray(CGFloat white) {
                                       }];
 }
 
-- (void)beginStep {
-    self.current = (self.remaining & ADGuideAccessibility) ? ADGuideAccessibility : ADGuideScreenRecording;
-    BOOL accessibility = self.current == ADGuideAccessibility;
-    self.stepLabel.stringValue =
-        [NSString stringWithFormat:@"STEP %d OF %d", self.completed + 1, self.total];
-    NSOperatingSystemVersion renamed = {27, 0, 0};
-    NSString *accessibilityList = [NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:renamed]
-        ? @"Device Control and Data Access"
-        : @"Accessibility";
-    self.titleLabel.stringValue = accessibility ? [@"Allow " stringByAppendingString:accessibilityList]
-                                                : @"Allow Screen Recording";
-    self.reasonLabel.stringValue = accessibility ? @"agent-desktop needs this to see and use your apps."
-                                                 : @"agent-desktop needs this to take screenshots of your apps.";
-    self.reasonLabel.hidden = NO;
-    [self showInstructions];
-    NSString *pane = accessibility ? @"Privacy_Accessibility" : @"Privacy_ScreenCapture";
+- (NSString *)accessibilityTitle {
+    if (self.flow == ADGuideFlowProtectionOverride) {
+        return @"Allow System & App Protection Override";
+    }
+    if (self.flow == ADGuideFlowDeviceControl) {
+        return @"Allow Device Control and Data Access";
+    }
+    return @"Allow Accessibility";
+}
+
+- (void)registerAccessibilityIfNeeded {
+    if (self.usesPickerFlow && self.current == ADGuideAccessibility && !self.scoped && self.registerStep != NULL) {
+        self.registerStep(ADGuideAccessibility);
+        self.lastRegisteredAt = [NSDate date];
+    }
+}
+
+- (void)openCurrentStepPane:(BOOL)reRegister {
+    if (reRegister) {
+        [self registerAccessibilityIfNeeded];
+    }
+    NSString *pane = self.current == ADGuideAccessibility ? @"Privacy_Accessibility" : @"Privacy_ScreenCapture";
     NSOperatingSystemVersion ventura = {13, 0, 0};
     NSString *anchor = [NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:ventura]
         ? @"x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?"
         : @"x-apple.systempreferences:com.apple.preference.security?";
     NSString *link = [anchor stringByAppendingString:pane];
+    BOOL settingsRunning =
+        [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.systempreferences"].count > 0;
     [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:link]];
+    if (!settingsRunning) {
+        uint8_t openedStep = self.current;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (!self.advancing && self.current == openedStep) {
+                [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:link]];
+            }
+        });
+    }
+}
+
+- (void)beginStep {
+    self.current = (self.remaining & ADGuideAccessibility) ? ADGuideAccessibility : ADGuideScreenRecording;
+    BOOL accessibility = self.current == ADGuideAccessibility;
+    self.scoped = self.usesPickerFlow && accessibility && self.initialAccessibility == ADGuideProbeScoped;
+    self.initialAccessibility = ADGuideProbeDenied;
+    self.stepLabel.stringValue =
+        [NSString stringWithFormat:@"STEP %d OF %d", self.completed + 1, self.total];
+    self.titleLabel.stringValue = accessibility ? [self accessibilityTitle] : @"Allow Screen Recording";
+    self.reasonLabel.stringValue = accessibility ? @"agent-desktop needs this to see and use your apps."
+                                                 : @"agent-desktop needs this to take screenshots of your apps.";
+    self.reasonLabel.hidden = NO;
+    [self showInstructions];
+    [self openCurrentStepPane:!self.scoped];
     self.advancing = NO;
 }
 
@@ -505,16 +557,26 @@ static NSColor *ADGuideGray(CGFloat white) {
     }
     self.probing = YES;
     uint8_t step = self.current;
-    ADGuideGranted granted = self.granted;
+    ADGuideProbe probe = self.probe;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        bool done = granted(step);
+        uint8_t state = probe(step);
         dispatch_async(dispatch_get_main_queue(), ^{
             self.probing = NO;
-            if (self.advancing || step != self.current) {
+            if (self.advancing || step != self.current || state == ADGuideProbeUnknown) {
                 return;
             }
-            if (done) {
+            if (state == ADGuideProbeGranted) {
                 [self advance];
+            } else if (state == ADGuideProbeScoped && step == ADGuideAccessibility) {
+                self.scoped = YES;
+            } else if (state == ADGuideProbeDenied && self.scoped && step == ADGuideAccessibility) {
+                self.scoped = NO;
+                [self registerAccessibilityIfNeeded];
+            } else if (self.usesPickerFlow && step == ADGuideAccessibility) {
+                if (self.lastRegisteredAt != nil &&
+                    [self.lastRegisteredAt timeIntervalSinceNow] < -ADGuideRegisterRefresh) {
+                    [self registerAccessibilityIfNeeded];
+                }
             } else {
                 [self retryStalledDrop];
             }
@@ -673,15 +735,21 @@ static NSColor *ADGuideGray(CGFloat white) {
 }
 @end
 
-int agent_desktop_permission_guide_run(uint8_t steps, const char *host_path, ADGuideGranted granted) {
+int agent_desktop_permission_guide_run(uint8_t steps, uint8_t flow, uint8_t initial_accessibility,
+                                       const char *host_path, ADGuideProbe probe, ADGuideRegister register_step) {
     @autoreleasepool {
         NSString *host = host_path == NULL ? nil : [NSString stringWithUTF8String:host_path];
-        if (steps == 0 || host.length == 0 || granted == NULL) {
+        if (steps == 0 || host.length == 0 || probe == NULL) {
             return 1;
         }
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
-        ADGuide *guide = [[ADGuide alloc] initWithSteps:steps host:host granted:granted];
+        ADGuide *guide = [[ADGuide alloc] initWithSteps:steps
+                                                   flow:flow
+                                   initialAccessibility:initial_accessibility
+                                                   host:host
+                                                  probe:probe
+                                           registerStep:register_step];
         [guide start];
         [app run];
         return 0;

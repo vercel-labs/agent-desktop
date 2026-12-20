@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use super::accessibility_trust::{self, AccessibilityTrust};
+
 const STEPS_ENV: &str = "AGENT_DESKTOP_PERMISSION_GUIDE";
 const HOST_ENV: &str = "AGENT_DESKTOP_PERMISSION_GUIDE_HOST";
 const LOCK_ENV: &str = "AGENT_DESKTOP_PERMISSION_GUIDE_LOCK";
@@ -14,6 +16,10 @@ const PROBE_ENV: &str = "AGENT_DESKTOP_PERMISSION_GUIDE_PROBE";
 const LOCK_NAME: &str = "agent-desktop-permission-guide.lock";
 const ACCESSIBILITY: u8 = 1;
 const SCREEN_RECORDING: u8 = 2;
+const PROBE_DENIED: u8 = 0;
+const PROBE_GRANTED: u8 = 1;
+const PROBE_SCOPED: u8 = 2;
+const PROBE_UNKNOWN: u8 = 3;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_ANCESTORS: usize = 64;
 
@@ -60,7 +66,7 @@ pub(crate) fn start() -> Result<&'static str, AdapterError> {
 
 pub fn entry_from_env() -> Option<u8> {
     if let Ok(step) = std::env::var(PROBE_ENV) {
-        return Some(if probe(&step) { 0 } else { 1 });
+        return Some(probe_exit_code(probe(&step)));
     }
     let steps = std::env::var(STEPS_ENV).ok()?;
     Some(if run_child(&steps) { 0 } else { 1 })
@@ -80,7 +86,18 @@ fn run_child(steps: &str) -> bool {
     if !keep_inherited_lock() {
         return false;
     }
-    unsafe { agent_desktop_permission_guide_run(steps, host.as_ptr(), granted) == 0 }
+    let flow = accessibility_trust::current_flow() as u8;
+    let initial_accessibility = accessibility_trust::probe() as u8;
+    unsafe {
+        agent_desktop_permission_guide_run(
+            steps,
+            flow,
+            initial_accessibility,
+            host.as_ptr(),
+            probe_state,
+            register_step,
+        ) == 0
+    }
 }
 
 /// The real executable, never an npm symlink: TCC records a grant against
@@ -95,29 +112,67 @@ fn resolve_executable(path: &Path) -> std::io::Result<PathBuf> {
 
 /// Each poll runs in a fresh process, because a long-lived process keeps the
 /// Screen Recording answer it read at launch.
-extern "C" fn granted(step: u8) -> bool {
+extern "C" fn probe_state(step: u8) -> u8 {
     let Ok(executable) = std::env::current_exe() else {
-        return false;
+        return PROBE_UNKNOWN;
     };
     let mut command = Command::new(executable);
     command
         .env_remove(STEPS_ENV)
         .env(PROBE_ENV, step.to_string());
-    Deadline::from_duration(PROBE_TIMEOUT).is_ok_and(|deadline| {
-        crate::system::process::run_with_deadline(
-            &mut command,
-            "macOS permission guide probe",
-            deadline,
-        )
-        .is_ok_and(|output| output.status.success())
-    })
+    let Ok(deadline) = Deadline::from_duration(PROBE_TIMEOUT) else {
+        return PROBE_UNKNOWN;
+    };
+    match crate::system::process::run_with_deadline(
+        &mut command,
+        "macOS permission guide probe",
+        deadline,
+    ) {
+        Ok(output) => decode_probe_exit_code(output.status.code()),
+        Err(_) => PROBE_UNKNOWN,
+    }
 }
 
-fn probe(step: &str) -> bool {
+/// Registers the responsible process for Accessibility on macOS 27.3+ so it
+/// appears under `+ -> Recently Requested` without a blocking modal.
+extern "C" fn register_step(step: u8) {
+    if step == ACCESSIBILITY {
+        let _ = crate::system::permissions::prompt_accessibility();
+    }
+}
+
+fn probe(step: &str) -> u8 {
     match step.parse::<u8>() {
-        Ok(ACCESSIBILITY) => crate::system::permissions::preflight_accessibility(),
-        Ok(SCREEN_RECORDING) => crate::system::permissions::preflight_screen_recording(),
-        _ => false,
+        Ok(ACCESSIBILITY) => match crate::system::permissions::probe_accessibility_trust() {
+            AccessibilityTrust::Denied => PROBE_DENIED,
+            AccessibilityTrust::Full => PROBE_GRANTED,
+            AccessibilityTrust::ScopedToSelectedApps => PROBE_SCOPED,
+        },
+        Ok(SCREEN_RECORDING) => {
+            if crate::system::permissions::preflight_screen_recording() {
+                PROBE_GRANTED
+            } else {
+                PROBE_DENIED
+            }
+        }
+        _ => PROBE_DENIED,
+    }
+}
+
+const fn probe_exit_code(state: u8) -> u8 {
+    match state {
+        PROBE_GRANTED => 0,
+        PROBE_SCOPED => 2,
+        _ => 1,
+    }
+}
+
+const fn decode_probe_exit_code(code: Option<i32>) -> u8 {
+    match code {
+        Some(0) => PROBE_GRANTED,
+        Some(1) => PROBE_DENIED,
+        Some(2) => PROBE_SCOPED,
+        _ => PROBE_UNKNOWN,
     }
 }
 
@@ -268,8 +323,11 @@ fn lock_file(path: &Path) -> std::io::Result<Option<File>> {
 unsafe extern "C" {
     fn agent_desktop_permission_guide_run(
         steps: u8,
+        flow: u8,
+        initial_accessibility: u8,
         host_path: *const c_char,
-        granted: extern "C" fn(u8) -> bool,
+        probe: extern "C" fn(u8) -> u8,
+        register_step: extern "C" fn(u8),
     ) -> i32;
 }
 
