@@ -19,14 +19,6 @@ fn node(x: i32, y: i32, children: Vec<WalkedNode<ObservedRead>>) -> WalkedNode<O
     }
 }
 
-fn gtk4() -> ToolkitId {
-    ToolkitId {
-        name: Some("GTK".to_owned()),
-        version: Some("4.14.5".to_owned()),
-        ..Default::default()
-    }
-}
-
 fn window(x: i32, y: i32) -> Option<Extents> {
     Some(Extents {
         x,
@@ -106,7 +98,6 @@ fn a_gtk4_node_is_placed_at_its_window_rectangle_moved_to_the_client_origin() {
     let mut root = node(0, 0, vec![node(0, 0, Vec::new())]);
     apply(
         &mut root,
-        &gtk4(),
         moved_to(460, 165),
         &[window(0, 0), window(180, 46)],
     );
@@ -119,7 +110,6 @@ fn a_gtk4_menu_uses_the_owning_popup_origin_for_pointer_bounds() {
     let mut menu = node(0, 0, vec![node(0, 0, Vec::new())]);
     apply(
         &mut menu,
-        &gtk4(),
         moved_to(730, 410),
         &[window(0, 0), window(26, 38)],
     );
@@ -138,7 +128,6 @@ fn a_window_root_is_placed_at_the_rectangle_its_client_draws_not_at_the_size_the
 
     apply(
         &mut root,
-        &gtk4(),
         drawn_at(66, 32, 1214, 768),
         &[sized(700, 520), window(180, 46)],
     );
@@ -155,7 +144,7 @@ fn a_window_root_is_placed_at_the_rectangle_its_client_draws_not_at_the_size_the
 fn a_window_root_the_toolkit_gave_no_rectangle_takes_the_one_its_client_draws() {
     let mut root = node_of(window_frame(), Vec::new());
 
-    apply(&mut root, &gtk4(), drawn_at(66, 32, 1214, 768), &[None]);
+    apply(&mut root, drawn_at(66, 32, 1214, 768), &[None]);
 
     assert_eq!(rect_of(&root), Some((66, 32, 1214, 768)));
 }
@@ -164,7 +153,7 @@ fn a_window_root_the_toolkit_gave_no_rectangle_takes_the_one_its_client_draws() 
 fn a_window_root_whose_client_draws_no_rectangle_keeps_the_toolkit_size_at_the_client_origin() {
     let mut root = node_of(window_frame(), Vec::new());
 
-    apply(&mut root, &gtk4(), moved_to(66, 32), &[sized(700, 520)]);
+    apply(&mut root, moved_to(66, 32), &[sized(700, 520)]);
 
     assert_eq!(rect_of(&root), Some((66, 32, 700, 520)));
 }
@@ -174,12 +163,7 @@ fn a_root_below_the_window_keeps_its_own_rectangle_moved_to_the_client_origin() 
     let frame = window_frame();
     let mut root = node_of(below(&frame, "/frame/1"), Vec::new());
 
-    apply(
-        &mut root,
-        &gtk4(),
-        drawn_at(66, 32, 1214, 768),
-        &[window(30, 40)],
-    );
+    apply(&mut root, drawn_at(66, 32, 1214, 768), &[window(30, 40)]);
 
     assert_eq!(rect_of(&root), Some((96, 72, 10, 10)));
 }
@@ -187,7 +171,7 @@ fn a_root_below_the_window_keeps_its_own_rectangle_moved_to_the_client_origin() 
 #[test]
 fn without_a_client_origin_a_node_keeps_its_window_rectangle_as_reference_evidence() {
     let mut root = node(0, 0, vec![node(0, 0, Vec::new())]);
-    apply(&mut root, &gtk4(), None, &[window(1, 2), window(180, 46)]);
+    apply(&mut root, None, &[window(1, 2), window(180, 46)]);
     assert_eq!(extents_of(&root), None);
     assert_eq!(extents_of(&root.children[0]), None);
     assert_eq!(
@@ -199,7 +183,7 @@ fn without_a_client_origin_a_node_keeps_its_window_rectangle_as_reference_eviden
 #[test]
 fn a_client_origin_keeps_a_screen_position_and_the_window_rectangle_as_reference_evidence() {
     let mut root = node(0, 0, Vec::new());
-    apply(&mut root, &gtk4(), moved_to(460, 165), &[window(1, 2)]);
+    apply(&mut root, moved_to(460, 165), &[window(1, 2)]);
     assert_eq!(extents_of(&root), Some((461, 167)));
     assert_eq!(
         root.payload.evidence_bounds,
@@ -210,12 +194,7 @@ fn a_client_origin_keeps_a_screen_position_and_the_window_rectangle_as_reference
 #[test]
 fn a_node_whose_window_rectangle_was_not_read_loses_its_position() {
     let mut root = node(0, 0, vec![node(0, 0, Vec::new())]);
-    apply(
-        &mut root,
-        &gtk4(),
-        moved_to(460, 165),
-        &[window(0, 0), None],
-    );
+    apply(&mut root, moved_to(460, 165), &[window(0, 0), None]);
     assert_eq!(extents_of(&root), Some((460, 165)));
     assert_eq!(extents_of(&root.children[0]), None);
 }
@@ -227,12 +206,7 @@ fn a_node_off_every_screen_consumes_no_window_rectangle() {
         0,
         vec![node(i32::MIN, i32::MIN, Vec::new()), node(0, 0, Vec::new())],
     );
-    apply(
-        &mut root,
-        &gtk4(),
-        moved_to(100, 100),
-        &[window(0, 0), window(5, 6)],
-    );
+    apply(&mut root, moved_to(100, 100), &[window(0, 0), window(5, 6)]);
     assert_eq!(extents_of(&root.children[0]), Some((i32::MIN, i32::MIN)));
     assert_eq!(extents_of(&root.children[1]), Some((105, 106)));
 }
@@ -323,7 +297,7 @@ fn placement_readers_preserve_transport_loss_and_allow_unavailable_geometry() {
 #[test]
 fn failed_window_geometry_remains_unknown_after_placement() {
     let mut root = node(0, 0, Vec::new());
-    apply(&mut root, &gtk4(), moved_to(100, 100), &[None]);
+    apply(&mut root, moved_to(100, 100), &[None]);
     let evidence = crate::tree::observe::node_evidence::evidence_for(
         &root.payload,
         &root.payload.node.element,
@@ -376,7 +350,7 @@ fn a_scaled_frame_places_a_logical_window_rectangle_at_its_physical_pixels() {
         });
         let mut read = read_of(1, "button", &[]);
         read.node.extents = Field::Present(screen);
-        place_read_bounds(&mut read, &gtk4(), place, Some(logical));
+        place_read_bounds(&mut read, place, Some(logical));
         assert_eq!(
             read.node.extents,
             Field::Present(Extents {

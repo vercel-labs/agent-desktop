@@ -16,6 +16,7 @@ fn front_to_back(
         stack,
         endpoint: Endpoint::Unknown,
         generation: 0,
+        shell: None,
     };
     let states = surface_states(&windows, &evidence);
     super::front_to_back(windows.into_iter().zip(states).collect())

@@ -11,6 +11,20 @@ use super::surfaces::window_tie::WindowTie;
 use crate::system::x11::protocol::WindowX11State;
 use crate::tree::properties::toolkit_id::ToolkitId;
 
+/// Whether a frame on a Wayland desktop whose toolkit reports window
+/// coordinates has a place on the compositor's stage. Any other frame is
+/// `NotApplicable`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum WaylandStage {
+    #[default]
+    NotApplicable,
+    /// Nothing places the frame, so its nodes have no position to prove.
+    Unplaced,
+    /// The compositor placed the frame: the frame's transform maps its
+    /// window coordinates onto the stage.
+    Placed,
+}
+
 /// Where a node sits relative to its window, as far as it could be read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Placement {
@@ -27,7 +41,7 @@ pub(crate) struct Placement {
     /// listing read; `None` when the frame was never read.
     pub(crate) transform: Option<transform::Transform>,
     pub(crate) displays: Option<Vec<Extents>>,
-    pub(crate) wayland_unplaced: bool,
+    pub(crate) wayland: WaylandStage,
     /// The frame maps to several display windows that nothing tells apart.
     pub(crate) tie: Option<WindowTie>,
 }

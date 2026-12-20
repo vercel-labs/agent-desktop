@@ -4,7 +4,7 @@ use super::extents::is_sentinel;
 use agent_desktop_core::BoundsSpace;
 use agent_desktop_core::{AdapterError, Deadline, ErrorCode};
 
-use super::calibrate::{pointer_bounds, popup_origin};
+use super::calibrate::popup_origin;
 use super::transform::{Calibration, Quarter, Transform};
 use crate::system::display::session_capabilities::SessionCapabilities;
 use crate::system::window::surface_share::read_surface_shared;
@@ -60,7 +60,6 @@ fn drawn_frame(element: &AtspiElement, place: Option<FramePlace>) -> Option<Exte
 /// toolkit's own position is `[0, 0]` and is never a position.
 fn apply(
     root: &mut WalkedNode<ObservedRead>,
-    toolkit: &ToolkitId,
     place: Option<FramePlace>,
     windows: &[Option<Extents>],
 ) {
@@ -70,7 +69,7 @@ fn apply(
             return;
         }
         let window = next.next().copied().flatten();
-        place_read_bounds(read, toolkit, place, window);
+        place_read_bounds(read, place, window);
     });
 }
 
@@ -78,30 +77,19 @@ fn apply(
 /// is known, otherwise the toolkit's own window rectangle. A Wayland session
 /// reports no global position, so the window rectangle is the only stable
 /// evidence and is tagged with its frame; a node with neither keeps none.
-fn place_read_bounds(
-    read: &mut ObservedRead,
-    toolkit: &ToolkitId,
-    place: Option<FramePlace>,
-    window: Option<Extents>,
-) {
-    let Field::Present(screen) = &read.node.extents else {
+fn place_read_bounds(read: &mut ObservedRead, place: Option<FramePlace>, window: Option<Extents>) {
+    if read.node.extents.present().is_none() {
         read.evidence_bounds = None;
         return;
-    };
-    let screen = *screen;
+    }
     read.evidence_bounds = window
         .filter(|window| !is_sentinel(*window))
         .map(|window| (window, BoundsSpace::Window));
     read.node.extents = drawn_frame(&read.node.element, place)
         .or_else(|| {
-            place.zip(window).and_then(|(place, window)| {
-                pointer_bounds(
-                    toolkit,
-                    screen,
-                    place.scale.scale_rect(window)?,
-                    Some(place.origin),
-                )
-            })
+            place
+                .zip(window)
+                .and_then(|(place, window)| place.scale.device_rect(window, place.origin))
         })
         .map_or_else(
             || Field::Failed("Screen position could not be established".to_owned()),
@@ -211,9 +199,13 @@ fn place_of(
 }
 
 /// The place of a frame from what the displays say about it: only a frame
-/// with one client of its own and a measured transform has a place.
+/// with one client of its own and a measured transform has a place, or a
+/// native Wayland frame the compositor placed, whose window coordinates start
+/// at its transform's origin.
 fn place_from(state: &SurfaceState) -> Option<FramePlace> {
-    state.unique_client()?;
+    if !state.on_stage() {
+        state.unique_client()?;
+    }
     let Placement::Known {
         visible,
         transform: Transform::Calibrated(calibration),
@@ -224,7 +216,7 @@ fn place_from(state: &SurfaceState) -> Option<FramePlace> {
     };
     let drawn = (visible.width > 0 && visible.height > 0).then_some(visible);
     Some(FramePlace {
-        origin: (visible.x, visible.y),
+        origin: calibration.origin(),
         drawn,
         scale: calibration.scale(),
     })
@@ -310,7 +302,7 @@ pub(crate) fn place_nodes(
         deadline,
         window_rectangles(connection.inner(), &elements),
     ))?;
-    apply(&mut walk.root, &toolkit, place, &windows);
+    apply(&mut walk.root, place, &windows);
     Ok(())
 }
 

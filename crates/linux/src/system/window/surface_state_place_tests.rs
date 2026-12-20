@@ -45,7 +45,7 @@ fn twin_windows(active: &[bool]) -> Vec<ListedWindow> {
     collect(&[(0, &app)], &[nodes])
 }
 
-fn windows(toolkit: (&str, &str)) -> Vec<ListedWindow> {
+pub(super) fn windows(toolkit: (&str, &str)) -> Vec<ListedWindow> {
     let app = assemble(
         AtspiElement::new(":1.9", "/org/a11y/atspi/accessible/root", 321),
         ProcessFacts {
