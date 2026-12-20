@@ -50,6 +50,7 @@ fn a_read_only_server_serves_the_commands_that_can_change_nothing() {
     .collect::<Vec<_>>();
     for served in [
         "desktop_snapshot",
+        "desktop_element_at",
         "desktop_wait",
         "desktop_screenshot",
         "desktop_clipboard_get",

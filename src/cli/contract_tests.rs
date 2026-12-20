@@ -302,6 +302,7 @@ fn negative_coordinate_flags_state_the_equals_form_in_help() {
         ("move-window", "y", "--y=-100"),
         ("mouse-click", "xy", "--xy=-100,50"),
         ("hover", "xy", "--xy=-100,50"),
+        ("element-at", "xy", "--xy=-100,50"),
         ("drag", "from-xy", "--from-xy=-100,50"),
         ("drag", "to-xy", "--to-xy=-100,50"),
     ];

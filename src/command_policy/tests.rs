@@ -104,6 +104,20 @@ fn invalid_ref_args_are_rejected_before_permission_preflight() {
 }
 
 #[test]
+fn invalid_element_at_point_is_rejected_before_permission_preflight() {
+    let command = Commands::ElementAt(crate::cli_args::element_at::ElementAtArgs {
+        scope: WindowScope::default(),
+        xy: "bad".into(),
+        max_depth: 10,
+        timeout_ms: None,
+    });
+
+    let err = validate_args(&command).expect_err("invalid point fails first");
+
+    assert_eq!(err.code(), "INVALID_ARGS");
+}
+
+#[test]
 fn invalid_snapshot_root_is_rejected_before_permission_preflight() {
     let command = Commands::Snapshot(SnapshotArgs {
         scope: WindowScope {
