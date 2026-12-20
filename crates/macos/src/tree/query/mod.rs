@@ -11,6 +11,7 @@ mod evidence_fields;
 mod node_evidence;
 pub(crate) mod node_read;
 pub(crate) mod node_read_context;
+pub(crate) mod popup_children;
 pub(crate) mod read_error;
 mod traversal;
 pub(crate) mod visible_rows;
