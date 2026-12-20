@@ -26,7 +26,9 @@ Then, in the guest window:
 
 1. Finish macOS setup, and turn on automatic login in **System Settings > Users & Groups**.
 2. Open **Terminal** and run `sh "/Volumes/My Shared Files/guest-setup.sh"`.
-3. When macOS asks, open **System Settings > Privacy & Security > Accessibility** and switch on **agent-desktop-guest**. For `screenshot`, switch it on under **Screen & System Audio Recording** too.
+3. Allow **agent-desktop-guest** in System Settings:
+   - On macOS 27.3 and later, open **System Settings > Privacy & Security > System & App Protection Override**, click **+**, pick **agent-desktop-guest** under **Recently Requested** (or **Choose App…**), and choose **Override System Protections** (if you chose **Choose Apps**, click the info button next to it and turn on **Control Your Entire Mac and All Apps**). For `screenshot`, open **Screen & System Audio Recording** and turn on **agent-desktop-guest** or add it with the top **+** button.
+   - On macOS 27.2 and earlier, when macOS asks, open **System Settings > Privacy & Security > Accessibility** (or **Device Control and Data Access** on macOS 27.0–27.2) and switch on **agent-desktop-guest**. For `screenshot`, switch it on under **Screen Recording** (or **Screen & System Audio Recording** on macOS 14 and later) too.
 4. `guest-setup.sh` prints the key of the account it ran in. Copy it and approve that key on the host:
 
 ```bash
@@ -64,7 +66,7 @@ agent-desktop sandbox start base --set agent_key=<key printed in the guest>
 
 **The guest agent is not answering.** A guest that is only slow to start answers `running` on a later `status`.
 
-**Accessibility is off** for `agent-desktop-guest` in the guest.
+**Accessibility is off or scoped** for `agent-desktop-guest` in the guest (on macOS 27.3 and later, `Choose Apps` is not enough; enable **Control Your Entire Mac and All Apps** under **System & App Protection Override**).
 
 **Another process answered in its place.** Nothing is sent to it. Open the sandbox in a window and repeat the guest steps in the account the sandbox should use.
 

@@ -25,8 +25,8 @@ Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 | Windows | Builds the Windows adapter (`crates/windows/`). Windows only. Requires the MSVC build tools. |
 | Linux | Builds the Linux adapter (`crates/linux/`). Linux only. Live tests need an AT-SPI session. See `tests/e2e-linux/README.md`. |
 | Python 3 | `scripts/verify.sh` runs Python 3.8+ source, architecture, policy, and CI-hygiene checks and fails when no Python 3 is on `PATH`. |
-| Accessibility permission | macOS, for integration and E2E tests against real apps. Add the terminal you test from under **System Settings > Privacy & Security > Accessibility**. |
-| Screen Recording permission | macOS, for `screenshot` tests. Add the terminal under **System Settings > Privacy & Security > Screen Recording**. |
+| Accessibility permission | macOS, for integration and E2E tests against real apps. Run `agent-desktop permissions --guide`, or grant full access to the terminal you test from under **System Settings > Privacy & Security > System & App Protection Override** (macOS 27.3+), **Device Control and Data Access** (macOS 27.0–27.2), or **Accessibility** (earlier macOS). |
+| Screen Recording permission | macOS, for `screenshot` tests. Run `agent-desktop permissions --guide`, or add the terminal under **System Settings > Privacy & Security > Screen & System Audio Recording** (macOS 14+) or **Screen Recording** (earlier macOS). |
 
 ## Getting started
 

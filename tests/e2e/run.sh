@@ -51,8 +51,9 @@ fi
 permission_json="$("$bin" permissions 2>/dev/null)"
 ax_state="$(json_field "$permission_json" data.accessibility.state)"
 if [ "$ax_state" != "granted" ]; then
+    ax_suggestion="$(json_field "$permission_json" data.accessibility.suggestion)"
     echo "accessibility permission not granted (state='${ax_state:-unknown}')." >&2
-    echo "Grant trust to this terminal/runner in System Settings > Privacy & Security > Accessibility." >&2
+    echo "${ax_suggestion:-Run agent-desktop permissions --guide to grant Accessibility permission.}" >&2
     exit 2
 fi
 guard_exec 120 4194304 "$repo/tests/fixture-app/build.sh" "$suite_root/fixture" >/dev/null || {

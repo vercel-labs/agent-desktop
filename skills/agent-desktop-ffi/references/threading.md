@@ -98,10 +98,13 @@ same discipline when tasks can migrate between worker threads.
 
 ## Accessibility permission identity
 
-`ad_check_permissions` calls macOS `AXIsProcessTrusted()`, which reports trust
-for the hosting executable (`python3`, `node`, a Swift app, and so on), not for
-the dylib as a separate executable. Permission prompts and deployment guidance
-must identify the host process that loads `libagent_desktop_ffi.dylib`.
+`ad_check_permissions` checks macOS Accessibility trust for the hosting
+executable (`python3`, `node`, a Swift app, and so on), not for the dylib as a
+separate executable: `AXIsProcessTrusted()` on macOS 27.2 and earlier, plus the
+all-applications trust check on macOS 27.3 and later (where scoped **Choose
+Apps** access reports as denied until **Control Your Entire Mac and All Apps**
+is enabled). Permission prompts and deployment guidance must identify the host
+process that loads `libagent_desktop_ffi.dylib`.
 
 ## Last error and blocking calls
 
