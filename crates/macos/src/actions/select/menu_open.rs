@@ -10,6 +10,9 @@ pub(super) fn menu_root(
     pid: i32,
     deadline: Deadline,
 ) -> Result<Option<AXElement>, AdapterError> {
+    if let Some(popup) = crate::actions::owned_menu::linked_popup(element, deadline)? {
+        return Ok(Some(popup));
+    }
     if let Some(menu) = crate::tree::app_menu::menu_below_element(element, deadline)? {
         return Ok(Some(menu));
     }

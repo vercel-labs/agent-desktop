@@ -47,6 +47,14 @@ fn select_combobox(
     deadline: Deadline,
 ) -> Result<bool, AdapterError> {
     prepare(element, deadline)?;
+    let own_menu_open =
+        crate::actions::owned_menu::owned_menu_open(element, deadline) == Some(true);
+    let has_popup = !own_menu_open && crate::actions::owned_menu::has_popup(element, deadline);
+    if prefer_menu_selection(policy, own_menu_open, has_popup) {
+        return crate::actions::select::select_menu::select_from_menu(
+            element, value, policy, deadline,
+        );
+    }
     if crate::actions::ax_helpers::is_attr_settable(element, "AXValue", deadline)? {
         match crate::actions::ax_helpers::set_ax_value_coerced(element, value, deadline) {
             Ok(()) => match verify_value(element, value, deadline) {
@@ -65,6 +73,13 @@ fn select_combobox(
         }
     }
     crate::actions::select::select_menu::select_from_menu(element, value, policy, deadline)
+}
+
+/// Headed selection on a combobox that already owns an open popup or
+/// advertises `AXHasPopup` goes through the popup directly so option selection
+/// handlers fire instead of overwriting raw text.
+fn prefer_menu_selection(policy: InteractionPolicy, own_menu_open: bool, has_popup: bool) -> bool {
+    policy.allow_focus_steal && (own_menu_open || has_popup)
 }
 
 /// Headless keeps the verification failure of a completed write instead of
@@ -137,8 +152,10 @@ fn prepare(element: &AXElement, deadline: Deadline) -> Result<(), AdapterError> 
 
 #[cfg(test)]
 mod tests {
-    use super::{select_role_family, should_fallback_after_value_verification};
-    use agent_desktop_core::{AdapterError, ErrorCode};
+    use super::{
+        prefer_menu_selection, select_role_family, should_fallback_after_value_verification,
+    };
+    use agent_desktop_core::{AdapterError, ErrorCode, InteractionPolicy};
 
     #[test]
     fn native_select_roles_keep_their_specialized_paths() {
@@ -169,5 +186,15 @@ mod tests {
             &AdapterError::timeout("verification timed out"),
             headed
         ));
+    }
+
+    #[test]
+    fn menu_selection_runs_first_only_when_headed_and_popup_is_open_or_advertised() {
+        let headed = InteractionPolicy::headed();
+        let headless = InteractionPolicy::headless();
+        assert!(prefer_menu_selection(headed, true, false));
+        assert!(prefer_menu_selection(headed, false, true));
+        assert!(!prefer_menu_selection(headed, false, false));
+        assert!(!prefer_menu_selection(headless, true, true));
     }
 }
