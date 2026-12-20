@@ -46,6 +46,7 @@ pub(crate) fn validate_ref_token(ref_id: &str) -> Result<(), AppError> {
 fn is_local_ref(ref_id: &str) -> bool {
     ref_id.strip_prefix("@e").is_some_and(|digits| {
         !digits.is_empty()
+            && !digits.starts_with('0')
             && digits.len() <= 10
             && digits.chars().all(|character| character.is_ascii_digit())
             && digits.parse::<u32>().is_ok_and(|number| number > 0)

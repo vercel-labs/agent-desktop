@@ -80,6 +80,9 @@ impl FileLock {
         use std::os::fd::{FromRawFd, OwnedFd};
         use std::os::unix::fs::MetadataExt;
 
+        if deadline.is_expired() {
+            return Err(lock_timeout(deadline, purpose, canonical_path, 0));
+        }
         let duplicated = unsafe { libc::fcntl(raw_fd, libc::F_DUPFD_CLOEXEC, 3) };
         if duplicated < 0 {
             return Err(io_error(std::io::Error::last_os_error()));
@@ -121,42 +124,39 @@ impl FileLock {
 /// a blocked waiter is woken on release and takes its turn. Dropping the file
 /// closes it without unlocking: shared file descriptions need drop, not unlock,
 /// and on the adopt path shared descriptions exist and must be left alone.
-fn lock_file(
+pub(super) fn lock_file(
     file: File,
     deadline: Deadline,
     purpose: &str,
     path: &Path,
 ) -> Result<(File, u64), AdapterError> {
-    if deadline.is_expired() {
-        return Err(lock_timeout(deadline, purpose, path, 0));
-    }
     let mut contention_count = 0_u64;
-    let file = loop {
+    loop {
         let before_epoch = abandoned_waiter_epoch(path);
         match file.try_lock() {
-            Ok(()) => break file,
+            Ok(()) => return Ok((file, contention_count)),
             Err(std::fs::TryLockError::Error(error)) => {
                 return Err(acquire_failure(purpose, &error.to_string()));
             }
             Err(std::fs::TryLockError::WouldBlock) => {
                 contention_count = 1;
+                if deadline.is_expired() {
+                    return Err(lock_timeout(deadline, purpose, path, contention_count));
+                }
                 if settle_abandoned_waiters(path, deadline, before_epoch) {
-                    if deadline.is_expired() {
-                        return Err(lock_timeout(deadline, purpose, path, contention_count));
-                    }
                     continue;
                 }
-                break wait_for_lock(file, deadline, path).map_err(|failure| match failure {
-                    LockWaitFailure::TimedOut => lock_timeout(deadline, purpose, path, 1),
-                    LockWaitFailure::Failed(message) => acquire_failure(purpose, &message),
-                })?;
+                return wait_for_lock(file, deadline, path)
+                    .map(|file| (file, contention_count))
+                    .map_err(|failure| match failure {
+                        LockWaitFailure::TimedOut => {
+                            lock_timeout(deadline, purpose, path, contention_count)
+                        }
+                        LockWaitFailure::Failed(message) => acquire_failure(purpose, &message),
+                    });
             }
         }
-    };
-    if deadline.is_expired() {
-        return Err(lock_timeout(deadline, purpose, path, contention_count));
     }
-    Ok((file, contention_count))
 }
 
 fn acquire_failure(purpose: &str, message: &str) -> AdapterError {

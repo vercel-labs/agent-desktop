@@ -1,8 +1,9 @@
 use crate::{AppError, RefEntry};
 
+pub(crate) const MAX_PATH_DEPTH: usize = 256;
+
 pub(crate) fn validate_ref_entry(entry: &RefEntry) -> Result<(), AppError> {
     const MAX_FIELD_BYTES: usize = 65_536;
-    const MAX_PATH_DEPTH: usize = 256;
     if entry.process.pid.get() == 0
         || entry
             .process

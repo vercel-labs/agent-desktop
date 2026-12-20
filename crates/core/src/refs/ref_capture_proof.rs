@@ -36,7 +36,7 @@ pub(crate) struct CaptureProof<'a> {
     observed: &'a ObservedTree,
     start: Option<usize>,
     buckets: [OnceLock<Bucket<'a>>; MASKS],
-    unread: Vec<(u8, LivePredicate<'a>)>,
+    unread: OnceLock<Vec<(u32, u8, LivePredicate<'a>)>>,
     whole_window: bool,
     tree: OnceLock<TreeIndex>,
     scoped: Mutex<ScopeInterner>,
@@ -55,14 +55,7 @@ impl<'a> CaptureProof<'a> {
             buckets: std::array::from_fn(|_| OnceLock::new()),
             tree: OnceLock::new(),
             scoped: Mutex::new(ScopeInterner::default()),
-            unread: observed
-                .nodes
-                .iter()
-                .filter_map(|node| {
-                    let bits = unread_bits(&node.evidence);
-                    (bits != 0).then(|| (bits, LivePredicate::observed(&node.evidence)))
-                })
-                .collect(),
+            unread: OnceLock::new(),
         }
     }
 
@@ -76,18 +69,6 @@ impl<'a> CaptureProof<'a> {
             .iter()
             .position(|node| node.path.as_slice() == prefix);
         self
-    }
-
-    /// Whether `entry`, allocated at `path`, is proven. The path is read the way
-    /// allocation wrote it: the start node's own path, then child positions in
-    /// the projection, which skips no child the observation kept even when the
-    /// native indices have gaps.
-    pub(crate) fn proves(&self, entry: &RefEntry, path: &[usize]) -> bool {
-        self.index_at(path).is_some_and(|index| {
-            let mut candidate = entry.clone();
-            self.prove_node(&mut candidate, index);
-            candidate.identity.proof.is_unique()
-        })
     }
 
     /// Whether the node allocated at `path` left its value unread, so a name
@@ -191,10 +172,7 @@ impl<'a> CaptureProof<'a> {
 
     #[cfg(test)]
     pub(crate) fn scope_memory_bytes(&self) -> usize {
-        self.scoped
-            .lock()
-            .map(|state| state.used_bytes)
-            .unwrap_or(0)
+        self.scoped.lock().map_or(0, |state| state.used_bytes)
     }
 
     fn tree_index(&self) -> &TreeIndex {
@@ -240,6 +218,21 @@ impl<'a> CaptureProof<'a> {
         self.proof_in(scope, predicate, index).is_unique()
     }
 
+    /// The nodes that left a field unread, ordered by the same DFS position the
+    /// buckets use, so a scope reads its share of them straight off the slice.
+    fn unread_nodes(&self, tree: &TreeIndex) -> &[(u32, u8, LivePredicate<'a>)] {
+        self.unread.get_or_init(|| {
+            tree.order
+                .iter()
+                .filter_map(|index| {
+                    let evidence = &self.observed.nodes[*index].evidence;
+                    let bits = unread_bits(evidence);
+                    (bits != 0).then(|| (tree.tin[*index], bits, LivePredicate::observed(evidence)))
+                })
+                .collect()
+        })
+    }
+
     fn proof_in(
         &self,
         scope: Option<usize>,
@@ -271,7 +264,16 @@ impl<'a> CaptureProof<'a> {
             slice if slice.len() > 1 => return IdentityProof::Twins,
             _ => return IdentityProof::Unproven,
         }
-        let unread = self.unread.iter().any(|(bits, live)| {
+        let unread_all = self.unread_nodes(tree);
+        let unread_in_scope = match scope {
+            None => unread_all,
+            Some(scope) => {
+                let lo = unread_all.partition_point(|&(pos, _, _)| pos <= tree.tin[scope]);
+                let hi = unread_all.partition_point(|&(pos, _, _)| pos <= tree.tout[scope]);
+                &unread_all[lo..hi]
+            }
+        };
+        let unread = unread_in_scope.iter().any(|(_, bits, live)| {
             bits & (fields | ROLE) != 0 && predicate.compare(live) == IdentityMatch::Unknown
         });
         if unread {
@@ -379,3 +381,7 @@ struct LiveKey<'a> {
 #[cfg(test)]
 #[path = "ref_capture_proof_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ref_capture_proof_oracle_tests.rs"]
+mod oracle_tests;
