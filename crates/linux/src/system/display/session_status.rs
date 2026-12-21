@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use super::session_capabilities::{DesktopTransport, SessionCapabilities};
 use super::session_route::{Intent, Route, capture_route_with, input_route_with};
 use super::session_services::Facts;
+use crate::system::shell::extension::ExtensionState;
 
 const HEADED_ONLY: &str = "headed_only";
 const AVAILABLE: &str = "available";
@@ -66,9 +67,16 @@ fn window_control_status(caps: &SessionCapabilities, x11_answers: bool) -> &'sta
 
 /// The `status` surface. `x11_answers` is true only after the bounded X
 /// handshake and read (`require_x11`) succeeded; a listener row proves nothing.
-pub(crate) fn surface(caps: &SessionCapabilities, facts: &Facts, x11_answers: bool) -> Value {
+/// `extension` is the GNOME Shell extension's state, reported on a Wayland
+/// desktop only.
+pub(crate) fn surface(
+    caps: &SessionCapabilities,
+    facts: &Facts,
+    x11_answers: bool,
+    extension: ExtensionState,
+) -> Value {
     let of = |intent| route_status(caps, facts, intent, x11_answers);
-    json!({
+    let mut surface = json!({
         "display": display_name(caps, x11_answers),
         "routes": {
             "pointer": of(Intent::Pointer),
@@ -78,7 +86,11 @@ pub(crate) fn surface(caps: &SessionCapabilities, facts: &Facts, x11_answers: bo
             "capture": of(Intent::Capture),
             "clipboard": of(Intent::Clipboard),
         },
-    })
+    });
+    if caps.wayland_desktop() {
+        surface["shell_extension"] = json!(extension.as_str());
+    }
+    surface
 }
 
 #[cfg(test)]

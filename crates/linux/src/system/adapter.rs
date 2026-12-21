@@ -3,12 +3,11 @@ use agent_desktop_core::system::launch_options::LaunchOptions;
 use agent_desktop_core::system::launch_result::LaunchResult;
 use agent_desktop_core::system::process_state::ProcessState;
 use agent_desktop_core::{
-    ActionResult, AdapterError, AdapterSession, AppInfo, Deadline, DeliverySemantics,
+    ActionResult, AdapterError, AppInfo, Deadline, DeliverySemantics,
     DismissAllNotificationsRequest, DismissNotificationRequest, DisplayInfo, ImageBuffer,
     InteractionLease, InteractionPolicy, KeyCombo, NotificationActionRequest, NotificationFilter,
     NotificationInfo, OperationReport, PermissionReport, ProcessIdentity, ScreenshotTarget,
-    SessionAffinity, SignalBaseline, SignalFilter, SnapshotSurface, SurfaceOpening, SystemOps,
-    WindowInfo, WindowOp,
+    SignalBaseline, SignalFilter, SnapshotSurface, SurfaceOpening, SystemOps, WindowInfo, WindowOp,
 };
 
 use crate::adapter::LinuxAdapter;
@@ -16,7 +15,7 @@ use crate::notifications;
 use crate::system::{
     close,
     focus::{escape_popup, key_dispatch},
-    interaction::{action_clock, interaction_lease, session},
+    interaction::{action_clock, interaction_lease},
     launch,
     menu::{menu_surface, menu_wait},
     permissions,
@@ -279,14 +278,6 @@ impl SystemOps for LinuxAdapter {
 
     fn check_surface_support(&self, requested: SnapshotSurface) -> Result<(), AdapterError> {
         check_surface(requested, || self.supported_surfaces())
-    }
-
-    fn open_session(
-        &self,
-        _affinity: &SessionAffinity,
-        deadline: Deadline,
-    ) -> Result<Box<dyn AdapterSession>, AdapterError> {
-        Ok(Box::new(session::open(self.bus(), deadline)?))
     }
 
     fn dismiss_all_notifications(

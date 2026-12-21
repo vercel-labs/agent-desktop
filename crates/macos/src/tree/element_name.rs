@@ -28,6 +28,7 @@ pub(crate) fn resolve_element_name(
                 name: true,
                 ..EvidenceRequirements::default()
             },
+            value_mode: crate::tree::properties::node_attribute_names::ValueReadMode::RoleFiltered,
             deadline,
             child_plan,
         },

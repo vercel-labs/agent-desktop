@@ -93,6 +93,7 @@ fn action_then_event_wait_uses_a_pre_action_baseline() {
             }
         ])
         .to_string(),
+        from_stdin: false,
         stop_on_error: true,
         timeout_ms: 60_000,
     };
@@ -124,6 +125,7 @@ fn wait_as_first_entry_runs_with_event_baseline_none() {
             {"command": "version", "args": {}}
         ])
         .to_string(),
+        from_stdin: false,
         stop_on_error: false,
         timeout_ms: 60_000,
     };

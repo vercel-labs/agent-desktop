@@ -26,7 +26,7 @@ fn text_of(field: &Field<String>) -> Option<Option<String>> {
     match field {
         Field::Present(text) => Some(Some(text.clone())),
         Field::Absent => Some(None),
-        Field::Failed(_) => None,
+        Field::NotRequested | Field::Failed(_) => None,
     }
 }
 
@@ -84,7 +84,7 @@ impl NodeView {
         if let Some(text) = name.non_blank() {
             return Some(Some(text.clone()));
         }
-        if name.is_failed() {
+        if name.is_unread() {
             return None;
         }
         match &self.node.read.label {

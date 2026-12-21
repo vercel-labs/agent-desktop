@@ -96,14 +96,6 @@ impl ObservationOps for ContractAdapter {
         Ok(self.live_bounds)
     }
 
-    fn get_live_actions(
-        &self,
-        _handle: &NativeHandle,
-        _deadline: Deadline,
-    ) -> Result<Option<Vec<String>>, AdapterError> {
-        Ok(Some(vec![capability::CLICK.into()]))
-    }
-
     fn hit_test(
         &self,
         _handle: &NativeHandle,

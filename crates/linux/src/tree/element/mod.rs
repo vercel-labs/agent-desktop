@@ -178,6 +178,6 @@ impl RawNode {
 fn failure<'a, T>(name: &'static str, field: &'a Field<T>) -> Option<(&'static str, &'a str)> {
     match field {
         Field::Failed(detail) => Some((name, detail.as_str())),
-        Field::Present(_) | Field::Absent => None,
+        Field::Present(_) | Field::Absent | Field::NotRequested => None,
     }
 }

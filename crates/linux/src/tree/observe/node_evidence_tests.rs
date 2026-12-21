@@ -159,8 +159,8 @@ fn pointer_evidence_reads_bounds_and_state_once_without_children_or_actions() {
     assert_eq!(node.evidence.ref_evidence.bounds.known().unwrap().x, 10.0);
     assert!(node.evidence.states.known().is_some());
     assert!(
-        node.read.node.children.is_failed(),
-        "an omitted field is unknown"
+        node.read.node.children.is_unread() && !node.read.node.children.is_failed(),
+        "an omitted field is unknown and not a failed read"
     );
     assert_eq!(counts.bounds.load(Ordering::SeqCst), 1);
     assert_eq!(counts.state.load(Ordering::SeqCst), 1);
@@ -175,24 +175,11 @@ fn pointer_evidence_reads_bounds_and_state_once_without_children_or_actions() {
     assert_eq!(counts.state.load(Ordering::SeqCst), 2);
     assert_eq!(counts.children.load(Ordering::SeqCst), 0);
     assert_eq!(counts.actions.load(Ordering::SeqCst), 0);
-    let actions = zbus::block_on(read_evidence(&client, &element, ReadPurpose::Actions)).unwrap();
-    assert!(
-        actions
-            .evidence
-            .ref_evidence
-            .available_actions
-            .known()
-            .unwrap()
-            .iter()
-            .any(|action| action == "Select")
-    );
-    assert_eq!(counts.children.load(Ordering::SeqCst), 0);
-    assert_eq!(counts.actions.load(Ordering::SeqCst), 1);
     let element = zbus::block_on(read_evidence(&client, &element, ReadPurpose::Element)).unwrap();
     assert_eq!(element.read.node.properties.child_count.present(), Some(&2));
-    assert!(element.read.node.children.is_failed());
+    assert!(element.read.node.children.is_unread());
     assert_eq!(counts.children.load(Ordering::SeqCst), 0);
-    assert_eq!(counts.actions.load(Ordering::SeqCst), 2);
+    assert_eq!(counts.actions.load(Ordering::SeqCst), 1);
 }
 
 #[test]

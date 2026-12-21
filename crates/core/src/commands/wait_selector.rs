@@ -2,7 +2,11 @@ use crate::{
     AppError, ErrorCode,
     adapter::{PlatformAdapter, TreeOptions},
     commands::selector_observation::SelectorObservation,
-    commands::{query, snapshot as snapshot_cmd, wait_timeout},
+    commands::{
+        query, snapshot as snapshot_cmd,
+        wait_poll::{self, PollOutcome},
+        wait_timeout,
+    },
     context::CommandContext,
     refs::refs_store::RefStore,
     snapshot::{self, emit_snapshot_saved},
@@ -145,18 +149,16 @@ pub(crate) fn poll_selector<T>(
     mut observe: impl FnMut(crate::Deadline) -> Result<Option<T>, AppError>,
 ) -> Result<Option<T>, AppError> {
     let mut scheduler = super::wait_scheduler::WaitScheduler::new(adapter, &filter, deadline);
-    loop {
-        if let Some(result) = observe(deadline)? {
-            return Ok(Some(result));
-        }
-        if deadline.is_expired() {
-            return Ok(None);
-        }
-        scheduler.wait(deadline);
-        if deadline.is_expired() {
-            return Ok(None);
-        }
-    }
+    wait_poll::PollLoop::scheduler(deadline, &mut scheduler)
+        .probe_first()
+        .run(
+            || match observe(deadline) {
+                Ok(Some(result)) => PollOutcome::Ready(Some(result)),
+                Ok(None) => PollOutcome::Retry(None),
+                Err(error) => PollOutcome::Fatal(error),
+            },
+            |_| Ok(None),
+        )
 }
 
 fn timeout_response(

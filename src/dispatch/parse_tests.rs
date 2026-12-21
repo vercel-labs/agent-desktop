@@ -117,3 +117,30 @@ fn launch_args(args: &[String], env: &[String]) -> crate::cli_args::system::Laun
         cdp: None,
     }
 }
+
+/// `url` is a property `get` answers, so the parser has to accept it. On the
+/// tree before this change the same call is rejected as an unknown property,
+/// which is what makes this case a measurement rather than a restatement.
+#[test]
+fn parses_get_url_property() {
+    assert!(
+        parse_get_property("url").is_ok(),
+        "get reads a link's destination as the url property"
+    );
+}
+
+/// The rejection names every valid property, so a caller who typed one wrong
+/// learns the whole vocabulary from the error instead of guessing again.
+#[test]
+fn unknown_get_property_message_names_every_valid_property() {
+    let message = match parse_get_property("placeholder") {
+        Ok(_) => panic!("expected invalid get property"),
+        Err(err) => err.to_string(),
+    };
+    for property in ["text", "value", "title", "bounds", "role", "states", "url"] {
+        assert!(
+            message.contains(property),
+            "the rejection must name {property}: {message}"
+        );
+    }
+}

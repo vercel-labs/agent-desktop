@@ -34,6 +34,7 @@ const NON_COMMAND_MODULES: &[&str] = &[
     "wait_mode",
     "wait_mode_options",
     "wait_notification",
+    "wait_poll",
     "wait_predicate",
     "wait_scheduler",
     "wait_surface",
@@ -46,6 +47,29 @@ const NON_COMMAND_MODULES: &[&str] = &[
     "wait_event_input",
     "wait_selector",
     "window_target",
+];
+
+/// CLI commands that share one core command module instead of each owning a
+/// file of their own. The value is the module in `crates/core/src/commands`
+/// that holds the implementation.
+const SHARED_COMMAND_MODULES: &[(&str, &str)] = &[
+    ("check", "ref_action_command"),
+    ("clear", "ref_action_command"),
+    ("click", "ref_action_command"),
+    ("collapse", "ref_action_command"),
+    ("double-click", "ref_action_command"),
+    ("expand", "ref_action_command"),
+    ("focus", "ref_action_command"),
+    ("right-click", "ref_action_command"),
+    ("scroll-to", "ref_action_command"),
+    ("toggle", "ref_action_command"),
+    ("triple-click", "ref_action_command"),
+    ("uncheck", "ref_action_command"),
+    ("maximize", "window_op"),
+    ("minimize", "window_op"),
+    ("restore", "window_op"),
+    ("mouse-down", "mouse_hold"),
+    ("mouse-up", "mouse_hold"),
 ];
 
 const COMMAND_SPECIFIC_TESTS: &[&str] = &[
@@ -119,12 +143,17 @@ const ADAPTER_PASSTHROUGH_COMMANDS: &[&str] = &[
 
 #[test]
 fn every_cli_subcommand_has_core_command_module() {
+    let declared = command_module_declarations();
     for command in cli_command_names() {
         let module = command_module_name(&command);
         let path = command_module_path(&module);
         assert!(
             path.exists(),
             "{command} is missing core command module {path:?}"
+        );
+        assert!(
+            declared.contains(&module),
+            "{command} runs commands::{module}, which commands/mod.rs does not declare"
         );
     }
 }
@@ -194,11 +223,35 @@ fn cli_command_names() -> Vec<String> {
 }
 
 fn command_module_name(command: &str) -> String {
+    if let Some((_, module)) = SHARED_COMMAND_MODULES
+        .iter()
+        .find(|(name, _)| *name == command)
+    {
+        return (*module).to_owned();
+    }
     match command {
         "is" => "is_check".into(),
         "type" => "type_text".into(),
         other => other.replace('-', "_"),
     }
+}
+
+fn command_module_declarations() -> BTreeSet<String> {
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/core/src/commands/mod.rs"),
+    )
+    .expect("commands/mod.rs should be readable");
+    source
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let rest = line
+                .strip_prefix("pub mod ")
+                .or_else(|| line.strip_prefix("pub(crate) mod "))
+                .or_else(|| line.strip_prefix("mod "))?;
+            rest.strip_suffix(';').map(ToOwned::to_owned)
+        })
+        .collect()
 }
 
 fn command_module_path(module: &str) -> PathBuf {
@@ -244,6 +297,9 @@ mod windows_capability_claims;
 
 #[path = "doc_literal_drift_tests.rs"]
 mod doc_literal_drift;
+
+#[path = "skill_claim_tests.rs"]
+mod skill_claims;
 
 #[test]
 fn listing_timeout_is_accepted_in_cli_and_batch() {

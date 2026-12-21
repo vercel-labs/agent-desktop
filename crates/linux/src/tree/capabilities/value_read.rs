@@ -46,6 +46,14 @@ impl ValueRead {
             truncated: false,
         }
     }
+
+    /// The value of a node whose read did not ask for one.
+    pub(crate) fn not_requested() -> Self {
+        Self {
+            value: Field::NotRequested,
+            truncated: false,
+        }
+    }
 }
 
 fn advertises(node: &RawNode, interface: &str) -> bool {
@@ -72,16 +80,16 @@ pub(crate) fn value_source(node: &RawNode) -> ValueSource {
         SLIDER | SPIN_BUTTON | PROGRESS_BAR | SCROLL_BAR | LEVEL_BAR | DIAL => {
             (ValueSource::Numeric, VALUE_INTERFACE)
         }
-        COMBO_BOX if !node.traits.interfaces.is_failed() && !advertises(node, TEXT_INTERFACE) => {
+        COMBO_BOX if !node.traits.interfaces.is_unread() && !advertises(node, TEXT_INTERFACE) => {
             (ValueSource::SelectedChild, SELECTION_INTERFACE)
         }
         ENTRY | COMBO_BOX => (ValueSource::Text, TEXT_INTERFACE),
         TABLE_CELL => (ValueSource::CellText, TEXT_INTERFACE),
-        TEXT | TERMINAL if node.traits.states.is_failed() => return ValueSource::Unknown,
+        TEXT | TERMINAL if node.traits.states.is_unread() => return ValueSource::Unknown,
         TEXT | TERMINAL if editable(node) => (ValueSource::Text, TEXT_INTERFACE),
         _ => return ValueSource::None,
     };
-    if node.traits.interfaces.is_failed() {
+    if node.traits.interfaces.is_unread() {
         ValueSource::Unknown
     } else if advertises(node, interface) {
         source

@@ -11,7 +11,7 @@ use super::live_read::live_judge::{
 use super::live_read::live_offscreen::{
     global_position, placement, pointer_placement, transform_placement,
 };
-use super::live_read::live_project::{live_actions, live_element, live_state, live_value};
+use super::live_read::live_project::{live_element, live_state, live_value};
 use super::live_read::reader_scope::with_reader;
 use super::observe::node_evidence::{NodeEvidence, read_evidence};
 use super::placement::Placement;
@@ -275,21 +275,6 @@ pub(crate) fn get_live_state(
         deadline,
         ReadPurpose::State,
         |reader, handle| state_via(reader, handle, deadline),
-    )
-}
-
-pub(crate) fn get_live_actions(
-    bus: &SharedBus,
-    caps: &Arc<SessionCapabilities>,
-    handle: &NativeHandle,
-    deadline: Deadline,
-) -> Result<Option<Vec<String>>, AdapterError> {
-    with_reader(
-        (bus, Some(caps)),
-        handle,
-        deadline,
-        ReadPurpose::Actions,
-        |reader, handle| live_actions(&read_live(reader, handle)?.evidence).map(Some),
     )
 }
 

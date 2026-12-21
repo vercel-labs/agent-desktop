@@ -4,11 +4,11 @@ use crate::adapter::{
     ActionOps, InputOps, NativeHandle, ObservationOps, PlatformAdapter, SystemOps,
 };
 use crate::commands::helpers::{RefArgs, test_support::save_one_ref_snapshot};
+use crate::commands::ref_action_command;
 use crate::commands::scroll::{self, ScrollArgs};
 use crate::commands::select::{self, SelectArgs};
 use crate::commands::set_value::{self, SetValueArgs};
 use crate::commands::tests::golden::assert_golden;
-use crate::commands::{check, focus, scroll_to, toggle, uncheck};
 use crate::context::CommandContext;
 use crate::refs::{RefEntry, refs_test_support::HomeGuard};
 use crate::{
@@ -108,8 +108,12 @@ fn focus_scroll_to_scroll_and_select_report_a_verified_delivery() {
         select::execute(args, s, c)
     };
     let v = json!({
-        "focus": run(SET_FOCUS, false, &focus::execute),
-        "scroll_to": run(SCROLL_TO, false, &scroll_to::execute),
+        "focus": run(SET_FOCUS, false, &|a, s, c| {
+            ref_action_command::execute(a, Action::SetFocus, s, c)
+        }),
+        "scroll_to": run(SCROLL_TO, false, &|a, s, c| {
+            ref_action_command::execute(a, Action::ScrollTo, s, c)
+        }),
         "scroll": run(SCROLL, false, &scroll),
         "select": run(SELECT, false, &select),
     });
@@ -130,9 +134,15 @@ fn set_value_toggle_check_and_uncheck_report_the_state_they_read_back() {
     };
     let v = json!({
         "set_value": run(SET_VALUE, false, &set_value),
-        "toggle": run(TOGGLE, false, &toggle::execute),
-        "check": run(TOGGLE, false, &check::execute),
-        "uncheck": run(TOGGLE, true, &uncheck::execute),
+        "toggle": run(TOGGLE, false, &|a, s, c| {
+            ref_action_command::execute(a, Action::Toggle, s, c)
+        }),
+        "check": run(TOGGLE, false, &|a, s, c| {
+            ref_action_command::execute(a, Action::Check, s, c)
+        }),
+        "uncheck": run(TOGGLE, true, &|a, s, c| {
+            ref_action_command::execute(a, Action::Uncheck, s, c)
+        }),
     });
     const G: &str = include_str!("../../../../../../tests/fixtures/contract/lifecycle-state.json");
     assert_golden(v, G, &["lease_hold_ms"]);

@@ -83,7 +83,7 @@ fn snapshot_and_find_preserve_identical_private_identity_evidence() {
     let projected = observed().into_accessibility_tree().unwrap();
     let from_snapshot = crate::refs::ref_alloc::ref_entry_from_node(
         &projected,
-        &crate::refs::ref_alloc_source::RefAllocSource {
+        &crate::refs::ref_alloc_config::RefAllocSource {
             pid: crate::ProcessId::new(42),
             app: Some("FixtureApp"),
             window_id: Some("w-1"),

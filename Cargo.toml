@@ -55,6 +55,12 @@ opt-level = 3
 [profile.release.package.agent-desktop-macos]
 opt-level = 3
 
+[profile.release.package.agent-desktop-windows]
+opt-level = 3
+
+[profile.release.package.agent-desktop-linux]
+opt-level = 3
+
 [profile.ci]
 inherits      = "release"
 opt-level     = 1

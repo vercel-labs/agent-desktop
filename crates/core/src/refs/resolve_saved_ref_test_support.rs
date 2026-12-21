@@ -6,10 +6,9 @@ use std::sync::{
 use crate::adapter::{ActionOps, InputOps, ObservationOps, SystemOps};
 use crate::locator::live_locator::ObservationRoot;
 use crate::refs::ref_alloc::allocate_refs;
-use crate::refs::ref_alloc_config::RefAllocConfig;
-use crate::refs::ref_alloc_options::RefAllocOptions;
-use crate::refs::ref_alloc_scope::RefAllocScope;
-use crate::refs::ref_alloc_source::RefAllocSource;
+use crate::refs::ref_alloc_config::{
+    RefAllocConfig, RefAllocOptions, RefAllocScope, RefAllocSource,
+};
 use crate::refs::resolve_saved_ref::resolve_saved_ref as resolve_entry;
 use crate::{
     AccessibilityNode, AdapterError, Deadline, NativeHandle, RefEntry, RefMap, WindowInfo,

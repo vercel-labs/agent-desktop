@@ -1,7 +1,8 @@
+use super::surface_target::surface_windows;
 use super::*;
-use crate::WindowFilter;
 use crate::adapter::{ActionOps, InputOps, ObservationOps, SystemOps};
 use crate::locator::live_locator::{ObservationRequest, ObservationRoot};
+use crate::{WindowFilter, WindowInfo};
 
 #[derive(Default)]
 pub(super) struct SurfaceAdapter {

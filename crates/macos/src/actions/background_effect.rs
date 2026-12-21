@@ -191,6 +191,7 @@ fn read_target(element: &AXElement, deadline: Deadline) -> Option<PressTarget> {
     let read = crate::tree::properties::element::fetch_node_attrs_with_status_for(
         element,
         requirements,
+        crate::tree::properties::node_attribute_names::ValueReadMode::Explicit,
         deadline,
         &mut usage,
     );

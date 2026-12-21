@@ -197,6 +197,19 @@ impl ObservationOps for MacOSAdapter {
         Err(AdapterError::not_supported("get_live_value"))
     }
 
+    fn get_element_url(
+        &self,
+        handle: &NativeHandle,
+        deadline: Deadline,
+    ) -> Result<Option<String>, AdapterError> {
+        #[cfg(target_os = "macos")]
+        {
+            crate::tree::surface_url::url(ax_element(handle)?, deadline)
+        }
+        #[cfg(not(target_os = "macos"))]
+        Err(AdapterError::not_supported("get_element_url"))
+    }
+
     fn get_live_state(
         &self,
         handle: &NativeHandle,
@@ -227,22 +240,6 @@ impl ObservationOps for MacOSAdapter {
         }
         #[cfg(not(target_os = "macos"))]
         Ok(None)
-    }
-
-    fn get_live_actions(
-        &self,
-        handle: &NativeHandle,
-        deadline: Deadline,
-    ) -> Result<Option<Vec<String>>, AdapterError> {
-        #[cfg(target_os = "macos")]
-        {
-            Ok(Some(crate::actions::post_state::read_live_actions(
-                ax_element(handle)?,
-                deadline,
-            )?))
-        }
-        #[cfg(not(target_os = "macos"))]
-        Err(AdapterError::not_supported("get_live_actions"))
     }
 
     fn get_insertion_caret(

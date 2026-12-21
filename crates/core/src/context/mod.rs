@@ -116,11 +116,6 @@ impl CommandContext {
         self
     }
 
-    pub fn with_interaction_policy(mut self, policy: InteractionPolicy) -> Self {
-        self.options.interaction_policy = policy;
-        self
-    }
-
     pub fn with_wait_selector(mut self, wait_selector: Option<WaitSelector>) -> Self {
         self.options.wait_selector = wait_selector;
         self

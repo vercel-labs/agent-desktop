@@ -21,7 +21,7 @@ pub(crate) fn is_container(role: Option<u32>, actions: &Field<Vec<String>>) -> b
         && match actions {
             Field::Present(names) => names.is_empty(),
             Field::Absent => true,
-            Field::Failed(_) => false,
+            Field::NotRequested | Field::Failed(_) => false,
         }
 }
 

@@ -6,6 +6,7 @@ use crate::{
         wait_element::{ElementWaitInput, wait_for_element},
         wait_mode::WaitMode,
         wait_notification,
+        wait_poll::{self, PollOutcome},
         wait_surface::SurfaceWait,
         wait_text_match, wait_timeout,
     },
@@ -16,7 +17,8 @@ use crate::{
     tree::search_text,
 };
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::cell::Cell;
+use std::time::Instant;
 
 #[derive(Clone)]
 pub struct WaitArgs {
@@ -130,47 +132,39 @@ fn wait_for_window(
         focused_only: false,
         app,
     };
-    let mut last_error = None;
-    let mut last_observed = None;
+    let last_observed: Cell<Option<Value>> = Cell::new(None);
 
-    loop {
-        if deadline.is_expired() {
-            return wait_timeout::window(
-                &title,
-                filter.app.as_deref(),
-                timeout_ms,
-                last_error,
-                last_observed,
-            );
-        }
-        match adapter.list_windows(&filter, deadline) {
-            Ok(windows) => {
-                if let Some(win) = windows.iter().find(|w| w.title.contains(&title)) {
-                    let elapsed = start.elapsed().as_millis();
-                    return Ok(json!({ "found": true, "window": win, "elapsed_ms": elapsed }));
+    wait_poll::PollLoop::clock(deadline)
+        .checked_before_step()
+        .run(
+            || match adapter.list_windows(&filter, deadline) {
+                Ok(windows) => match windows.iter().find(|w| w.title.contains(&title)) {
+                    Some(win) => PollOutcome::Ready(json!({
+                        "found": true,
+                        "window": win,
+                        "elapsed_ms": start.elapsed().as_millis(),
+                    })),
+                    None => {
+                        last_observed.set(Some(wait_timeout::window_observation(&windows)));
+                        PollOutcome::Retry(None)
+                    }
+                },
+                Err(err) if wait_timeout::is_deadline_expired(&err) => PollOutcome::Timeout,
+                Err(err) if wait_poll::is_retryable_window_poll_error(&err) => {
+                    PollOutcome::Retry(Some(wait_poll::retry_detail(&err)))
                 }
-                last_observed = Some(wait_timeout::window_observation(&windows));
-            }
-            Err(err) if wait_timeout::is_deadline_expired(&err) => {
-                return wait_timeout::window(
+                Err(err) => PollOutcome::Fatal(AppError::Adapter(err)),
+            },
+            |last_error| {
+                wait_timeout::window(
                     &title,
                     filter.app.as_deref(),
                     timeout_ms,
                     last_error,
-                    last_observed,
-                );
-            }
-            Err(err) if is_retryable_window_poll_error(&err) => {
-                last_error = Some(json!({
-                    "code": err.code.as_str(),
-                    "message": err.message
-                }));
-            }
-            Err(err) => return Err(AppError::Adapter(err)),
-        }
-
-        std::thread::sleep(deadline.remaining().min(Duration::from_millis(100)));
-    }
+                    last_observed.take(),
+                )
+            },
+        )
 }
 
 struct TextWaitInput {
@@ -208,10 +202,11 @@ fn wait_for_text(
         },
         deadline,
     );
-    let mut last_error = None;
 
-    loop {
-        match snapshot::build(
+    wait_poll::poll_until(
+        deadline,
+        &mut scheduler,
+        || match snapshot::build(
             adapter,
             &opts,
             app.as_deref(),
@@ -224,71 +219,68 @@ fn wait_for_text(
                     Some(expected) => result.complete && matches.len() == expected,
                     None => !matches.is_empty(),
                 };
-                if matched {
-                    let store = RefStore::for_session(context.session_id())?;
-                    let snapshot_id = result.save_refmap(&store, None)?;
-                    trace_artifacts::copy_refmap_if_full(
-                        context,
-                        &store,
-                        &snapshot_id,
-                        &result.refmap,
-                    )?;
-                    result.bind_snapshot_id(snapshot_id.clone());
-                    emit_snapshot_saved(context, &result)?;
-                    let elapsed = start.elapsed().as_millis();
-                    let found = matches.first();
-                    let mut body = json!({
-                        "found": true,
-                        "text": text,
-                        "ref": found
-                            .and_then(|found| found.ref_id.as_deref())
-                            .map(|ref_id| crate::refs::ref_token::qualify_ref_id(&snapshot_id, ref_id)),
-                        "role": found.map(|found| found.role.clone()),
-                        "snapshot_id": snapshot_id,
-                        "elapsed_ms": elapsed
-                    });
-                    if expected_count.is_some() {
-                        body["count"] = json!(matches.len());
-                    }
-                    return Ok(body);
+                if !matched {
+                    return PollOutcome::Retry(None);
+                }
+                match text_match_response(
+                    &mut result,
+                    &text,
+                    expected_count,
+                    &matches,
+                    context,
+                    start,
+                ) {
+                    Ok(body) => PollOutcome::Ready(body),
+                    Err(error) => PollOutcome::Fatal(error),
                 }
             }
             Err(AppError::Adapter(err)) if wait_timeout::is_deadline_expired(&err) => {
-                return wait_timeout::text(&text, timeout_ms, expected_count, last_error);
+                PollOutcome::Timeout
             }
-            Err(AppError::Adapter(err)) if is_retryable_window_poll_error(&err) => {
-                last_error = Some(json!({
-                    "code": err.code.as_str(),
-                    "message": err.message
-                }));
+            Err(AppError::Adapter(err)) if wait_poll::is_retryable_window_poll_error(&err) => {
+                PollOutcome::Retry(Some(wait_poll::retry_detail(&err)))
             }
             Err(AppError::Adapter(mut err)) if err.code == ErrorCode::AmbiguousTarget => {
                 err.suggestion = Some(
-                    "Run `list-windows`, then repeat the wait with `--window-id <id>` for the window that holds the text; `wait --window <title> --app <app>` waits for the window itself.".into(),
-                );
-                return Err(err.into());
+                        "Run `list-windows`, then repeat the wait with `--window-id <id>` for the window that holds the text; `wait --window <title> --app <app>` waits for the window itself.".into(),
+                    );
+                PollOutcome::Fatal(AppError::Adapter(err))
             }
-            Err(err) => return Err(err),
-        }
-
-        if deadline.is_expired() {
-            return wait_timeout::text(&text, timeout_ms, expected_count, last_error);
-        }
-
-        scheduler.wait(deadline);
-    }
+            Err(err) => PollOutcome::Fatal(err),
+        },
+        |last_error| wait_timeout::text(&text, timeout_ms, expected_count, last_error),
+    )
 }
 
-/// A window wait polls a condition that is not yet true, and an application
-/// that has not registered on the desktop yet is that condition: the window
-/// cannot exist before the application does. Absence is retried until the
-/// deadline unless the adapter explicitly marks the error non-retryable.
-fn is_retryable_window_poll_error(error: &crate::AdapterError) -> bool {
-    error.is_retryable_poll_failure()
-        || (matches!(
-            error.code,
-            ErrorCode::AppNotFound | ErrorCode::WindowNotFound
-        ) && error.permits_retry_by_default())
+fn text_match_response(
+    result: &mut snapshot::SnapshotResult,
+    text: &str,
+    expected_count: Option<usize>,
+    matches: &[wait_text_match::TextMatch],
+    context: &CommandContext,
+    start: Instant,
+) -> Result<Value, AppError> {
+    let store = RefStore::for_session(context.session_id())?;
+    let snapshot_id = result.save_refmap(&store, None)?;
+    trace_artifacts::copy_refmap_if_full(context, &store, &snapshot_id, &result.refmap)?;
+    result.bind_snapshot_id(snapshot_id.clone());
+    emit_snapshot_saved(context, result)?;
+    let elapsed = start.elapsed().as_millis();
+    let found = matches.first();
+    let mut body = json!({
+        "found": true,
+        "text": text,
+        "ref": found
+            .and_then(|found| found.ref_id.as_deref())
+            .map(|ref_id| crate::refs::ref_token::qualify_ref_id(&snapshot_id, ref_id)),
+        "role": found.map(|found| found.role.clone()),
+        "snapshot_id": snapshot_id,
+        "elapsed_ms": elapsed
+    });
+    if expected_count.is_some() {
+        body["count"] = json!(matches.len());
+    }
+    Ok(body)
 }
 
 #[cfg(test)]

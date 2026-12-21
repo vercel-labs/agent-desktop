@@ -34,8 +34,8 @@ fn drilled(role: &str, name: &str) -> AccessibilityNode {
     n
 }
 
-fn source(app: &'static str) -> crate::refs::ref_alloc_source::RefAllocSource<'static> {
-    crate::refs::ref_alloc_source::RefAllocSource {
+fn source(app: &'static str) -> crate::refs::ref_alloc_config::RefAllocSource<'static> {
+    crate::refs::ref_alloc_config::RefAllocSource {
         pid: crate::ProcessId::new(42),
         app: Some(app),
         window_id: None,

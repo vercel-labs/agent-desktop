@@ -9,7 +9,7 @@ mod tree;
 
 pub use gc::{GcOptions, GcReport, gc, is_live};
 pub use liveness::SessionLivenessLease;
-pub use manifest::{ArtifactsMode, SessionManifest, SessionTraceMode};
+pub use manifest::{ArtifactsMode, SessionManifest, SessionManifestStamp, SessionTraceMode};
 
 use crate::{
     AppError, CursorOverlayConfig, context::validate_session_id, refs::refs_store::RefStore,

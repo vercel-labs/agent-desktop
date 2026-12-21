@@ -77,14 +77,6 @@ impl ObservationOps for EnvelopeAdapter {
         Ok(self.live.bounds)
     }
 
-    fn get_live_actions(
-        &self,
-        _handle: &NativeHandle,
-        _deadline: agent_desktop_core::Deadline,
-    ) -> Result<Option<Vec<String>>, AdapterError> {
-        Ok(Some(self.live.available_actions.clone()))
-    }
-
     fn hit_test(
         &self,
         _handle: &NativeHandle,

@@ -84,6 +84,14 @@ impl ObservationOps for FailedLiveRead {
         Err(AdapterError::timeout("live read failed"))
     }
 
+    fn get_element_url(
+        &self,
+        _handle: &NativeHandle,
+        _deadline: crate::Deadline,
+    ) -> Result<Option<String>, AdapterError> {
+        Err(AdapterError::timeout("live read failed"))
+    }
+
     fn resolve_element_strict(
         &self,
         _entry: &RefEntry,
@@ -123,6 +131,7 @@ fn failed_live_reads_never_become_successful_cached_answers() {
         GetProperty::Bounds,
         GetProperty::Text,
         GetProperty::Value,
+        GetProperty::Url,
     ] {
         let error = get_property(&snapshot, &FailedLiveRead, property).unwrap_err();
         assert!(

@@ -1,9 +1,9 @@
 use agent_desktop_core::{
     ActionResult, AdapterError, Deadline, DeliverySemantics, DismissAllNotificationsRequest,
     DismissNotificationRequest, ImageBuffer, InteractionLease, NotificationActionRequest,
-    NotificationFilter, NotificationInfo, OperationReport, PermissionReport, ProcessIdentity,
-    ProviderScriptOutput, ProviderScriptRequest, ScreenshotTarget, SignalBaseline, SignalFilter,
-    SnapshotSurface, SystemOps, WindowInfo, WindowOp,
+    NotificationFilter, NotificationInfo, OperationReport, PermissionReport, PermissionScope,
+    ProcessIdentity, ProviderScriptOutput, ProviderScriptRequest, ScreenshotTarget, SignalBaseline,
+    SignalFilter, SnapshotSurface, SystemOps, WindowInfo, WindowOp,
 };
 
 use crate::adapter::MacOSAdapter;
@@ -56,6 +56,14 @@ impl SystemOps for MacOSAdapter {
 
     fn permission_report(&self, deadline: Deadline) -> Result<PermissionReport, AdapterError> {
         crate::system::permissions::report(deadline)
+    }
+
+    fn permission_report_for(
+        &self,
+        scope: PermissionScope,
+        deadline: Deadline,
+    ) -> Result<PermissionReport, AdapterError> {
+        crate::system::permissions::report_for(scope, deadline)
     }
 
     fn request_permissions(

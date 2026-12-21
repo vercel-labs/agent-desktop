@@ -223,7 +223,7 @@ pub(super) async fn read_table_view(
         match read? {
             Field::Present(cell) => cells.push(cell),
             Field::Absent => {}
-            Field::Failed(_) => whole = false,
+            Field::NotRequested | Field::Failed(_) => whole = false,
         }
     }
     cells.sort_by_key(|(_, index)| *index);

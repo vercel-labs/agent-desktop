@@ -45,7 +45,7 @@ pub(super) fn confirmed(field: &Field<Vec<String>>) -> Option<&[String]> {
     match field {
         Field::Present(list) => Some(list),
         Field::Absent => Some(&[]),
-        Field::Failed(_) => None,
+        Field::NotRequested | Field::Failed(_) => None,
     }
 }
 
@@ -74,7 +74,7 @@ impl<'a> Facts<'a> {
             child_count,
             parent_selects: node.element.ancestry().selecting_parent(),
         };
-        if facts.advertises(SELECTION_INTERFACE) && node.properties.child_count.is_failed() {
+        if facts.advertises(SELECTION_INTERFACE) && node.properties.child_count.is_unread() {
             return None;
         }
         Some(facts)

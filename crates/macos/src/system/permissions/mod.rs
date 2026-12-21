@@ -1,4 +1,6 @@
-use agent_desktop_core::{AdapterError, Deadline, PermissionReport, PermissionState};
+use agent_desktop_core::{
+    AdapterError, Deadline, PermissionReport, PermissionScope, PermissionState,
+};
 
 const ACCESSIBILITY_SUGGESTION: &str = "Run agent-desktop permissions --guide. It opens System Settings > Privacy & Security > Accessibility (Device Control and Data Access on macOS 27 and later) with a guide that shows which app to drag into the list: the app that launches agent-desktop, such as Terminal, iTerm, or Codex. If macOS lists the built binary separately, add that binary too.";
 const SCREEN_RECORDING_SUGGESTION: &str = "Run agent-desktop permissions --guide. It opens System Settings > Privacy & Security > Screen Recording with a guide that shows which app to drag into the list: the app that launches agent-desktop, such as Terminal, iTerm, or Codex. If macOS lists the built binary separately, add that binary too.";
@@ -102,15 +104,34 @@ mod imp {
     }
 }
 
-pub(crate) fn report(deadline: Deadline) -> Result<PermissionReport, AdapterError> {
+/// Reads only the permissions in `scope`; a permission the command cannot
+/// consume stays `Unknown` instead of paying for its probe.
+pub(crate) fn report_for(
+    scope: PermissionScope,
+    deadline: Deadline,
+) -> Result<PermissionReport, AdapterError> {
+    if scope.is_empty() {
+        return Ok(PermissionReport::default());
+    }
     deadline.ensure_remaining()?;
     let report = PermissionReport {
-        accessibility: accessibility_report_state(),
-        screen_recording: screen_recording_report_state(),
-        automation: automation_report_state(),
+        accessibility: scoped_state(accessibility_report_state, scope.accessibility),
+        screen_recording: scoped_state(screen_recording_report_state, scope.screen_recording),
+        automation: scoped_state(automation_report_state, scope.automation),
     };
     deadline.ensure_remaining()?;
     Ok(report)
+}
+
+pub(crate) fn report(deadline: Deadline) -> Result<PermissionReport, AdapterError> {
+    report_for(PermissionScope::ALL, deadline)
+}
+
+fn scoped_state(probe: fn() -> PermissionState, wanted: bool) -> PermissionState {
+    match wanted {
+        true => probe(),
+        false => PermissionState::Unknown,
+    }
 }
 
 pub(crate) fn request_report(deadline: Deadline) -> Result<PermissionReport, AdapterError> {

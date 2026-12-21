@@ -230,7 +230,7 @@ fn a_wayland_display_with_no_attested_peer_owns_nothing() {
         manager: std::cell::OnceCell::new(),
         deadline: Deadline::after(1_000).expect("a deadline"),
     };
-    assert!(!owner.is_owner(std::process::id()).unwrap());
+    assert!(owner.is_owner(std::process::id()).is_err());
     assert!(!owner.names_owner());
 }
 

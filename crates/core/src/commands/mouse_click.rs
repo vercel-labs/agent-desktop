@@ -56,7 +56,7 @@ pub fn execute(
     let _cursor = crate::cursor_overlay::hold_cursor(context, deadline);
     let lease = crate::commands::helpers::acquire_interaction_lease(adapter)?;
     let result = crate::cursor_overlay::dispatch_mouse_event_with_cursor(
-        adapter, context, event, true, &lease,
+        adapter, context, event, true, None, &lease,
     );
     operation_response(
         &result?,

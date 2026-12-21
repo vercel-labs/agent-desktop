@@ -101,6 +101,7 @@ fn candidate_read(
             stats: &mut stats,
             usage: &mut usage,
             requirements,
+            value_mode: crate::tree::properties::node_attribute_names::ValueReadMode::RoleFiltered,
             deadline,
             child_plan: crate::tree::query::child_read_plan::ChildReadPlan::boundary_aware(
                 0,

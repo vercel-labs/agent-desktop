@@ -13,14 +13,14 @@ fn text_of(field: &Field<String>) -> Option<String> {
 }
 
 fn slot_of<T>(field: &Field<T>) -> SlotStatus {
-    NameSlotStatus::uncertain_if(field.is_failed())
+    NameSlotStatus::uncertain_if(field.is_unread())
 }
 
 fn label_slot(name: &Field<String>, label: &LabelOutcome) -> SlotStatus {
     if name.non_blank().is_some() {
         return SlotStatus::Suppressed;
     }
-    if name.is_failed() {
+    if name.is_unread() {
         return SlotStatus::Uncertain;
     }
     match label {
@@ -44,7 +44,7 @@ fn description_of(
                 slot_of(&properties.description),
             ),
         },
-        Field::Absent | Field::Failed(_) => (None, SlotStatus::Uncertain),
+        Field::Absent | Field::NotRequested | Field::Failed(_) => (None, SlotStatus::Uncertain),
     }
 }
 
@@ -161,7 +161,9 @@ fn carries_a_toolkit_marker(attributes: &AttributeRead) -> bool {
 fn description_as_placeholder(properties: &NodeProperties, role: &Field<u32>) -> PlaceholderRead {
     let text_input = match role {
         Field::Present(number) => is_text_input(*number),
-        Field::Absent | Field::Failed(_) => return PlaceholderRead::Uncertain,
+        Field::Absent | Field::NotRequested | Field::Failed(_) => {
+            return PlaceholderRead::Uncertain;
+        }
     };
     if !text_input {
         return PlaceholderRead::Absent;
@@ -169,7 +171,7 @@ fn description_as_placeholder(properties: &NodeProperties, role: &Field<u32>) ->
     if let Some(text) = properties.description.non_blank() {
         return PlaceholderRead::Description(text.clone());
     }
-    if properties.description.is_failed() {
+    if properties.description.is_unread() {
         PlaceholderRead::Uncertain
     } else {
         PlaceholderRead::Absent
@@ -186,7 +188,7 @@ pub(crate) fn read_placeholder(
     role: &Field<u32>,
     attributes: &AttributeRead,
 ) -> PlaceholderRead {
-    if attributes.is_failed() {
+    if attributes.is_unread() {
         return PlaceholderRead::Uncertain;
     }
     for key in ["placeholder", "placeholder-text"] {

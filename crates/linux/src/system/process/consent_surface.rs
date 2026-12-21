@@ -206,7 +206,7 @@ fn any_frame_showing<'a>(frames: impl IntoIterator<Item = &'a Field<Vec<u32>>>) 
         match states {
             Field::Present(words) if StateBits::new(words).has(SHOWING) => return Some(true),
             Field::Present(_) => {}
-            Field::Absent | Field::Failed(_) => unknown = true,
+            Field::Absent | Field::NotRequested | Field::Failed(_) => unknown = true,
         }
     }
     if unknown { None } else { Some(false) }

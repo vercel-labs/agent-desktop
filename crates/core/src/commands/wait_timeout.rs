@@ -80,8 +80,8 @@ fn timeout_err(message: String, mut details: Value) -> Result<Value, AppError> {
 }
 
 pub(crate) fn element(
-    ref_id: String,
-    predicate: wait_predicate::ElementPredicate,
+    ref_id: &str,
+    predicate: &wait_predicate::ElementPredicate,
     timeout_ms: u64,
     last_observed: Value,
 ) -> Result<Value, AppError> {

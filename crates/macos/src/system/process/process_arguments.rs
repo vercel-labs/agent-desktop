@@ -4,7 +4,6 @@ use agent_desktop_core::{AdapterError, Deadline, ErrorCode};
 use std::mem::size_of;
 
 pub(crate) const PROC_ALL_PIDS: u32 = 1;
-pub(crate) const PROC_UID_ONLY: u32 = 4;
 
 /// Calls `visit` with the pid and launch command (`argv[0]`, the value `ps -o comm` prints) of
 /// every process whose arguments are readable. Processes that exit during the walk, zombies and

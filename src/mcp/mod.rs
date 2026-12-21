@@ -32,8 +32,8 @@ desktop_skills_get with name \"desktop\" first for the observe-act loop, and wit
 --app Finder` is desktop_snapshot with {\"app\": \"Finder\"}, and the input schema replaces \
 --help. Global flags (--session, --agent-id, --headed, --wait-for, --trace) are fixed \
 by how this server was started and cannot be passed per call, except that a tool with a headed \
-argument takes headed: true; desktop_sandbox_exec gets none of \
-them, so put the guest command's flags in its args. Refs such as @s8f3k2p9:e1 come from \
+argument takes headed: true. A --read-only server always runs calls headless. \
+desktop_sandbox_exec gets none of them, so put the guest command's flags in its args. Refs such as @s8f3k2p9:e1 come from \
 desktop_snapshot and go stale when the UI changes: on STALE_REF or AMBIGUOUS_TARGET, snapshot \
 again. Repeat an action only when its disposition.retry is \"safe\".";
 
@@ -247,7 +247,12 @@ impl Server {
                 "{name} would change something, and this server is read-only"
             )));
         }
-        let globals = self.session.globals(tool, &self.globals);
+        let globals = call::interaction_globals(
+            self.session.globals(tool, &self.globals),
+            self.read_only,
+            self.compact,
+            name,
+        );
         let result = call::call(tool, &arguments, &globals, &self.calls, id);
         if let Some(id) = self.session.observe(tool, &result["structuredContent"]) {
             bound_session::end_session(&id);

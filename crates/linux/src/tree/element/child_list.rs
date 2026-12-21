@@ -25,7 +25,7 @@ pub(crate) fn exceeds(count: &Field<i32>, limit: usize) -> Option<i32> {
         Field::Present(count) if usize::try_from(*count).is_ok_and(|count| count > limit) => {
             Some(*count)
         }
-        Field::Present(_) | Field::Absent | Field::Failed(_) => None,
+        Field::Present(_) | Field::Absent | Field::NotRequested | Field::Failed(_) => None,
     }
 }
 
@@ -55,6 +55,10 @@ pub(crate) async fn list_children(
     match read_listing(connection, element, Liveness::Alive).await? {
         Field::Present(children) => Ok(children),
         Field::Absent => Ok(Vec::new()),
+        Field::NotRequested => Err(AdapterError::new(
+            ErrorCode::Internal,
+            "The children of the accessible object were not read",
+        )),
         Field::Failed(detail) => Err(AdapterError::new(
             ErrorCode::Internal,
             "The children of the accessible object could not be listed",
@@ -113,7 +117,7 @@ pub(crate) fn child_address_of(
         Field::Present((bus, path)) if !is_null_object(&bus, path.as_str()) => {
             Some((bus, path.to_string()))
         }
-        Field::Present(_) | Field::Absent | Field::Failed(_) => None,
+        Field::Present(_) | Field::Absent | Field::NotRequested | Field::Failed(_) => None,
     })
 }
 

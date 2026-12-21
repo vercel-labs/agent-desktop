@@ -6,6 +6,8 @@ use core_foundation::{
     base::TCFType,
     data::{CFData, CFDataRef},
 };
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::{CStr, c_void};
 use std::sync::OnceLock;
 
@@ -31,8 +33,62 @@ struct Symbols {
     resolve: TokenResolve,
 }
 
+thread_local! {
+    static OBSERVED_PROCESSES: RefCell<Option<HashMap<i32, Option<ProcessIdentity>>>> =
+        const { RefCell::new(None) };
+}
+
+/// The process-instance lookups of one observation. A walk visits many elements
+/// of the same process, and every token capture would otherwise ask libproc for
+/// that identity twice; inside this scope the answer is read once per pid and
+/// reused for the rest of the walk. Outside it no answer is kept, so a capture
+/// made on its own reads the process as it always did.
+pub(crate) struct ObservedProcesses {
+    previous: Option<HashMap<i32, Option<ProcessIdentity>>>,
+}
+
+impl ObservedProcesses {
+    pub(crate) fn open() -> Self {
+        let previous = OBSERVED_PROCESSES.with(|slot| slot.borrow_mut().replace(HashMap::new()));
+        Self { previous }
+    }
+}
+
+impl Drop for ObservedProcesses {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        OBSERVED_PROCESSES.with(|slot| *slot.borrow_mut() = previous);
+    }
+}
+
+/// The instance of `pid` this observation has already confirmed, or the first
+/// read of it. A pid that is gone, or whose launch time no longer matches the
+/// instance that was asked for, has no identity to name.
+fn observed_process(pid: i32) -> Result<Option<ProcessIdentity>, AdapterError> {
+    let cached = OBSERVED_PROCESSES.with(|slot| {
+        let cache = slot.borrow();
+        cache.as_ref().and_then(|cache| cache.get(&pid).copied())
+    });
+    if let Some(cached) = cached {
+        return Ok(cached);
+    }
+    let owner = match ProcessIdentity::capture(pid)? {
+        Some(owner) if owner.still_matches()? => Some(owner),
+        _ => None,
+    };
+    OBSERVED_PROCESSES.with(|slot| {
+        if let Some(cache) = slot.borrow_mut().as_mut() {
+            cache.insert(pid, owner);
+        }
+    });
+    Ok(owner)
+}
+
 /// Saves the element token with its owning process instance. A hosted control
-/// can belong to a different process from the app whose tree contains it.
+/// can belong to a different process from the app whose tree contains it, so
+/// the identity is read from the element rather than assumed. Callers that reach
+/// an element without asking for identifier evidence have no use for a token and
+/// skip this entirely.
 pub(crate) fn capture(
     element: &AXElement,
     deadline: Deadline,
@@ -47,7 +103,7 @@ pub(crate) fn capture(
     };
     let pid = crate::tree::properties::ax_ipc::pid(element, deadline)
         .map_err(|error| crate::tree::surface_read::map_error("AXPid", error))?;
-    let Some(owner) = ProcessIdentity::capture(pid)? else {
+    let Some(owner) = observed_process(pid)? else {
         return Ok(None);
     };
     let data = unsafe { (symbols.create)(element.0) };
@@ -55,9 +111,6 @@ pub(crate) fn capture(
         return Ok(None);
     }
     let data = unsafe { CFData::wrap_under_create_rule(data) };
-    if !owner.still_matches()? {
-        return Ok(None);
-    }
     let owner =
         agent_desktop_core::ProcessIdentity::new(process_identity::from_pid_t(pid)?, owner.token());
     Ok(Some(RetainedToken::encode(&owner, data.bytes())))

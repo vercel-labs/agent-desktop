@@ -40,6 +40,10 @@ fn main() -> ExitCode {
 }
 
 fn run_command() -> ExitCode {
+    #[cfg(target_os = "windows")]
+    let _ = agent_desktop_core::install_private_file_ops(Box::new(
+        agent_desktop_windows::WindowsPrivateFile,
+    ));
     if let Some(result) = build_adapter().run_cursor_overlay_child() {
         return if result.is_ok() {
             ExitCode::SUCCESS
@@ -55,8 +59,6 @@ fn run_command() -> ExitCode {
     if let Some(exit_code) = agent_desktop_macos::permission_guide_from_env() {
         return ExitCode::from(exit_code);
     }
-    #[cfg(target_os = "macos")]
-    agent_desktop_macos::stop_legacy_command_hosts();
     run()
 }
 
@@ -76,11 +78,6 @@ fn run_permission_prompt_helper() -> Option<ExitCode> {
 }
 
 fn run() -> ExitCode {
-    #[cfg(target_os = "windows")]
-    let _ = agent_desktop_core::install_private_file_ops(Box::new(
-        agent_desktop_windows::WindowsPrivateFile,
-    ));
-
     let matches = match root_command().try_get_matches() {
         Ok(matches) => matches,
         Err(e) => return report_parse_failure(e),
@@ -276,11 +273,16 @@ fn execute_with_adapter(
 
     let adapter = build_adapter();
     let adapter: &dyn agent_desktop_core::PlatformAdapter = &adapter;
-    let report = command_policy::admit(&cmd, || {
+    let command_policy::Admission { report, batch } = command_policy::admit(&cmd, |scope| {
+        let scope = command_policy::debug_scope(scope, debug.debug);
         deadline
             .map_or_else(agent_desktop_core::Deadline::standard, Ok)
             .map_err(AppError::from)
-            .and_then(|deadline| adapter.permission_report(deadline).map_err(AppError::from))
+            .and_then(|deadline| {
+                adapter
+                    .permission_report_for(scope, deadline)
+                    .map_err(AppError::from)
+            })
             .map_err(pre_dispatch_error)
     })?;
     command_policy::preflight_context(&cmd, context)?;
@@ -306,7 +308,7 @@ fn execute_with_adapter(
     if let Some(deadline) = deadline.filter(|deadline| deadline.is_expired()) {
         return Err(pre_dispatch_error(deadline.timeout_error().into()));
     }
-    let mut result = dispatch::dispatch(cmd, adapter, &report, context);
+    let mut result = dispatch::dispatch_with_batch(cmd, batch, adapter, &report, context);
     if let Some(capture) = capture {
         capture.finish(&mut result, adapter, context);
     }

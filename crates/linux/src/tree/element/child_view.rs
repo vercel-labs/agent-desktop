@@ -45,7 +45,7 @@ pub(in crate::tree) struct ChildView {
 impl ChildView {
     pub(in crate::tree) fn not_requested() -> Self {
         Self {
-            children: Field::Failed("field not requested".to_owned()),
+            children: Field::NotRequested,
             slots: None,
         }
     }
@@ -61,7 +61,7 @@ pub(in crate::tree) async fn child_count_of(
 ) -> Result<Field<i32>, AdapterError> {
     match &properties.child_count {
         Field::Present(count) => Ok(Field::Present(*count)),
-        Field::Absent | Field::Failed(_) => {
+        Field::Absent | Field::NotRequested | Field::Failed(_) => {
             get_one(connection, element, CHILD_COUNT, count_value, liveness).await
         }
     }
@@ -126,12 +126,12 @@ pub(in crate::tree) async fn read_level_children(
             }),
         });
     }
-    let unknown = Field::Failed("interfaces not read".to_owned());
+    let not_requested = Field::NotRequested;
     read_child_view(
         connection,
         element,
         count,
-        &unknown,
+        &not_requested,
         CHILD_LIST_LIMIT,
         liveness,
     )
@@ -157,12 +157,12 @@ pub(crate) async fn presented_children(
         Liveness::Alive,
     )
     .await?;
-    let unknown = Field::Failed("interfaces not read".to_owned());
+    let not_requested = Field::NotRequested;
     let view = read_child_view(
         connection,
         element,
         &count,
-        &unknown,
+        &not_requested,
         CHILD_LIST_LIMIT,
         Liveness::Alive,
     )
@@ -175,6 +175,10 @@ pub(crate) async fn presented_children(
             Ok((children, whole))
         }
         Field::Absent => Ok((Vec::new(), true)),
+        Field::NotRequested => Err(AdapterError::new(
+            agent_desktop_core::ErrorCode::Internal,
+            "The children of the accessible object were not read",
+        )),
         Field::Failed(detail) => Err(AdapterError::new(
             agent_desktop_core::ErrorCode::Internal,
             "The children of the accessible object could not be listed",
@@ -240,7 +244,7 @@ async fn interface_names(
     Ok(
         match read_interfaces(connection, element, liveness).await? {
             Field::Present(names) => names,
-            Field::Absent | Field::Failed(_) => Vec::new(),
+            Field::Absent | Field::NotRequested | Field::Failed(_) => Vec::new(),
         },
     )
 }

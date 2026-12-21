@@ -27,6 +27,7 @@ pub(crate) mod operation_report_build;
 pub(crate) mod operation_report_dispatch;
 pub(crate) mod operation_target;
 pub mod permission_report;
+pub use permission_report::PermissionScope;
 pub mod permission_state;
 pub(crate) mod process_id;
 pub(crate) mod process_identity;

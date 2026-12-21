@@ -11,7 +11,7 @@ pub(crate) use crate::tree::roles::INTERACTIVE_ROLES;
 
 pub(crate) fn ref_entry_from_node(
     node: &AccessibilityNode,
-    source: &crate::refs::ref_alloc_source::RefAllocSource<'_>,
+    source: &crate::refs::ref_alloc_config::RefAllocSource<'_>,
     root_ref: Option<String>,
     path: &[usize],
 ) -> RefEntry {
@@ -276,7 +276,7 @@ impl<'a> AllocationPlan<'a> {
 
 fn skeleton_anchor_entry(
     node: &AccessibilityNode,
-    source: &crate::refs::ref_alloc_source::RefAllocSource<'_>,
+    source: &crate::refs::ref_alloc_config::RefAllocSource<'_>,
     path: &[usize],
 ) -> RefEntry {
     let mut entry = ref_entry_from_node(node, source, None, path);
@@ -378,9 +378,9 @@ fn allocate_observed_ref(
     entry: RefEntry,
 ) -> Result<Option<String>, crate::AppError> {
     match refmap.try_allocate_observed(entry)? {
-        crate::refs::ref_allocation::RefAllocation::Allocated(ref_id) => Ok(Some(ref_id)),
-        crate::refs::ref_allocation::RefAllocation::SkippedInvalidRole
-        | crate::refs::ref_allocation::RefAllocation::SkippedInvalidEntry => Ok(None),
+        crate::refs::ref_alloc_config::RefAllocation::Allocated(ref_id) => Ok(Some(ref_id)),
+        crate::refs::ref_alloc_config::RefAllocation::SkippedInvalidRole
+        | crate::refs::ref_alloc_config::RefAllocation::SkippedInvalidEntry => Ok(None),
     }
 }
 

@@ -19,11 +19,11 @@ pub(crate) enum RootRead {
 }
 
 /// Whether a frame was read without the fields that decide if it is a window,
-/// which one failed read leaves unanswered and not absent.
+/// which a failed or an unrequested read leaves unanswered and not absent.
 fn is_unclassified(node: &RawNode) -> bool {
-    node.traits.role.is_failed()
-        || node.traits.interfaces.is_failed()
-        || node.traits.states.is_failed()
+    node.traits.role.is_unread()
+        || node.traits.interfaces.is_unread()
+        || node.traits.states.is_unread()
 }
 
 /// Whether a failed read says the object or its application left, which is an

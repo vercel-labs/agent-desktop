@@ -127,6 +127,7 @@ fn read_property<T>(
     Ok(match field(deserialize::<OwnedValue>(reply), liveness)? {
         Field::Present(value) => convert(&value),
         Field::Absent => Field::Absent,
+        Field::NotRequested => Field::NotRequested,
         Field::Failed(detail) => Field::Failed(detail),
     })
 }
@@ -145,6 +146,7 @@ pub(in crate::tree) async fn get_one<T>(
     Ok(match read {
         Field::Present(value) => convert(&value),
         Field::Absent => Field::Failed(format!("Properties.Get({key}) failed")),
+        Field::NotRequested => Field::NotRequested,
         Field::Failed(detail) => Field::Failed(format!("Properties.Get({key}) failed: {detail}")),
     })
 }
@@ -172,7 +174,7 @@ where
 {
     match reply {
         Some(reply) => field(deserialize(reply), liveness),
-        None => Ok(Field::Failed("field not requested".to_owned())),
+        None => Ok(Field::NotRequested),
     }
 }
 
@@ -213,7 +215,7 @@ pub(crate) async fn read_node_limited(
     let (first, second) = join(
         join4(
             async {
-                if purpose.identity() || purpose == ReadPurpose::Actions {
+                if purpose.identity() {
                     Some(
                         join4(
                             call(
@@ -283,7 +285,7 @@ pub(crate) async fn read_node_limited(
             grid: GridRead::default(),
         },
         None => {
-            let mut properties = NodeProperties::failed("field not requested");
+            let mut properties = NodeProperties::not_requested();
             if matches!(purpose, ReadPurpose::Frame | ReadPurpose::Structure) {
                 properties.name =
                     get_one(connection, element, NAME, string_value, liveness).await?;
@@ -293,7 +295,7 @@ pub(crate) async fn read_node_limited(
     };
     let interfaces = match interfaces {
         Some(read) => field(read, liveness)?,
-        None => Field::Failed("field not requested".to_owned()),
+        None => Field::NotRequested,
     };
     let (extents, actions, view, facts) = join4(
         async {
@@ -305,14 +307,14 @@ pub(crate) async fn read_node_limited(
                     screen
                 })
             } else {
-                Ok(Field::Failed("field not requested".to_owned()))
+                Ok(Field::NotRequested)
             }
         },
         async {
             if purpose.actions() {
                 read_actions(connection, element, &interfaces, liveness).await
             } else {
-                Ok(Field::Failed("field not requested".to_owned()))
+                Ok(Field::NotRequested)
             }
         },
         async {

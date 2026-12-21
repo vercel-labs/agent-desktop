@@ -1,6 +1,6 @@
 use agent_desktop_core::{
     AdapterError, ClipboardContent, ClipboardFormat, Deadline, DragParams, InputOps,
-    InteractionLease, InteractionPolicy, KeyCombo, MouseEvent, OperationReport,
+    InteractionLease, InteractionPolicy, MouseEvent, OperationReport,
 };
 
 use crate::system::SharedBus;
@@ -114,10 +114,6 @@ impl InputOps for LinuxAdapter {
         lease: &InteractionLease,
     ) -> Result<OperationReport, AdapterError> {
         crate::input::deliver::drag(&SessionCapabilities::current(), &params, lease)
-    }
-
-    fn key_event(&self, _: &KeyCombo, _: bool, _: &InteractionLease) -> Result<(), AdapterError> {
-        Err(crate::input::deliver::reject_standalone("key-down/key-up"))
     }
 
     fn get_clipboard_content(

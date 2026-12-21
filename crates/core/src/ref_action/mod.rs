@@ -71,6 +71,23 @@ pub(crate) fn preflight_resolved(
     Ok(ref_action_actionability::preflight_from_report(&report))
 }
 
+/// Which dispatch attempt a delivery error belongs to.
+#[derive(Clone, Copy)]
+enum DispatchPhase {
+    Initial,
+    AfterScroll,
+}
+
+impl DispatchPhase {
+    /// Attributes a delivery error to the preparatory scroll that preceded it.
+    fn attribute_error(self, error: AppError) -> AppError {
+        match (self, error) {
+            (Self::AfterScroll, AppError::Adapter(error)) => note_scroll_if(true, error).into(),
+            (_, error) => error,
+        }
+    }
+}
+
 /// Dispatches the action and also returns the handle it landed on.
 pub(crate) fn dispatch_resolved_landing(
     target: RefActionContext<'_>,
@@ -87,12 +104,12 @@ pub(crate) fn dispatch_resolved_landing(
     crate::ref_action::ref_action_wait_support::trace_resolve_ok(target.context, target.ref_id);
     let proof_entry =
         (landing == RefLanding::Replacement).then(|| capture_proof_entry(target.entry));
-    let target = match proof_entry.as_ref() {
+    let mut target = match proof_entry.as_ref() {
         Some(entry) => target.with_entry(entry),
         None => target,
     };
     let initial_target = ResolvedRefAction::new(target, &handle);
-    let mut scrolled = false;
+    let mut phase = DispatchPhase::Initial;
     let mut recovered_proof_entry = None;
     let preflight = match stable_preflight(&initial_target, &request) {
         Ok(preflight) => preflight,
@@ -123,7 +140,7 @@ pub(crate) fn dispatch_resolved_landing(
                     .into());
                 }
             };
-            scrolled = true;
+            phase = DispatchPhase::AfterScroll;
             handle = match recovered {
                 Some(handle) => handle,
                 None => {
@@ -136,7 +153,7 @@ pub(crate) fn dispatch_resolved_landing(
                     handle
                 }
             };
-            let target = match recovered_proof_entry.as_ref() {
+            target = match recovered_proof_entry.as_ref() {
                 Some(entry) => target.with_entry(entry),
                 None => target,
             };
@@ -151,10 +168,6 @@ pub(crate) fn dispatch_resolved_landing(
     request = request
         .with_verified_point(preflight.verified_point.clone())
         .with_expected_process(expected_process.clone());
-    let target = match recovered_proof_entry.as_ref() {
-        Some(entry) => target.with_entry(entry),
-        None => target,
-    };
     let final_target = ResolvedRefAction::new(target, &handle);
     final_target.context.trace_lazy(
         "action.dispatch.start",
@@ -171,14 +184,8 @@ pub(crate) fn dispatch_resolved_landing(
     if presentation::after_text_entry(&final_target, &presentation_action, &dispatch_result) {
         preflight.presentation_bounds = None;
     }
-    presentation::after_dispatch(
-        final_target.adapter,
-        final_target.context,
-        &preflight,
-        ripples,
-        &dispatch_result,
-    );
-    let mut result = dispatch_result.map_err(|error| note_scroll_if(scrolled, error))?;
+    presentation::after_dispatch(&final_target, &preflight, ripples, &dispatch_result);
+    let mut result = dispatch_result.map_err(|error| phase.attribute_error(error.into()))?;
     landing.note_in(&mut result.details);
     final_target
         .context
@@ -334,10 +341,8 @@ fn check_actionability_with_trace(
     Ok(ref_action_actionability::preflight_from_report(&report))
 }
 
-/// Builds a stable, non-sensitive trace label from a `RefEntry`. The label
-/// is derived from role and path indices only — no content fields — so it is
-/// safe to emit in the `"ref"` trace key without redaction risk. Path indices
-/// are deterministic within a snapshot but carry no secret information.
+/// A stable, non-sensitive trace label for a `RefEntry`: role and path indices
+/// only, never content fields.
 fn ref_label_from_entry(entry: &RefEntry) -> String {
     if entry.scope.path.is_empty() {
         return format!("<{}>", entry.identity.role);
@@ -346,15 +351,8 @@ fn ref_label_from_entry(entry: &RefEntry) -> String {
     format!("<{}/{}>", entry.identity.role, indices.join("/"))
 }
 
-/// Executes a pre-resolved ref-action entry using the provided `context` for
-/// session identity and trace emission. Prefer this over `execute_entry` when
-/// a real `CommandContext` is available (e.g. from `AdAdapter::command_context`
-/// in the FFI layer), so that trace events carry the correct session id.
-///
-/// Trace records use a role/path-derived label for the `"ref"` field so that
-/// FFI call-site events are distinguishable in multi-element trace logs. The
-/// label never includes content fields (name, value, text) that are subject to
-/// redaction.
+/// Executes a pre-resolved ref-action entry with the caller's `context`, so
+/// trace events carry the right session id and a role/path label for the ref.
 pub fn execute_entry_with_context(
     adapter: &dyn PlatformAdapter,
     entry: &RefEntry,
@@ -373,9 +371,7 @@ pub fn execute_entry_with_context(
     )
 }
 
-/// Executes a pre-resolved ref-action entry with a default (no-session,
-/// no-trace) `CommandContext`. Existing callers outside the FFI layer that do
-/// not have a live session context continue to use this entry point unchanged.
+/// Executes a pre-resolved ref-action entry with a default no-session context.
 pub fn execute_entry(
     adapter: &dyn PlatformAdapter,
     entry: &RefEntry,

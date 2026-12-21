@@ -1,5 +1,6 @@
 use super::surface_window_tests::{SurfaceAdapter, app_window};
 use super::*;
+use crate::WindowInfo;
 
 fn menu_options() -> TreeOptions {
     TreeOptions {

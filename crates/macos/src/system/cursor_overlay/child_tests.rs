@@ -313,3 +313,45 @@ fn travel_after_a_successful_drag_animates_from_the_drag_destination() {
         Some(&new_destination)
     );
 }
+
+#[test]
+fn a_hide_leaves_a_rested_overlay_off_screen() {
+    let mut state = state(None);
+    state.rest.rest();
+    handle(&CursorOverlayControl::hide("run-1".into()), &mut state).unwrap();
+    assert_eq!(
+        state.rest.visibility(),
+        agent_desktop_core::OverlayVisibility::Resting,
+        "a hide does not bring a rested overlay back"
+    );
+}
+
+#[test]
+fn a_hide_leaves_a_visible_overlay_where_it_is() {
+    let mut state = state(None);
+    handle(&CursorOverlayControl::hide("run-1".into()), &mut state).unwrap();
+    assert_eq!(
+        state.rest.visibility(),
+        agent_desktop_core::OverlayVisibility::Visible
+    );
+}
+
+#[test]
+fn a_show_brings_a_drag_hidden_overlay_back() {
+    let mut state = state(Some(Point { x: 4.0, y: 5.0 }));
+    state.dragging = true;
+    handle(&CursorOverlayControl::hide("run-1".into()), &mut state).unwrap();
+    assert_eq!(
+        state.rest.visibility(),
+        agent_desktop_core::OverlayVisibility::Hidden
+    );
+    assert!(
+        state.at.is_none(),
+        "a cancelled drag forgets the point it grabbed"
+    );
+    handle(&CursorOverlayControl::show("run-1".into()), &mut state).unwrap();
+    assert_eq!(
+        state.rest.visibility(),
+        agent_desktop_core::OverlayVisibility::Visible
+    );
+}

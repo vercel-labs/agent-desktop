@@ -57,15 +57,15 @@ impl RefMap {
     pub(crate) fn try_allocate_observed(
         &mut self,
         entry: RefEntry,
-    ) -> Result<crate::refs::ref_allocation::RefAllocation, AppError> {
+    ) -> Result<crate::refs::ref_alloc_config::RefAllocation, AppError> {
         if !crate::Role::is_canonical(&entry.identity.role) || entry.identity.role == "unknown" {
-            return Ok(crate::refs::ref_allocation::RefAllocation::SkippedInvalidRole);
+            return Ok(crate::refs::ref_alloc_config::RefAllocation::SkippedInvalidRole);
         }
         if crate::refs::refs_validate::validate_ref_entry(&entry).is_err() {
-            return Ok(crate::refs::ref_allocation::RefAllocation::SkippedInvalidEntry);
+            return Ok(crate::refs::ref_alloc_config::RefAllocation::SkippedInvalidEntry);
         }
         self.allocate_validated(entry)
-            .map(crate::refs::ref_allocation::RefAllocation::Allocated)
+            .map(crate::refs::ref_alloc_config::RefAllocation::Allocated)
     }
 
     fn allocate_validated(&mut self, entry: RefEntry) -> Result<String, AppError> {
@@ -354,10 +354,6 @@ pub(crate) fn home_override_active() -> bool {
 pub(crate) mod identity_proof;
 pub mod ref_alloc;
 pub(crate) mod ref_alloc_config;
-pub(crate) mod ref_alloc_options;
-pub(crate) mod ref_alloc_scope;
-pub(crate) mod ref_alloc_source;
-pub(crate) mod ref_allocation;
 pub(crate) mod ref_capabilities;
 pub(crate) mod ref_capture_proof;
 pub(crate) mod ref_entry;

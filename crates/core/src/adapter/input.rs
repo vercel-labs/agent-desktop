@@ -1,6 +1,6 @@
 use crate::{
     AdapterError, ClipboardContent, ClipboardFormat, Deadline, DragParams, InteractionLease,
-    InteractionPolicy, KeyCombo, MouseEvent, OperationReport,
+    InteractionPolicy, MouseEvent, OperationReport,
 };
 
 /// `get_clipboard`/`set_clipboard` were removed pre-1.0 in favor of
@@ -46,15 +46,6 @@ pub trait InputOps: Send + Sync {
         _lease: &InteractionLease,
     ) -> Result<OperationReport, AdapterError> {
         Err(AdapterError::not_supported("mouse_click_for_window"))
-    }
-
-    fn key_event(
-        &self,
-        _combo: &KeyCombo,
-        _down: bool,
-        _lease: &InteractionLease,
-    ) -> Result<(), AdapterError> {
-        Err(AdapterError::not_supported("key_event"))
     }
 
     fn drag(

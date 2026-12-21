@@ -19,6 +19,7 @@ pub enum GetProperty {
     Bounds,
     Role,
     States,
+    Url,
 }
 
 pub fn execute(
@@ -65,6 +66,11 @@ pub fn execute(
                 None,
             )
         }
+        GetProperty::Url => (
+            "url",
+            json!(adapter.get_element_url(&handle, deadline)?),
+            None,
+        ),
     };
 
     let mut response = json!({ "property": prop_name, "ref": args.ref_id, "value": value });

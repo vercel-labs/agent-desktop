@@ -89,7 +89,7 @@ pub(crate) fn live_actions(evidence: &LocatorEvidence) -> Result<Vec<String>, Ad
 pub(crate) fn live_bounds(read: &ObservedRead) -> Option<Rect> {
     match &read.node.extents {
         Field::Present(extents) if !is_sentinel(*extents) => Some(Rect::from(*extents)),
-        Field::Present(_) | Field::Absent | Field::Failed(_) => None,
+        Field::Present(_) | Field::Absent | Field::NotRequested | Field::Failed(_) => None,
     }
 }
 

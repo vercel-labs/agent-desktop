@@ -22,7 +22,9 @@ const PARENT_COORDINATES: u32 = 2;
 
 /// `None` when the interface is advertised and its reads should go ahead.
 /// When the interface list itself could not be read, nothing is known about
-/// the interface, so the dependent field is a failure and not an absence.
+/// the interface, so the dependent field keeps that unknown as a failure and
+/// not an absence. A list the read never asked for leaves the field
+/// unrequested.
 pub(in crate::tree) fn skipped_without<T>(
     interfaces: &Field<Vec<String>>,
     name: &str,
@@ -30,6 +32,7 @@ pub(in crate::tree) fn skipped_without<T>(
     match interfaces {
         Field::Present(list) if list.iter().any(|entry| entry == name) => None,
         Field::Present(_) | Field::Absent => Some(Field::Absent),
+        Field::NotRequested => Some(Field::NotRequested),
         Field::Failed(detail) => Some(Field::Failed(format!(
             "interface list unavailable, {name} not checked: {detail}"
         ))),
@@ -182,6 +185,7 @@ where
         match read? {
             Field::Present(name) => names.push(name),
             Field::Absent => return Ok(Field::Absent),
+            Field::NotRequested => return Ok(Field::NotRequested),
             Field::Failed(detail) => return Ok(Field::Failed(detail)),
         }
     }
@@ -249,6 +253,7 @@ async fn read_indexed_actions(
             Err(error) => return Ok(Field::Failed(error.to_string())),
         },
         Field::Absent => return Ok(Field::Absent),
+        Field::NotRequested => return Ok(Field::NotRequested),
         Field::Failed(detail) => return Ok(Field::Failed(detail)),
     };
     bounded_names(
@@ -291,6 +296,7 @@ pub(in crate::tree) async fn read_actions(
                 .await?
             }
             Field::Absent => Field::Absent,
+            Field::NotRequested => Field::NotRequested,
             Field::Failed(detail) => {
                 match read_indexed_actions(connection, element, liveness).await? {
                     Field::Failed(_) => Field::Failed(detail),

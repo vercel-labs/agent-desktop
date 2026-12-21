@@ -136,6 +136,7 @@ fn stop_on_error_halts_after_first_failure() {
             {"command": "version", "args": {}}
         ])
         .to_string(),
+        from_stdin: false,
         stop_on_error: true,
         timeout_ms: 60_000,
     };

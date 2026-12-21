@@ -176,7 +176,7 @@ impl<'a> Inventory<'a> {
             };
             if node.traits.interfaces.present().is_none()
                 || node.traits.states.present().is_none()
-                || node.properties.name.is_failed()
+                || node.properties.name.is_unread()
             {
                 incomplete = true;
                 continue;

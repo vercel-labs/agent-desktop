@@ -23,13 +23,13 @@ fn drill_config<'a>(
 ) -> RefAllocConfig<'a> {
     RefAllocConfig {
         capture: None,
-        options: crate::refs::ref_alloc_options::RefAllocOptions {
+        options: crate::refs::ref_alloc_config::RefAllocOptions {
             include_bounds: false,
             interactive_only,
             compact,
             force_renderer_accessibility: false,
         },
-        source: crate::refs::ref_alloc_source::RefAllocSource {
+        source: crate::refs::ref_alloc_config::RefAllocSource {
             pid: crate::ProcessId::new(pid),
             app: source_app,
             window_id: None,
@@ -38,7 +38,7 @@ fn drill_config<'a>(
             process_instance: Some("test-instance"),
             surface: crate::adapter::SnapshotSurface::Window,
         },
-        scope: crate::refs::ref_alloc_scope::RefAllocScope {
+        scope: crate::refs::ref_alloc_config::RefAllocScope {
             root_ref_id: Some(root_ref_id),
             path_prefix: &[],
         },

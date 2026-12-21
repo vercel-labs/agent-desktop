@@ -139,7 +139,15 @@ pub fn execute(
         params.validate(deadline)?;
         Ok((from, to, lease, params))
     })?;
-    crate::cursor_overlay::submit_travel(adapter, context, from.point.clone(), &lease, false);
+    let from_owner = from.source_entry.as_ref().map(|entry| entry.process.pid);
+    let to_owner = to.source_entry.as_ref().map(|entry| entry.process.pid);
+    crate::cursor_overlay::submit_travel(
+        adapter,
+        context,
+        from.point.clone(),
+        &lease,
+        crate::CursorArrival::new(false, from_owner),
+    );
     let drag_tracking = crate::cursor_overlay::submit_drag(
         adapter,
         context,
@@ -157,15 +165,16 @@ pub fn execute(
             context,
             from.point.clone(),
             to.point.clone(),
+            to_owner,
         );
     } else if delivered {
-        crate::cursor_overlay::submit(
+        crate::cursor_overlay::submit_effect(
             adapter,
             context,
             to.point.clone(),
             None,
             false,
-            crate::CursorPhase::Effect,
+            to_owner,
         );
     } else {
         crate::cursor_overlay::cancel_drag(adapter, context);

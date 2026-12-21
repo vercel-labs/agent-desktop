@@ -56,6 +56,33 @@ fn a_leaf_keeps_the_read_its_enumeration_made() {
     assert_eq!(names[1].as_deref(), Some("leaf"));
 }
 
+/// A node at a depth boundary publishes a count of the children it did not
+/// walk, never the children themselves, so there is no row and cell pair for a
+/// second read to keep in step: the re-read is skipped rather than paid for and,
+/// when it would fault, allowed to discard a subtree that was never published.
+#[test]
+fn a_boundary_node_is_not_read_again() {
+    let (row, stale) = named(2, STALE);
+    let fake = FakeTree::default()
+        .with_children(1, &[row])
+        .reading(1, &stale)
+        .failing_to_refresh(1);
+
+    let outcome = walk(&fake, budget(0));
+
+    assert!(
+        outcome.failures.is_empty(),
+        "the boundary node's children are never published, so its second read has nothing to keep in step"
+    );
+    let (root, complete, _) = outcome
+        .tree
+        .into_accessibility_tree_partial()
+        .expect("a boundary walk projects");
+    assert!(complete);
+    assert!(root.children.is_empty());
+    assert_eq!(root.children_count, Some(1));
+}
+
 #[test]
 fn a_row_that_cannot_be_read_again_reports_the_fault_and_omits_stale_identity() {
     let (row, stale) = named(2, STALE);

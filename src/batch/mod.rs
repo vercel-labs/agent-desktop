@@ -19,8 +19,10 @@ use crate::{
 
 mod bounded_json;
 mod execution;
-mod preparation;
+pub(crate) mod preparation;
 mod result_entry;
+
+pub(crate) use preparation::{ParsedBatch, parse_and_validate, validate_entries};
 
 #[cfg(test)]
 #[path = "baseline_tests.rs"]
@@ -29,6 +31,10 @@ mod baseline_tests;
 #[cfg(test)]
 #[path = "open_system_surface_parity_tests.rs"]
 mod open_system_surface_parity_tests;
+
+#[cfg(test)]
+#[path = "preparation_tests.rs"]
+mod preparation_tests;
 
 #[cfg(test)]
 #[path = "wait_preflight_tests.rs"]
@@ -46,26 +52,6 @@ mod mouse_click_preflight_tests;
 #[path = "window_click_tests.rs"]
 mod window_click_tests;
 
-/// A batch asks the platform for a permission report only when some entry
-/// reads one. Input that does not parse asks for it, so the entry error
-/// still surfaces from the normal preparation path.
-pub(crate) fn any_entry_needs_permission_report(input: &str) -> bool {
-    let Ok(items) = agent_desktop_core::commands::batch::parse_commands(input) else {
-        return true;
-    };
-    items.into_iter().any(|item| {
-        parse_command(item).map_or(true, |command| {
-            crate::command_policy::requires_permission_report(&command)
-        })
-    })
-}
-
-/// Parses every entry and rejects malformed input before any platform state
-/// or permission report is read.
-pub(crate) fn validate_entries(input: &str) -> Result<(), AppError> {
-    preparation::validate_entries(input)
-}
-
 pub(crate) fn execute(
     args: BatchArgs,
     adapter: &dyn PlatformAdapter,
@@ -73,6 +59,18 @@ pub(crate) fn execute(
     context: &CommandContext,
 ) -> Result<Value, AppError> {
     execution::execute(args, adapter, permission_report, context)
+}
+
+/// Runs the entries a caller already parsed, so a CLI invocation reads its JSON
+/// once and the scope, the preflight, and the run share the same entries.
+pub(crate) fn execute_parsed(
+    args: BatchArgs,
+    parsed: ParsedBatch,
+    adapter: &dyn PlatformAdapter,
+    permission_report: &PermissionReport,
+    context: &CommandContext,
+) -> Result<Value, AppError> {
+    execution::execute_parsed(args, parsed, adapter, permission_report, context)
 }
 
 pub(crate) fn parse_command(item: BatchCommand) -> Result<Commands, AppError> {

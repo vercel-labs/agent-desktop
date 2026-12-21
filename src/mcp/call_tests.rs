@@ -112,3 +112,61 @@ fn a_failed_guest_keeps_its_output_and_reports_the_failure() {
     assert_eq!(result["content"][0]["text"], "boom\n");
     assert_eq!(result["isError"], true);
 }
+
+#[test]
+fn observation_only_notification_calls_parse_with_strict_headless_policy() {
+    use crate::cli::Cli;
+    use clap::Parser;
+
+    let calls = [
+        ("desktop_list_notifications", json!({})),
+        (
+            "desktop_wait",
+            json!({ "notification": true, "timeout": 1 }),
+        ),
+    ];
+    for (name, arguments) in calls {
+        for read_only in [false, true] {
+            for compact in [false, true] {
+                let name = if compact { "desktop_observe" } else { name };
+                let globals = interaction_globals(
+                    vec!["--headed".into(), "--session=abc".into()],
+                    read_only,
+                    compact,
+                    name,
+                );
+                assert!(globals.iter().any(|arg| arg == "--session=abc"));
+                let path = if arguments.get("notification").is_some() {
+                    &["wait"][..]
+                } else {
+                    &["list-notifications"][..]
+                };
+                let tool = tool_at(path);
+                let argv = tool
+                    .argv(arguments.as_object().expect("arguments"))
+                    .expect("argv");
+                let command = child_command(Path::new("agent-desktop"), &tool, argv, &globals);
+                let cli = Cli::try_parse_from(
+                    std::iter::once(command.get_program()).chain(command.get_args()),
+                )
+                .expect("child arguments parse");
+                assert_eq!(cli.interaction.headed, !read_only && !compact);
+            }
+        }
+    }
+}
+
+#[test]
+fn compact_actions_and_batches_keep_headed_and_other_globals() {
+    for name in ["desktop_act", "desktop_batch"] {
+        let globals = vec![
+            "--headed".into(),
+            "--session=abc".into(),
+            "--trace=/tmp/t".into(),
+        ];
+        assert_eq!(
+            interaction_globals(globals.clone(), false, true, name),
+            globals
+        );
+    }
+}

@@ -4,12 +4,11 @@ use crate::commands::close_app::{self, CloseAppArgs};
 use crate::commands::helpers::AppArgs;
 use crate::commands::key_down::{self, KeyDownArgs};
 use crate::commands::key_up::{self, KeyUpArgs};
-use crate::commands::mouse_down::{self, MouseDownArgs};
-use crate::commands::mouse_up::{self, MouseUpArgs};
+use crate::commands::mouse_hold::{self, MouseHold, MouseHoldArgs};
 use crate::commands::move_window::{self, MoveWindowArgs};
 use crate::commands::press::{self, PressArgs};
 use crate::commands::resize_window::{self, ResizeWindowArgs};
-use crate::commands::{maximize, minimize, restore};
+use crate::commands::window_op;
 use crate::context::CommandContext;
 use crate::{
     Action, ActionResult, ActionStep, AdapterError, AppError, AppInfo, Deadline, ErrorPayload,
@@ -138,9 +137,9 @@ fn window_commands_and_a_window_scoped_press_report_the_adapter_results() {
         "press": press::execute(press_args, &stub, &CommandContext::default()).unwrap(),
         "move": move_window::execute(move_args, &stub, crate::InteractionPolicy::headless()).unwrap(),
         "resize": resize_window::execute(resize_args, &stub, crate::InteractionPolicy::headless()).unwrap(),
-        "minimize": minimize::execute(app(), &stub, crate::InteractionPolicy::headless()).unwrap(),
-        "maximize": maximize::execute(app(), &stub, crate::InteractionPolicy::headless()).unwrap(),
-        "restore": restore::execute(app(), &stub, crate::InteractionPolicy::headless()).unwrap(),
+        "minimize": window_op::execute(app(), WindowOp::Minimize, &stub, crate::InteractionPolicy::headless()).unwrap(),
+        "maximize": window_op::execute(app(), WindowOp::Maximize, &stub, crate::InteractionPolicy::headless()).unwrap(),
+        "restore": window_op::execute(app(), WindowOp::Restore, &stub, crate::InteractionPolicy::headless()).unwrap(),
     });
 
     assert_golden(
@@ -179,13 +178,13 @@ fn close_app_reports_method_exit_evidence_and_refuses_a_protected_process() {
 #[test]
 fn held_input_commands_are_refused_with_an_atomic_replacement() {
     let headed = CommandContext::default().with_headed(true);
-    let mouse_down = MouseDownArgs {
+    let mouse_down = MouseHoldArgs {
         x: 1.0,
         y: 2.0,
         button: MouseButton::Left,
         modifiers: vec![],
     };
-    let mouse_up = MouseUpArgs {
+    let mouse_up = MouseHoldArgs {
         x: 1.0,
         y: 2.0,
         button: MouseButton::Right,
@@ -193,8 +192,8 @@ fn held_input_commands_are_refused_with_an_atomic_replacement() {
     };
 
     let data = json!({
-        "mouse_down": payload(mouse_down::execute(mouse_down, &NoopAdapter, &headed).unwrap_err()),
-        "mouse_up": payload(mouse_up::execute(mouse_up, &NoopAdapter, &headed).unwrap_err()),
+        "mouse_down": payload(mouse_hold::execute(mouse_down, MouseHold::Down, &NoopAdapter, &headed).unwrap_err()),
+        "mouse_up": payload(mouse_hold::execute(mouse_up, MouseHold::Up, &NoopAdapter, &headed).unwrap_err()),
         "key_down": payload(key_down::execute(KeyDownArgs { combo: "shift".into(), force: false }, &NoopAdapter).unwrap_err()),
         "key_up": payload(key_up::execute(KeyUpArgs { combo: "shift".into(), force: true }, &NoopAdapter).unwrap_err()),
     });

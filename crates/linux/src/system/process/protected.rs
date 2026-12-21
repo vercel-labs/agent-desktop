@@ -111,7 +111,7 @@ impl<'a> DisplayOwner<'a> {
 
     pub(in crate::system) fn is_owner(&self, pid: u32) -> Result<bool, AdapterError> {
         let inodes = match self.sockets.as_ref().map_err(Clone::clone)? {
-            SocketOwner::Peer(peer) => return Ok(*peer == Some(pid)),
+            SocketOwner::Peer(peer) => return peer.map(|peer| peer == pid).ok_or_else(unknown),
             SocketOwner::Inodes(inodes) => inodes,
         };
         if holds_any(pid, inodes)? {

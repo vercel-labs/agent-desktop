@@ -54,6 +54,12 @@ impl WindowCapture {
 /// read that fails or comes back incomplete keeps that shallow tree and proves
 /// nothing, rather than counting a narrower window or failing a capture whose
 /// shallow walk already succeeded.
+///
+/// An adapter that may record tokens answers `may_retain_element_tokens`, so the
+/// shallow walk runs first and the census follows only when a presented entry
+/// carries no token. An adapter that never records one cannot present a single
+/// tokened ref, so its census runs first and the shallow walk is only the
+/// fallback for a census that fails.
 pub(crate) fn capture_window(
     adapter: &dyn PlatformAdapter,
     opts: &TreeOptions,
@@ -64,7 +70,7 @@ pub(crate) fn capture_window(
     let depth = ObservationRequest::snapshot_logical_depth(opts);
     let shallow = depth < crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH;
     let mut unproven = None;
-    if shallow && !adapter.retains_element_tokens() {
+    if shallow && !adapter.may_retain_element_tokens() {
         let attempt = census_deadline(deadline);
         match whole_window(adapter, opts, window, attempt) {
             Ok(observed) => {
@@ -135,7 +141,7 @@ pub(crate) fn capture_application(
     let depth = ObservationRequest::snapshot_logical_depth(opts);
     let shallow = depth < crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH;
     let mut unproven = None;
-    if shallow && !adapter.retains_element_tokens() {
+    if shallow && !adapter.may_retain_element_tokens() {
         let attempt = census_deadline(deadline);
         match whole_application(adapter, opts, app, opts.surface, attempt) {
             Ok(observed) => {
@@ -265,13 +271,25 @@ fn observe_window(
 /// re-observed. A presentation whose selected entries all carry a token resolves
 /// through the tokens and keeps its single shallow walk.
 fn needs_whole_window(observed: &ObservedTree) -> bool {
-    if observed.is_exhaustive() {
+    if observed.is_exhaustive() || !carries_a_tokenless_node(observed) {
         return false;
     }
     let mut presented = observed.clone();
     presented
         .project_partial()
         .is_ok_and(|(presented, _, _)| crate::refs::ref_alloc::selects_tokenless_entry(&presented))
+}
+
+/// Whether any node this observation read carries no element token, which is
+/// the only identity a presentation entry without one can have. A tree where
+/// every node carries a token cannot present an entry the census would prove, so
+/// its capture skips the projection and the second walk that the check would
+/// otherwise cost.
+fn carries_a_tokenless_node(observed: &ObservedTree) -> bool {
+    observed
+        .nodes
+        .iter()
+        .any(|node| node.evidence.identifiers.element_token().is_none())
 }
 
 #[cfg(test)]

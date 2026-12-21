@@ -183,7 +183,7 @@ impl Fake {
                             };
                         }
                         let raw = self.raw(element);
-                        let unread = raw.children.is_failed();
+                        let unread = raw.children.is_unread();
                         let children = level_of(&raw, &self.pids, self.web_process).children;
                         let mut read = self.nodes[element.path()].read.clone();
                         read.node = raw;

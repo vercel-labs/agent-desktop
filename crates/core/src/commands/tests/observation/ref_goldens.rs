@@ -18,6 +18,7 @@ fn get_every_property(stub: &Stub, name: &str) -> Value {
         ("value", GetProperty::Value),
         ("bounds", GetProperty::Bounds),
         ("states", GetProperty::States),
+        ("url", GetProperty::Url),
     ] {
         let args = GetArgs {
             timeout_ms: None,

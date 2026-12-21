@@ -17,6 +17,8 @@ mod imp {
     use agent_desktop_core::{AdapterError, Deadline};
     use uiautomation::UIAutomation;
     use uiautomation::core::{UICacheRequest, UITreeWalker};
+    use uiautomation::types::UIProperty;
+    use uiautomation::variants::Value;
 
     /// Whether two proxies address the same element.
     ///
@@ -32,9 +34,42 @@ mod imp {
     /// publishes one, and otherwise the marker that sends the guard to
     /// [`same_element`].
     pub fn identity(node: &UIAElement) -> NodeKey {
-        match node.0.get_runtime_id() {
-            Ok(runtime_id) if !runtime_id.is_empty() => NodeKey::Runtime(runtime_id),
+        runtime_key(node.0.get_runtime_id().ok())
+    }
+
+    /// The same key, read from the walk cache when the element carries one.
+    ///
+    /// The runtime id is requested in the same cache request as the rest of the
+    /// walk set, so a batched walk reads the guard's key without a cross-process
+    /// call. A cache that answers with nothing is not evidence that the provider
+    /// publishes no runtime id - only a live read is - so the miss falls through
+    /// to it rather than reporting [`NodeKey::Unavailable`].
+    fn cached_identity(node: &UIAElement) -> NodeKey {
+        runtime_key(cached_runtime_id(node).or_else(|| node.0.get_runtime_id().ok()))
+    }
+
+    fn runtime_key(runtime_id: Option<Vec<i32>>) -> NodeKey {
+        match runtime_id {
+            Some(runtime_id) if !runtime_id.is_empty() => NodeKey::Runtime(runtime_id),
             _ => NodeKey::Unavailable,
+        }
+    }
+
+    /// The runtime id the walk cache carries, when the provider served one.
+    ///
+    /// UI Automation marshal a runtime id as an integer array, and the two
+    /// shapes such a cache entry reaches a client in - a `SAFEARRAY` and a plain
+    /// `VT_ARRAY` of `I4` - are both decoded. Any other shape is unread rather
+    /// than guessed at, which leaves the caller its live read.
+    fn cached_runtime_id(node: &UIAElement) -> Option<Vec<i32>> {
+        let variant = node
+            .0
+            .get_cached_property_value(UIProperty::RuntimeId)
+            .ok()?;
+        match variant.get_value().ok()? {
+            Value::SAFEARRAY(array) => array.try_into().ok(),
+            Value::ArrayI4(runtime_id) => Some(runtime_id),
+            _ => None,
         }
     }
 
@@ -63,8 +98,10 @@ mod imp {
             Self::for_root_reading(root, false)
         }
 
-        /// A source for a walk that resolves a saved ref (`identity_only`) or
-        /// publishes a snapshot. `ReadSet::for_walk` alone chooses the set.
+        /// A source for a walk that needs identity evidence only
+        /// (`identity_only`) or publishes a snapshot. `ReadSet::for_walk` alone
+        /// chooses the set; a saved-ref read and a locator whose requirements
+        /// ask for no geometry, states or actions both set the flag.
         pub fn for_root_reading(
             root: &UIAElement,
             identity_only: bool,
@@ -156,7 +193,10 @@ mod imp {
         }
 
         fn identity(&self, node: &UIAElement) -> NodeKey {
-            identity(node)
+            match &self.cache {
+                Some(_) => cached_identity(node),
+                None => identity(node),
+            }
         }
 
         fn same_element(&self, left: &UIAElement, right: &UIAElement) -> bool {
@@ -298,6 +338,10 @@ pub(crate) use imp::{identity, same_element};
 /// The cache policy is chosen once, from the root's provider class, and the
 /// root is prefetched to match it, so the whole walk reads through one
 /// consistent mechanism.
+///
+/// `identity_only` names a walk whose caller needs identity evidence alone: it
+/// reads `ReadSet::Identity` and skips the minimized-owner question, which can
+/// only stamp a state such a walk never resolves.
 pub fn walk_uia_subtree(
     root: &UIAElement,
     root_source: &ObservationRoot<'_>,

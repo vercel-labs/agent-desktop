@@ -199,6 +199,7 @@ fn batch_entries_settle_their_failures_by_their_own_command() {
     let output = crate::batch::execute(
         BatchArgs {
             commands_json: commands.to_string(),
+            from_stdin: false,
             stop_on_error: false,
             timeout_ms: 60_000,
         },

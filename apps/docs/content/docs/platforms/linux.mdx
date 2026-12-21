@@ -125,6 +125,27 @@ A node whose `GetActions` does not answer within 300 ms is read by index from `N
 
 To drive the web contents with agent-browser instead, launch the app with `--cdp`; see [Chromium and Electron apps](/desktop/guides/chromium-and-electron). GTK apps nest deeply with unnamed `group` wrappers that `-i --compact` keeps; read past them, or let a skeleton find the drill targets. Electron native dialogs are not on the AT-SPI tree.
 
+## The GNOME Shell extension
+
+A Wayland client cannot read where any window sits. On GNOME, the agent-desktop GNOME Shell extension runs inside the shell, where the compositor knows every window. This version of agent-desktop only connects to it and reports its state in `status`; no command reads a window position from it yet.
+
+The extension's source is the folder `crates/linux/assets/gnome-shell-extension/agent-desktop@agent-browser` in the agent-desktop repository: one `extension.js` and one `metadata.json`, for GNOME Shell 46 to 50. Install it for your user, then log out and back in, because a Wayland session loads new extensions only at login:
+
+```bash
+git clone https://github.com/vercel-labs/agent-desktop
+gnome-extensions pack agent-desktop/crates/linux/assets/gnome-shell-extension/agent-desktop@agent-browser --out-dir /tmp/agent-desktop-extension
+gnome-extensions install --force /tmp/agent-desktop-extension/*.zip
+```
+
+After you log in again, enable it and check that agent-desktop sees it:
+
+```bash
+gnome-extensions enable agent-desktop@agent-browser
+agent-desktop status
+```
+
+`data.session.shell_extension` is `connected` when the extension answers. agent-desktop believes it only when the process that serves the Wayland display owns its bus name and it speaks the same protocol version. Another owner of the name or another version shows `degraded`, and agent-desktop then behaves as if the extension were absent. An answer that fails or is late shows `unavailable` for that call, and agent-desktop asks again on the next use. The extension changes nothing in the shell.
+
 ## Troubleshooting
 
 <table>

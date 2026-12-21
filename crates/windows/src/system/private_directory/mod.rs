@@ -279,7 +279,6 @@ pub(crate) fn pin_directory_no_follow(
 /// Shared with the interaction lease, which validates its lock directory by
 /// path before the lock is opened; the private-file walk pins every component
 /// itself and does not need this second answer.
-#[allow(dead_code)]
 pub(crate) fn validate_final_path(handle: &File, expected: &Path) -> std::io::Result<()> {
     let actual = win32_path::final_name(handle)?;
     let expected = win32_path::kernel_name(expected)?;

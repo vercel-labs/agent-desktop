@@ -271,6 +271,28 @@ impl InputOps for DisappearingWindowAdapter {}
 impl SystemOps for DisappearingWindowAdapter {}
 
 #[test]
+fn zero_timeout_gone_wait_observes_once_and_reports_the_missing_app() {
+    let _guard = HomeGuard::new();
+    let adapter = ErrorThenTreeAdapter::default();
+    let value = execute(
+        WaitSelectorInput {
+            timeout_ms: 0,
+            ..base_input("button:spinner", true)
+        },
+        &adapter,
+        &CommandContext::default(),
+    )
+    .expect("an app that is already gone satisfies a wait-for-gone with no time left");
+    assert_eq!(value["gone"], true);
+    assert_eq!(value["target_absent"], true);
+    assert_eq!(
+        adapter.calls.load(Ordering::SeqCst),
+        1,
+        "a zero-timeout wait reads the state once before it reports"
+    );
+}
+
+#[test]
 fn gone_wait_requires_window_absence_after_accessibility_disappears() {
     let _guard = HomeGuard::new();
     let _clock = crate::wait::deadline::VirtualClock::freeze();

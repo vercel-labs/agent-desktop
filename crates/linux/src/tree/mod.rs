@@ -23,9 +23,7 @@ pub(crate) use element::child_list::list_children;
 pub(crate) use element::child_view::presented_children;
 pub(crate) use element::{ChildAddress, RawNode};
 pub(crate) use hit_test::hit_test;
-pub(crate) use live_read::{
-    get_element_bounds, get_live_actions, get_live_element, get_live_state, get_live_value,
-};
+pub(crate) use live_read::{get_element_bounds, get_live_element, get_live_state, get_live_value};
 pub(crate) use observe::node_evidence::ObservedRead;
 pub(crate) use observe::observe_tree;
 pub(crate) use placement::extents::Extents;

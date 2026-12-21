@@ -89,6 +89,10 @@ pub fn execute(
         )?;
         Ok((resolved, lease))
     })?;
+    let owner = resolved
+        .source_entry
+        .as_ref()
+        .map(|entry| entry.process.pid);
     let result = crate::cursor_overlay::dispatch_mouse_event_with_cursor(
         adapter,
         context,
@@ -99,6 +103,7 @@ pub fn execute(
             modifiers: Vec::new(),
         },
         false,
+        owner,
         &lease,
     );
     let mut response = operation_response(

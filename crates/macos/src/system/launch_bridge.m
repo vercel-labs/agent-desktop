@@ -304,6 +304,21 @@ bool agent_desktop_open_application(
             if (url == nil) {
                 return true;
             }
+            if (documents.count > 0 && ![request[@"bundle_id"] boolValue]) {
+                NSString *path = [workspace fullPathForApplication:identifier]
+                    ?: applicationPathForDisplayName(identifier);
+                NSURL *installed = path == nil ? nil :
+                    [[NSURL fileURLWithPath:path] URLByResolvingSymlinksInPath];
+                if (installed == nil || ![installed isEqual:url]) {
+                    completeError(
+                        holder,
+                        @"The addressed application is not the installed application named by the request",
+                        9,
+                        0
+                    );
+                    return true;
+                }
+            }
         } else {
             if ([request[@"bundle_id"] boolValue]) {
                 url = [workspace URLForApplicationWithBundleIdentifier:identifier];

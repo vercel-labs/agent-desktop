@@ -1,7 +1,7 @@
 use super::super::golden::assert_golden;
 use crate::adapter::{ActionOps, InputOps, NativeHandle, ObservationOps, SystemOps};
-use crate::commands::click;
 use crate::commands::helpers::RefArgs;
+use crate::commands::ref_action_command;
 use crate::context::{CommandContext, WaitSelector};
 use crate::refs::refs_store::RefStore;
 use crate::refs::refs_test_support::HomeGuard;
@@ -84,7 +84,7 @@ fn click_ref(uncertain: bool, context: &CommandContext) -> Result<Value, crate::
         ref_id: format!("@{snapshot}:e1"),
         timeout_ms: None,
     };
-    click::execute(args, &ClickStub { uncertain }, context)
+    ref_action_command::execute(args, Action::Click, &ClickStub { uncertain }, context)
 }
 
 #[test]

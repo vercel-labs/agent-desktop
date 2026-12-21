@@ -230,11 +230,11 @@ pub(crate) fn resolve_owners(
     deadline: Deadline,
 ) -> Result<Vec<SnapshotOwner>, AppError> {
     if !adapter.is_application_surface(surface) {
-        return super::surface_windows(adapter, app_name, window_id, surface, deadline)
+        return surface_windows(adapter, app_name, window_id, surface, deadline)
             .map(|windows| windows.into_iter().map(SnapshotOwner::Window).collect());
     }
     let app = if let Some(window_id) = window_id {
-        match super::resolve_window(adapter, app_name, Some(window_id), deadline) {
+        match resolve_window(adapter, app_name, Some(window_id), deadline) {
             Ok(window) => {
                 crate::system::app_lookup::resolve_app_owning(&window, adapter, deadline)?
             }

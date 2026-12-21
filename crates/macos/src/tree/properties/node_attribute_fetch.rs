@@ -30,6 +30,7 @@ mod imp {
     pub(crate) fn fetch_node_attrs_with_status_for(
         element: &AXElement,
         requirements: EvidenceRequirements,
+        value_mode: crate::tree::properties::node_attribute_names::ValueReadMode,
         deadline: agent_desktop_core::Deadline,
         usage: &mut crate::tree::observation_usage::ObservationUsage,
     ) -> NodeAttributeRead {
@@ -163,6 +164,7 @@ mod imp {
             subrole.as_deref(),
             role_complete,
             subrole_complete,
+            value_mode,
         ) {
             batch_reads += 1;
             requested_count += 1;
@@ -170,56 +172,37 @@ mod imp {
                 deadline_exhausted = true;
                 status.record_slot_error(VALUE, accessibility_sys::kAXErrorCannotComplete);
             } else {
-                let value_mask =
-                    crate::tree::properties::node_attribute_status::attribute_bit(VALUE);
-                let (value_error, value_result) =
-                    copy_node_attribute_values(element, value_mask, deadline);
-                if value_error != kAXErrorSuccess || value_result.is_null() {
-                    if !value_result.is_null() {
-                        drop(created_cf_array(value_result));
-                    }
-                    status.record_slot_error(
-                        VALUE,
-                        if value_error == kAXErrorSuccess {
-                            kAXErrorFailure
+                let mut absent_value = false;
+                match read_value(element, deadline) {
+                    Ok(item) if node_attribute_decode::is_null(&item) => absent_value = true,
+                    Ok(item) => {
+                        if let Some(error) = node_attribute_decode::slot_error(&item) {
+                            status.record_native_slot_error(VALUE, error);
+                            absent_value = error == accessibility_sys::kAXErrorNoValue;
                         } else {
-                            value_error
-                        },
-                    );
-                } else if let Some(values) = created_cf_array(value_result) {
-                    let mut absent_value = false;
-                    match values.into_iter().next() {
-                        Some(item) if node_attribute_decode::is_null(&item) => absent_value = true,
-                        Some(item) => {
-                            if let Some(error) = node_attribute_decode::slot_error(&item) {
-                                status.record_native_slot_error(VALUE, error);
-                                absent_value = error == accessibility_sys::kAXErrorNoValue;
-                            } else {
-                                match node_attribute_decode::text(VALUE, &item, usage) {
-                                    Some(value) if value.complete => {
-                                        texts[VALUE] = Some(value.value)
-                                    }
-                                    Some(_) => status.record_truncated(VALUE),
-                                    None => status.record_slot_error(VALUE, kAXErrorFailure),
-                                }
+                            match node_attribute_decode::text(VALUE, &item, usage) {
+                                Some(value) if value.complete => texts[VALUE] = Some(value.value),
+                                Some(_) => status.record_truncated(VALUE),
+                                None => status.record_slot_error(VALUE, kAXErrorFailure),
                             }
                         }
-                        None => status.record_slot_error(VALUE, kAXErrorFailure),
                     }
-                    if absent_value
-                        && crate::tree::properties::empty_text::eligible(
-                            role.as_deref(),
-                            subrole.as_deref(),
-                        )
-                    {
-                        fallback_reads += 1;
-                        match crate::tree::properties::empty_text::read(element, deadline) {
-                            Ok(value) => texts[VALUE] = value,
-                            Err(error) => status.record_slot_error(VALUE, error),
-                        }
+                    Err(error) => {
+                        status.record_native_slot_error(VALUE, error);
+                        absent_value = error == accessibility_sys::kAXErrorNoValue;
                     }
-                } else {
-                    status.record_slot_error(VALUE, kAXErrorFailure);
+                }
+                if absent_value
+                    && crate::tree::properties::empty_text::eligible(
+                        role.as_deref(),
+                        subrole.as_deref(),
+                    )
+                {
+                    fallback_reads += 1;
+                    match crate::tree::properties::empty_text::read(element, deadline) {
+                        Ok(value) => texts[VALUE] = value,
+                        Err(error) => status.record_slot_error(VALUE, error),
+                    }
                 }
             }
         } else if requirements.value && (!role_complete || !subrole_complete) {
@@ -308,6 +291,38 @@ mod imp {
             },
             status,
         }
+    }
+
+    /// The element's own `AXValue`, read on its own. A one-attribute batch asks
+    /// the server for the same answer through a slower call, so the safe
+    /// post-role value read uses the single-attribute one.
+    fn read_value(
+        element: &AXElement,
+        deadline: agent_desktop_core::Deadline,
+    ) -> Result<core_foundation::base::CFType, i32> {
+        use accessibility_sys::kAXValueAttribute;
+        use core_foundation::{
+            base::{CFType, TCFType},
+            string::CFString,
+        };
+
+        let attribute = CFString::new(kAXValueAttribute);
+        let (error, value) = crate::tree::properties::ax_ipc::copy_attribute_value(
+            element,
+            attribute.as_concrete_TypeRef(),
+            deadline,
+        );
+        if error != kAXErrorSuccess || value.is_null() {
+            if !value.is_null() {
+                unsafe { core_foundation::base::CFRelease(value) };
+            }
+            return Err(if error == kAXErrorSuccess {
+                kAXErrorFailure
+            } else {
+                error
+            });
+        }
+        Ok(unsafe { CFType::wrap_under_create_rule(value) })
     }
 
     fn failed_node_attribute_read(

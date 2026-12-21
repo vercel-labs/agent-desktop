@@ -170,7 +170,7 @@ impl<'a> LevelReader<'a> {
                 .map(|(read, gone)| {
                     let children = child_elements(&read.node, pids);
                     Expansion {
-                        children_unread: read.node.children.is_failed(),
+                        children_unread: read.node.children.is_unread(),
                         slots: read.node.properties.grid.slots.clone(),
                         payload: read,
                         children,
@@ -203,9 +203,7 @@ pub(in crate::tree) async fn read_observed(
             if purpose.value() {
                 read_value(connection, &node, max_field_bytes).await
             } else {
-                Ok(crate::tree::capabilities::value_read::ValueRead::failed(
-                    "field not requested".to_owned(),
-                ))
+                Ok(crate::tree::capabilities::value_read::ValueRead::not_requested())
             }
         },
     )

@@ -29,14 +29,14 @@ fn fixture_window() -> crate::WindowInfo {
 fn capture_config<'a>(capture: &'a CaptureProof<'a>) -> RefAllocConfig<'a> {
     RefAllocConfig {
         capture: Some(capture),
-        options: crate::refs::ref_alloc_options::RefAllocOptions {
+        options: crate::refs::ref_alloc_config::RefAllocOptions {
             include_bounds: true,
             interactive_only: false,
             compact: false,
             force_renderer_accessibility: false,
         },
         source: source(7),
-        scope: crate::refs::ref_alloc_scope::RefAllocScope {
+        scope: crate::refs::ref_alloc_config::RefAllocScope {
             root_ref_id: None,
             path_prefix: &[],
         },

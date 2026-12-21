@@ -86,12 +86,14 @@ impl ObservationRequest {
     }
 
     pub fn snapshot(options: &TreeOptions, deadline: Deadline) -> Self {
+        let mut requirements = EvidenceRequirements::snapshot();
+        requirements.ref_evidence.descriptors = true;
         Self {
             deadline,
             max_raw_depth: Self::MAX_RAW_DEPTH,
             max_logical_depth: Self::snapshot_logical_depth(options),
             surface: options.surface,
-            evidence_plan: EvidencePlan::uniform(EvidenceRequirements::snapshot()),
+            evidence_plan: EvidencePlan::uniform(requirements),
             budget: ObservationBudget::default(),
             observation_mode: ObservationMode {
                 skeleton: options.skeleton,
@@ -164,13 +166,6 @@ impl ObservationRequest {
 
     pub fn evidence_for_raw_depth(&self, raw_depth: u8) -> EvidenceRequirements {
         self.evidence_plan.for_raw_depth(raw_depth)
-    }
-
-    /// Sets the observation-mode sub-struct the adapter reads for
-    /// renderer-accessibility handling on web-wrapped targets.
-    pub fn with_observation_mode(mut self, mode: ObservationMode) -> Self {
-        self.observation_mode = mode;
-        self
     }
 
     pub fn descendant_evidence(&self) -> EvidenceRequirements {

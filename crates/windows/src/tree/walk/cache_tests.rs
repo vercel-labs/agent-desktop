@@ -1,5 +1,7 @@
 use super::*;
 use crate::tree::properties::PropertyValue;
+use crate::tree::properties::property_ids::TreeProperty;
+use crate::tree::properties::read_set::IDENTITY_SET;
 
 fn described(description: &str) -> PropertyOutcome {
     PropertyOutcome::Known(PropertyValue::Text(description.into()))
@@ -168,6 +170,43 @@ fn the_policy_branches_on_provider_class_and_never_on_size_or_speed() {
             );
         }
     }
+}
+
+/// The request carries the read set plus the runtime id the cycle guard keys
+/// on, and carries every property exactly once.
+#[test]
+fn the_cache_request_carries_the_read_set_plus_the_guards_runtime_id() {
+    for set in [&TreeProperty::WALK_SET[..], &IDENTITY_SET[..]] {
+        let requested = cached_walk_properties(set);
+        for property in set {
+            assert!(
+                requested.contains(property),
+                "{} is in the read set but not in the request",
+                property.as_str()
+            );
+        }
+        assert_eq!(
+            requested.len(),
+            set.len() + 1,
+            "the request adds the runtime id and nothing else"
+        );
+        assert_eq!(
+            requested
+                .iter()
+                .filter(|property| **property == TreeProperty::RuntimeId)
+                .count(),
+            1,
+            "the guard's key is requested once"
+        );
+    }
+}
+
+/// A read set that ever carried the runtime id itself must not make the request
+/// add it a second time.
+#[test]
+fn a_read_set_that_already_carries_the_runtime_id_is_left_alone() {
+    let set = [TreeProperty::Name, TreeProperty::RuntimeId];
+    assert_eq!(cached_walk_properties(&set), set.to_vec());
 }
 
 #[cfg(target_os = "windows")]

@@ -62,3 +62,7 @@ impl Rect {
 #[cfg(test)]
 #[path = "rect_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rect_property_tests.rs"]
+mod rect_property_tests;

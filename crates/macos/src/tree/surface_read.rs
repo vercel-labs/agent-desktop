@@ -161,15 +161,15 @@ pub(crate) fn ensure_before_deadline(deadline: Deadline) -> Result<(), AdapterEr
     Ok(())
 }
 
-fn prepare(element: &super::AXElement, deadline: Deadline) -> Result<(), AdapterError> {
-    if deadline.remaining().is_zero() {
-        return Err(deadline_error());
-    }
-    super::properties::attributes::set_messaging_timeout(element, deadline)?;
-    Ok(())
+/// The deadline a surface read must still have before it touches the element.
+/// Every attribute read installs the element's messaging timeout itself, so a
+/// read that installed one here first paid for a second round trip per
+/// attribute instead of adding any protection.
+pub(super) fn prepare(_element: &super::AXElement, deadline: Deadline) -> Result<(), AdapterError> {
+    ensure_before_deadline(deadline)
 }
 
-fn finish<T>(
+pub(super) fn finish<T>(
     result: Result<Option<T>, i32>,
     attribute: &str,
     deadline: Deadline,

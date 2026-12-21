@@ -1,5 +1,7 @@
 //! Which properties one walk reads, chosen by what the walk is for.
 
+use agent_desktop_core::EvidenceRequirements;
+
 use super::property_ids::TreeProperty;
 
 /// The property set a walk requests from the provider.
@@ -62,6 +64,25 @@ impl ReadSet {
         }
     }
 
+    /// The set a walk needs to answer the evidence it will be asked for.
+    ///
+    /// `root` describes depth zero and `descendants` everything below it. Both
+    /// are consulted because one walk builds one set for every node it visits,
+    /// so a requirement only one of them carries still decides the whole walk.
+    /// The Chromium gate is [`ReadSet::for_walk`]'s, for its reason: a wrapper's
+    /// shape depends on actions the identity set leaves out.
+    pub fn for_evidence(
+        root: EvidenceRequirements,
+        descendants: EvidenceRequirements,
+        chromium_provenance: bool,
+    ) -> Self {
+        if !chromium_provenance && identity_suffices(root) && identity_suffices(descendants) {
+            Self::Identity
+        } else {
+            Self::Full
+        }
+    }
+
     pub fn properties(self) -> &'static [TreeProperty] {
         match self {
             Self::Full => &TreeProperty::WALK_SET,
@@ -72,6 +93,21 @@ impl ReadSet {
     pub fn reads_geometry_states_and_actions(self) -> bool {
         self == Self::Full
     }
+}
+
+/// Whether the identity set answers everything one requirement set asks for.
+///
+/// The identity set carries role, name, description, value and identifiers, so
+/// the five flags naming those are answered by it whatever they say. The four it
+/// cannot answer are named here: geometry, states, and the actions and
+/// descriptors that a full read derives from the pattern properties it leaves
+/// out. A requirement for any of those forbids the identity set, and nothing
+/// else does.
+fn identity_suffices(requirements: EvidenceRequirements) -> bool {
+    !requirements.states
+        && !requirements.ref_evidence.bounds
+        && !requirements.ref_evidence.actions
+        && !requirements.ref_evidence.descriptors
 }
 
 #[cfg(test)]

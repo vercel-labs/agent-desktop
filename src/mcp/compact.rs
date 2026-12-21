@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use super::catalog::Tool;
 use crate::command_policy::{CommandAccess, command_access, has_mutating_variant};
 
-const OBSERVE_TOOL: &str = "desktop_observe";
+pub(super) const OBSERVE_TOOL: &str = "desktop_observe";
 const ACT_TOOL: &str = "desktop_act";
 const BATCH_TOOL: &str = "desktop_batch";
 const GROUP_TOOLS: [&str; 2] = [OBSERVE_TOOL, ACT_TOOL];
@@ -15,7 +15,8 @@ const GROUP_TOOLS: [&str; 2] = [OBSERVE_TOOL, ACT_TOOL];
 pub(crate) const INSTRUCTIONS: &str = "\
 agent-desktop reads native accessibility trees and operates desktop apps through three tools: \
 desktop_observe (commands that can only read), desktop_act (every command that changes something) \
-and desktop_batch (several commands in order). Pass `command`, such as \"snapshot\" or \"session \
+and desktop_batch (several commands in order). desktop_observe always runs headless, even with \
+server-level --headed. Pass `command`, such as \"snapshot\" or \"session \
 start\", and that command's arguments either at the top level or inside `arguments`. Call \
 desktop_observe with {\"command\": \"skills get\", \"name\": \"desktop\"} first for the observe-act \
 loop, and with name \"platform\" for what differs on this OS. Refs such as @s8f3k2p9:e1 come from \

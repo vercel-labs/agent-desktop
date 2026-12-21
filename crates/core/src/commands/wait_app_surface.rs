@@ -3,10 +3,15 @@
 use crate::{
     AppError,
     adapter::PlatformAdapter,
-    commands::{helpers::resolve_app_scope, wait_surface, wait_timeout},
+    commands::{
+        helpers::resolve_app_scope,
+        wait_poll::{self, PollOutcome},
+        wait_surface, wait_timeout,
+    },
 };
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::cell::Cell;
+use std::time::Instant;
 
 pub(crate) struct AppScope {
     pub(crate) app: Option<String>,
@@ -78,30 +83,34 @@ pub(crate) fn wait_for_surface(
             .find(|surface| wait_surface::is_kind(surface, kind))
             .cloned()
     };
-    let mut last_observed = None;
-    let mut last_error = None;
-    loop {
-        match adapter.list_surfaces(process.clone(), deadline) {
-            Ok(surfaces) => {
-                if let Some(surface) = open(&surfaces) {
-                    return Ok(json!({
-                        "found": true,
-                        "surface": surface,
-                        "elapsed_ms": start.elapsed().as_millis(),
-                    }));
+    let last_observed: Cell<Option<Vec<crate::SurfaceInfo>>> = Cell::new(None);
+
+    wait_poll::PollLoop::clock(deadline).run(
+        || match adapter.list_surfaces(process.clone(), deadline) {
+            Ok(surfaces) => match open(&surfaces) {
+                Some(surface) => PollOutcome::Ready(json!({
+                    "found": true,
+                    "surface": surface,
+                    "elapsed_ms": start.elapsed().as_millis(),
+                })),
+                None => {
+                    last_observed.set(Some(surfaces));
+                    PollOutcome::Retry(None)
                 }
-                last_observed = Some(surfaces);
-            }
-            Err(error) if wait_timeout::is_deadline_expired(&error) => break,
+            },
+            Err(error) if wait_timeout::is_deadline_expired(&error) => PollOutcome::Timeout,
             Err(error) if error.is_retryable_poll_failure() => {
-                last_error = Some(json!({ "code": error.code.as_str(), "message": error.message }));
+                PollOutcome::Retry(Some(wait_poll::retry_detail(&error)))
             }
-            Err(error) => return Err(error.into()),
-        }
-        if deadline.is_expired() {
-            break;
-        }
-        deadline.pause(Duration::from_millis(100));
-    }
-    wait_timeout::surface(kind, timeout_ms, last_observed.as_deref(), last_error)
+            Err(error) => PollOutcome::Fatal(error.into()),
+        },
+        |last_error| {
+            wait_timeout::surface(
+                kind,
+                timeout_ms,
+                last_observed.take().as_deref(),
+                last_error,
+            )
+        },
+    )
 }

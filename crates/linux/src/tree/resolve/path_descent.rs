@@ -68,7 +68,7 @@ pub(crate) fn level_of(
 ) -> Level<AtspiElement> {
     Level {
         children: child_elements(node, pids),
-        children_unread: node.children.is_failed(),
+        children_unread: node.children.is_unread(),
         empty_means_unread: web_process,
         positions: node
             .properties

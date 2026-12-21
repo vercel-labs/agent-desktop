@@ -166,7 +166,10 @@ fn an_enable_exchange_succeeds_only_when_the_renderer_acknowledges() {
         Deadline::after(150).unwrap(),
     );
 
-    assert!(matches!(acknowledged, Ok(true)));
+    match &acknowledged {
+        Ok(true) => {}
+        other => panic!("the acknowledging peer must complete the exchange: {other:?}"),
+    }
     assert!(unanswered.is_err());
     let _ = (ack.join(), mute.join());
     let _ = std::fs::remove_file(acknowledging);

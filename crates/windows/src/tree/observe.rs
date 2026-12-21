@@ -12,6 +12,7 @@ use super::chromium;
 use super::surfaces::surface_root;
 use super::walk::walker::{DEFAULT_MAX_RAW_DEPTH, WalkBudget, WalkOutcome};
 use super::walk::walker_source::walk_uia_subtree;
+use crate::tree::properties::read_set::ReadSet;
 
 /// Runs one observation: resolve the root, walk it, detect a Chromium shell,
 /// and report completeness honestly.
@@ -56,14 +57,14 @@ pub(crate) fn observe_tree(
     let chromium_root = chromium::is_chromium_root(&element);
     let budget = WalkBudget::new(request.max_logical_depth, request.deadline)
         .with_max_raw_depth(request.max_raw_depth.min(DEFAULT_MAX_RAW_DEPTH));
+    let read_set = ReadSet::for_evidence(
+        request.evidence_for_raw_depth(0),
+        request.descendant_evidence(),
+        chromium_root,
+    );
+    let identity_only = request.observation_mode.identity_only || read_set == ReadSet::Identity;
     let walk_started = Instant::now();
-    let outcome = walk_uia_subtree(
-        &element,
-        &root,
-        request.surface,
-        budget,
-        request.observation_mode.identity_only,
-    )?;
+    let outcome = walk_uia_subtree(&element, &root, request.surface, budget, identity_only)?;
     super::observe_integrity::require_tree_readable(
         root_process_identity(root).pid,
         outcome.stats.traversal.nodes_visited,

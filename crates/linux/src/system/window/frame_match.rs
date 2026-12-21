@@ -201,7 +201,7 @@ pub(crate) fn permits_size_match(
     }
     let mut matching = 0;
     for sibling in siblings {
-        if sibling.traits.interfaces.is_failed() || sibling.traits.states.is_failed() {
+        if sibling.traits.interfaces.is_unread() || sibling.traits.states.is_unread() {
             return false;
         }
         if is_top_level(&sibling.traits.interfaces) {

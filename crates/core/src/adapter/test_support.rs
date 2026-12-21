@@ -76,14 +76,6 @@ macro_rules! complete_live_observation {
             }))
         }
 
-        fn get_live_actions(
-            &self,
-            _handle: &$crate::adapter::NativeHandle,
-            _deadline: $crate::Deadline,
-        ) -> Result<Option<Vec<String>>, $crate::AdapterError> {
-            Ok(Some(vec![$($action.into()),*]))
-        }
-
         fn hit_test(
             &self,
             _handle: &$crate::adapter::NativeHandle,

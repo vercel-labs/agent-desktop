@@ -12,24 +12,51 @@ pub(crate) struct ActionabilityRequirements {
 
 impl ActionabilityRequirements {
     pub(crate) fn for_action(action: &Action) -> Self {
+        let pointer_target = Self {
+            visible: true,
+            stable: true,
+            enabled: true,
+            editable: false,
+            receives_events: true,
+        };
+        let keyboard_only = Self {
+            visible: false,
+            stable: false,
+            enabled: false,
+            editable: false,
+            receives_events: false,
+        };
         match action {
             Action::Click | Action::DoubleClick | Action::RightClick | Action::TripleClick => {
-                Self::new(true, true, true, false, true)
+                pointer_target
             }
-            Action::Hover | Action::Drag(_) => Self::new(true, true, false, false, true),
-            Action::SetValue(_) | Action::TypeText(_) | Action::Clear => {
-                Self::new(true, false, true, true, false)
-            }
-            Action::Select(_) => Self::new(true, false, true, false, false),
+            Action::Hover | Action::Drag(_) => Self {
+                enabled: false,
+                ..pointer_target
+            },
+            Action::SetValue(_) | Action::TypeText(_) | Action::Clear => Self {
+                stable: false,
+                editable: true,
+                receives_events: false,
+                ..pointer_target
+            },
+            Action::Select(_) => Self {
+                stable: false,
+                receives_events: false,
+                ..pointer_target
+            },
             Action::Expand
             | Action::Collapse
             | Action::Toggle
             | Action::Check
             | Action::Uncheck
-            | Action::Scroll(_, _) => Self::new(true, true, true, false, false),
-            Action::ScrollTo => Self::new(false, false, false, false, false),
+            | Action::Scroll(_, _) => Self {
+                receives_events: false,
+                ..pointer_target
+            },
+            Action::ScrollTo => keyboard_only,
             Action::SetFocus | Action::PressKey(_) | Action::KeyDown(_) | Action::KeyUp(_) => {
-                Self::new(false, false, false, false, false)
+                keyboard_only
             }
         }
     }
@@ -125,22 +152,6 @@ impl ActionabilityRequirements {
 
     pub(crate) fn requires_stability(&self, pointer_delivery: PointerDelivery) -> bool {
         self.stable && !matches!(pointer_delivery, PointerDelivery::Semantic)
-    }
-
-    const fn new(
-        visible: bool,
-        stable: bool,
-        enabled: bool,
-        editable: bool,
-        receives_events: bool,
-    ) -> Self {
-        Self {
-            visible,
-            stable,
-            enabled,
-            editable,
-            receives_events,
-        }
     }
 }
 

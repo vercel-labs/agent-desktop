@@ -1,5 +1,6 @@
 use agent_desktop_core::{
-    AdapterError, AppError, DeliverySemantics, ErrorCode, PermissionReport, refs::validate_ref_id,
+    AdapterError, AppError, DeliverySemantics, ErrorCode, PermissionReport, PermissionScope,
+    refs::validate_ref_id,
 };
 
 use crate::cli::Commands;
@@ -88,18 +89,70 @@ pub(crate) fn policy_for(cmd: &Commands) -> PermissionNeed {
     }
 }
 
+/// The permissions `cmd` can consume. `status` and `permissions` answer every
+/// permission; a batch asks for the union of its entries.
+pub(crate) fn permission_scope(cmd: &Commands) -> PermissionScope {
+    match cmd {
+        Commands::Status | Commands::Permissions(_) => PermissionScope::ALL,
+        Commands::Batch(args) => crate::batch::parse_and_validate(&args.commands_json)
+            .map_or(PermissionScope::ALL, |parsed| parsed.permission_scope()),
+        other => scope_for(policy_for(other)),
+    }
+}
+
+fn scope_for(need: PermissionNeed) -> PermissionScope {
+    match need {
+        PermissionNeed::None => PermissionScope::NONE,
+        PermissionNeed::Accessibility => PermissionScope::ACCESSIBILITY,
+        PermissionNeed::ScreenRecording => PermissionScope::SCREEN_RECORDING,
+        PermissionNeed::AccessibilityAndScreenRecording => {
+            PermissionScope::ACCESSIBILITY_AND_SCREEN_RECORDING
+        }
+    }
+}
+
+/// `--debug` captures a frame of the target, so it adds screen recording to
+/// whatever the command itself asks for.
+pub(crate) fn debug_scope(scope: PermissionScope, debug: bool) -> PermissionScope {
+    match debug {
+        true => scope.with_screen_recording(),
+        false => scope,
+    }
+}
+
+/// What admission settled for one command: the report it read, plus the batch
+/// entries it parsed when the command is a batch.
+#[derive(Debug)]
+pub(crate) struct Admission {
+    pub(crate) report: PermissionReport,
+    pub(crate) batch: Option<crate::batch::ParsedBatch>,
+}
+
+/// Validates `cmd`, reads only the permissions it can consume, and refuses it
+/// when one is denied. A batch is parsed once here, and the entries travel on
+/// with the report so the run never reads its JSON again.
 pub(crate) fn admit(
     cmd: &Commands,
-    read_report: impl FnOnce() -> Result<PermissionReport, AppError>,
-) -> Result<PermissionReport, AppError> {
-    validate_args(cmd)?;
-    let report = if requires_permission_report(cmd) {
-        read_report()?
-    } else {
+    read_report: impl FnOnce(PermissionScope) -> Result<PermissionReport, AppError>,
+) -> Result<Admission, AppError> {
+    let batch = match cmd {
+        Commands::Batch(args) => Some(crate::batch::parse_and_validate(&args.commands_json)?),
+        _ => {
+            validate_args(cmd)?;
+            None
+        }
+    };
+    let scope = match &batch {
+        Some(parsed) => parsed.permission_scope(),
+        None => permission_scope(cmd),
+    };
+    let report = if scope.is_empty() {
         PermissionReport::default()
+    } else {
+        read_report(scope)?
     };
     preflight(cmd, &report)?;
-    Ok(report)
+    Ok(Admission { report, batch })
 }
 
 pub(crate) fn preflight(cmd: &Commands, report: &PermissionReport) -> Result<(), AppError> {
@@ -151,16 +204,6 @@ pub(crate) fn preflight_context(
         ));
     }
     Ok(())
-}
-
-pub(crate) fn requires_permission_report(cmd: &Commands) -> bool {
-    match cmd {
-        Commands::Batch(args) => {
-            crate::batch::any_entry_needs_permission_report(&args.commands_json)
-        }
-        Commands::Status | Commands::Permissions(_) => true,
-        _ => policy_for(cmd) != PermissionNeed::None,
-    }
 }
 
 pub(crate) fn validate_args(cmd: &Commands) -> Result<(), AppError> {

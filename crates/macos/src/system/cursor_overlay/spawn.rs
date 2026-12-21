@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use super::child::{MARKER, SOCKET_ENV};
 use super::peer::{peer_pid, peer_runs_renderer_image};
+use super::retire;
 
 const MAX_INSTRUCTION_BYTES: usize = 4 * 1024;
 
@@ -35,9 +36,7 @@ pub(crate) fn update(control: &CursorOverlayControl) -> Result<(), AdapterError>
     if send_until(&socket, control, deadline)? {
         return Ok(());
     }
-    if control.agent_id().is_none() {
-        retire_legacy(control, deadline);
-    }
+    retire_legacy(control, deadline);
     if control.is_transient() {
         return Ok(());
     }
@@ -200,12 +199,17 @@ fn terminate_child(child: &mut std::process::Child) -> bool {
         .is_ok_and(|deadline| super::super::process::poll_reap(child, deadline))
 }
 
+/// Silences the renderers retired protocol versions left drawing for this
+/// session and, when the control names one, this agent. A `Disable` names no
+/// agent and every version decodes it, so one control reaches them all.
 fn retire_legacy(control: &CursorOverlayControl, deadline: Deadline) {
-    let Ok(socket) = super::endpoint::legacy_path(control.session_id()) else {
+    let Ok((sockets, _)) = retire::paths(control.session_id(), control.agent_id()) else {
         return;
     };
     let disable = CursorOverlayControl::disable(control.session_id().to_owned());
-    let _ = send_until(&socket, &disable, deadline);
+    for socket in sockets {
+        let _ = send_until(&socket, &disable, deadline);
+    }
 }
 
 fn send_until(
@@ -240,6 +244,9 @@ fn send_until(
     exchange(stream, control, deadline)
 }
 
+/// Sends one control and reads its acknowledgement. The receive timeout is
+/// armed before the write side is shut down: XNU rejects every `setsockopt`
+/// with `EINVAL` once a socket has both directions shut.
 fn exchange(
     mut stream: UnixStream,
     control: &CursorOverlayControl,
@@ -275,18 +282,13 @@ fn exchange(
     if !control.expects_acknowledgement() {
         return Ok(true);
     }
-    stream
-        .shutdown(std::net::Shutdown::Write)
-        .map_err(|error| {
-            AdapterError::internal("Could not finish the cursor overlay control")
-                .with_platform_detail(error.to_string())
-        })?;
     let remaining = deadline.remaining();
-    let budget = if remaining.is_zero() {
+    if remaining.is_zero() {
         return Err(AdapterError::internal(
             "Timed out stopping macOS cursor overlays",
         ));
-    } else if travels {
+    }
+    let budget = if travels {
         remaining.min(Duration::from_millis(CURSOR_ARRIVAL_TIMEOUT_MS))
     } else {
         remaining
@@ -295,6 +297,12 @@ fn exchange(
         AdapterError::internal("Could not bound the cursor overlay acknowledgement")
             .with_platform_detail(error.to_string())
     })?;
+    stream
+        .shutdown(std::net::Shutdown::Write)
+        .map_err(|error| {
+            AdapterError::internal("Could not finish the cursor overlay control")
+                .with_platform_detail(error.to_string())
+        })?;
     let mut acknowledgement = [0_u8; 1];
     match stream.read_exact(&mut acknowledgement) {
         Ok(()) => Ok(true),

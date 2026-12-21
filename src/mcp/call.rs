@@ -10,6 +10,20 @@ use super::catalog::{Output, Tool};
 
 const CANCELLED: &str = "Cancelled";
 
+/// Observation-only calls use strict headless policy even when the server was started with `--headed`.
+/// Keep every other global, including the bound session, unchanged.
+pub(super) fn interaction_globals(
+    mut globals: Vec<String>,
+    read_only: bool,
+    compact: bool,
+    name: &str,
+) -> Vec<String> {
+    if read_only || (compact && name == super::compact::OBSERVE_TOOL) {
+        globals.retain(|arg| arg != "--headed");
+    }
+    globals
+}
+
 /// Runs `tool` with `arguments` for request `id`, carrying the server's own global flags, and returns a
 /// `CallToolResult`. A cancelled call returns early; the caller sends no response for it.
 pub(crate) fn call(

@@ -28,7 +28,7 @@ fn bounds_of(extents: &Field<Extents>) -> LocatorField<Rect> {
             }
         }
         Field::Absent => LocatorField::Absent,
-        Field::Failed(_) => LocatorField::Unknown,
+        Field::NotRequested | Field::Failed(_) => LocatorField::Unknown,
     }
 }
 
@@ -37,7 +37,7 @@ fn window_bounds(read: &ObservedRead) -> LocatorField<Rect> {
         Some((extents, agent_desktop_core::BoundsSpace::Window)) => {
             bounds_of(&Field::Present(extents))
         }
-        _ if read.node.extents.is_failed() => LocatorField::Unknown,
+        _ if read.node.extents.is_unread() => LocatorField::Unknown,
         _ => LocatorField::Absent,
     }
 }
@@ -46,7 +46,7 @@ fn value_of(read: &ObservedRead) -> LocatorField<String> {
     match &read.value.value {
         Field::Present(text) => LocatorField::Known(text.clone()),
         Field::Absent => LocatorField::Absent,
-        Field::Failed(_) => LocatorField::Unknown,
+        Field::NotRequested | Field::Failed(_) => LocatorField::Unknown,
     }
 }
 
@@ -277,6 +277,10 @@ pub(crate) fn project_with(
 #[cfg(test)]
 #[path = "projection_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "projection_failures_tests.rs"]
+mod failures_tests;
 
 #[cfg(test)]
 #[path = "projection_visibility_tests.rs"]

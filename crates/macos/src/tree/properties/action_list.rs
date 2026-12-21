@@ -93,14 +93,13 @@ pub(crate) fn read_platform_available_actions(
     if has_scroll_mechanism(&has, attrs.has_scrollbars()) {
         push_unique(&mut read.actions, capability::SCROLL);
     }
-    let value_settable = value_settable(role, attrs.states.control.readonly, || {
-        read_settable(el, kAXValueAttribute, deadline, &mut read)
-    });
-    if has("AXIncrement")
-        || has("AXDecrement")
-        || value_settable
-        || cell_opens_editor(role, has("AXPress"))
-    {
+    let has_step_or_cell =
+        has("AXIncrement") || has("AXDecrement") || cell_opens_editor(role, has("AXPress"));
+    let value_settable = (!has_step_or_cell || role == "combobox")
+        && value_settable(role, attrs.states.control.readonly, || {
+            read_settable(el, kAXValueAttribute, deadline, &mut read)
+        });
+    if has_step_or_cell || value_settable {
         push_unique(&mut read.actions, capability::SET_VALUE);
     }
     if (role == "combobox" && value_settable) || role_supports_collection_select(role) {
@@ -116,9 +115,9 @@ pub(crate) fn read_platform_available_actions(
     {
         push_unique(&mut read.actions, capability::TYPE_TEXT);
     }
-    if (role_may_expand(role)
-        && read_settable(el, "AXExpanded", deadline, &mut read).unwrap_or(false))
-        || (has("AXPress") && agent_desktop_core::tree::roles::is_expandable_role(role))
+    if (has("AXPress") && agent_desktop_core::tree::roles::is_expandable_role(role))
+        || (role_may_expand(role)
+            && read_settable(el, "AXExpanded", deadline, &mut read).unwrap_or(false))
         || (role == "treeitem"
             && read_settable(el, "AXDisclosing", deadline, &mut read).unwrap_or(false))
     {

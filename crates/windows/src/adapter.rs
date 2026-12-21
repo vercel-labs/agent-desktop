@@ -1,6 +1,6 @@
 use agent_desktop_core::{
     AccessibilityNode, AdapterError, ClipboardContent, ClipboardFormat, Deadline, DragParams,
-    ElementState, InputOps, InteractionLease, InteractionPolicy, KeyCombo, LiveElement, MouseEvent,
+    ElementState, InputOps, InteractionLease, InteractionPolicy, LiveElement, MouseEvent,
     NativeHandle, ObservationOps, ObservationRequest, ObservationRoot, OperationReport,
     ProcessIdentity, Rect, RefEntry, SnapshotSurface, SurfaceInfo, TreeOptions, WindowFilter,
     WindowInfo,
@@ -190,15 +190,6 @@ impl ObservationOps for WindowsAdapter {
         Ok(Some(crate::tree::live_read::live_state(&read)?))
     }
 
-    fn get_live_actions(
-        &self,
-        handle: &NativeHandle,
-        deadline: Deadline,
-    ) -> Result<Option<Vec<String>>, AdapterError> {
-        let read = crate::tree::live_read::read_live_element_without_value(handle, deadline)?;
-        Ok(Some(crate::tree::live_read::live_actions(&read)?))
-    }
-
     fn get_live_element(
         &self,
         handle: &NativeHandle,
@@ -309,19 +300,6 @@ impl InputOps for WindowsAdapter {
         lease: &InteractionLease,
     ) -> Result<OperationReport, AdapterError> {
         crate::actions::window_click::click_window(window_id, event, policy, lease.deadline())
-    }
-
-    /// A standalone key edge has no daemon to own the hold across a request
-    /// boundary, so it rejects the same way macOS's `key_event` does -
-    /// the atomic `press`/`type` composers live in the
-    /// `execute_action` physical legs, not here.
-    fn key_event(
-        &self,
-        combo: &KeyCombo,
-        down: bool,
-        _lease: &InteractionLease,
-    ) -> Result<(), AdapterError> {
-        crate::input::keyboard::reject_standalone_key_state(combo, down)
     }
 
     fn drag(

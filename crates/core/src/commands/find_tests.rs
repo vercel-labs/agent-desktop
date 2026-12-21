@@ -134,20 +134,12 @@ fn default_limit_caps_materialized_matches() {
 
 #[test]
 fn limit_conflicts_with_single_result_modes_for_batch_too() {
-    let err = validate_find_mode(&FindArgs {
-        app: None,
-        window_id: None,
-        root: None,
-        surface: crate::SnapshotSurface::Window,
-        filter: no_filter(),
-        states: vec![],
-        timeout_ms: None,
-        selection: FindSelectionArgs {
-            first: true,
-            limit: Some(10),
-            ..no_selection()
-        },
-    })
+    let err = FindSelectionArgs {
+        first: true,
+        limit: Some(10),
+        ..no_selection()
+    }
+    .resolve()
     .unwrap_err();
 
     assert_eq!(err.code(), "INVALID_ARGS");

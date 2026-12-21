@@ -1,11 +1,10 @@
 use crate::{
-    AccessibilityNode, AppError, SnapshotOwner, WindowInfo,
+    AccessibilityNode, AppError, SnapshotOwner,
     adapter::{PlatformAdapter, TreeOptions},
     context::CommandContext,
     refs::RefMap,
     refs::ref_alloc::{self, RefAllocConfig},
-    refs::ref_alloc_options::RefAllocOptions,
-    refs::ref_alloc_scope::RefAllocScope,
+    refs::ref_alloc_config::{RefAllocOptions, RefAllocScope},
     refs::refs_store::RefStore,
     trace::trace_artifacts,
 };
@@ -160,35 +159,6 @@ pub(crate) fn build_for_owners(
     })
 }
 
-pub(crate) fn resolve_window_for_surface(
-    adapter: &dyn PlatformAdapter,
-    app_name: Option<&str>,
-    window_id: Option<&str>,
-    surface: crate::SnapshotSurface,
-    deadline: crate::Deadline,
-) -> Result<WindowInfo, AppError> {
-    surface_target::resolve_window_for_surface(adapter, app_name, window_id, surface, deadline)
-}
-
-pub(crate) fn surface_windows(
-    adapter: &dyn PlatformAdapter,
-    app_name: Option<&str>,
-    window_id: Option<&str>,
-    surface: crate::SnapshotSurface,
-    deadline: crate::Deadline,
-) -> Result<Vec<WindowInfo>, AppError> {
-    surface_target::surface_windows(adapter, app_name, window_id, surface, deadline)
-}
-
-pub(crate) fn resolve_window(
-    adapter: &dyn PlatformAdapter,
-    app_name: Option<&str>,
-    window_id: Option<&str>,
-    deadline: crate::Deadline,
-) -> Result<WindowInfo, AppError> {
-    surface_target::resolve_window(adapter, app_name, window_id, deadline)
-}
-
 #[cfg(test)]
 pub fn run(
     adapter: &dyn PlatformAdapter,
@@ -236,7 +206,24 @@ pub fn run_with_context(
     context: &CommandContext,
     timeout_ms: u64,
 ) -> Result<SnapshotResult, AppError> {
-    let deadline = crate::Deadline::after(timeout_ms)?;
+    run_within(
+        adapter,
+        opts,
+        target,
+        context,
+        crate::Deadline::after(timeout_ms)?,
+    )
+}
+
+/// [`run_with_context`] spending from a deadline the caller already holds, so a
+/// command that goes on to probe elements keeps one budget for the whole run.
+pub fn run_within(
+    adapter: &dyn PlatformAdapter,
+    opts: &TreeOptions,
+    target: &SnapshotTarget,
+    context: &CommandContext,
+    deadline: crate::Deadline,
+) -> Result<SnapshotResult, AppError> {
     let owners = surface_target::resolve_owners(
         adapter,
         target.app_name,
@@ -285,6 +272,7 @@ pub(crate) mod snapshot_owner;
 pub(crate) mod snapshot_ref;
 pub mod snapshot_surface;
 pub(crate) mod surface_target;
+pub(crate) use surface_target::{resolve_window, resolve_window_for_surface};
 #[cfg(test)]
 #[path = "snapshot_tests.rs"]
 mod tests;

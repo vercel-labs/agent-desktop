@@ -15,7 +15,7 @@ fn native_identifier(accessible_id: &Field<String>) -> (Option<ElementIdentifier
             (identifier, true)
         }
         Field::Absent => (None, true),
-        Field::Failed(_) => (None, false),
+        Field::NotRequested | Field::Failed(_) => (None, false),
     }
 }
 
@@ -50,7 +50,7 @@ fn dom_identifier(
             }),
             true,
         ),
-        None => (None, !attributes.is_failed()),
+        None => (None, !attributes.is_unread()),
     }
 }
 
@@ -63,7 +63,7 @@ fn attribute_native_identifier(attributes: &AttributeRead) -> (Option<ElementIde
             }),
             true,
         ),
-        None => (None, !attributes.is_failed()),
+        None => (None, !attributes.is_unread()),
     }
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn may_take_id_attribute(
     let no_accessible_id = match accessible_id {
         Field::Absent => true,
         Field::Present(value) => value.trim().is_empty(),
-        Field::Failed(_) => false,
+        Field::NotRequested | Field::Failed(_) => false,
     };
     no_accessible_id && !in_web_document && non_blank(attributes, "id").is_some()
 }

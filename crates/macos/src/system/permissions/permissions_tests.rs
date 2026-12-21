@@ -8,6 +8,33 @@ fn expired_permission_deadline_fails_without_native_calls() {
 }
 
 #[test]
+fn a_scoped_report_leaves_the_permissions_it_did_not_probe_unknown() {
+    let report = report_for(
+        PermissionScope::ACCESSIBILITY,
+        Deadline::after(5_000).unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(report.screen_recording, PermissionState::Unknown);
+    assert_eq!(report.automation, PermissionState::Unknown);
+}
+
+#[test]
+fn an_empty_scope_reads_nothing_even_with_a_spent_deadline() {
+    let report = report_for(PermissionScope::NONE, Deadline::after(0).unwrap()).unwrap();
+
+    assert_eq!(report, PermissionReport::default());
+}
+
+#[test]
+fn a_scoped_report_still_honors_the_deadline() {
+    let error =
+        report_for(PermissionScope::ACCESSIBILITY, Deadline::after(0).unwrap()).unwrap_err();
+
+    assert_eq!(error.code, agent_desktop_core::ErrorCode::Timeout);
+}
+
+#[test]
 fn automation_probe_maps_without_a_prompting_state() {
     assert_eq!(map_automation_probe(0), PermissionState::Granted);
     assert!(matches!(

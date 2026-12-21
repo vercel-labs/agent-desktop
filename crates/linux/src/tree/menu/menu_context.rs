@@ -120,8 +120,8 @@ impl MenuContext {
 
 fn tree_complete(node: &WalkedNode<ObservedRead>) -> bool {
     !node.truncated
-        && !node.payload.node.traits.role.is_failed()
-        && !node.payload.node.properties.name.is_failed()
+        && !node.payload.node.traits.role.is_unread()
+        && !node.payload.node.properties.name.is_unread()
         && node.payload.label != crate::tree::LabelOutcome::Failed
         && node.children.iter().all(tree_complete)
 }

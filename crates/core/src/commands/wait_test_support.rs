@@ -116,14 +116,6 @@ impl ObservationOps for PredicateAdapter {
         Ok(self.bounds)
     }
 
-    fn get_live_actions(
-        &self,
-        _handle: &NativeHandle,
-        _deadline: crate::Deadline,
-    ) -> Result<Option<Vec<String>>, AdapterError> {
-        Ok(Some(vec![crate::actions::capability::CLICK.into()]))
-    }
-
     fn hit_test(
         &self,
         _handle: &NativeHandle,

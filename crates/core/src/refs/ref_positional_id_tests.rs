@@ -30,7 +30,7 @@ fn captured_native_ids(rows: Vec<AccessibilityNode>) -> Vec<Option<String>> {
     let config = RefAllocConfig {
         capture: None,
         options: Default::default(),
-        source: crate::refs::ref_alloc_source::RefAllocSource {
+        source: crate::refs::ref_alloc_config::RefAllocSource {
             pid: crate::ProcessId::new(1),
             app: None,
             window_id: None,
@@ -39,7 +39,7 @@ fn captured_native_ids(rows: Vec<AccessibilityNode>) -> Vec<Option<String>> {
             process_instance: Some("test-instance"),
             surface: crate::adapter::SnapshotSurface::Window,
         },
-        scope: crate::refs::ref_alloc_scope::RefAllocScope {
+        scope: crate::refs::ref_alloc_config::RefAllocScope {
             root_ref_id: None,
             path_prefix: &[],
         },

@@ -192,8 +192,8 @@ pub(super) fn popup_read_complete(node: &Node) -> bool {
     }
     node.payload.node.traits.role.present().is_some()
         && node.payload.node.traits.states.present().is_some()
-        && !node.payload.node.properties.name.is_failed()
-        && !node.payload.node.children.is_failed()
+        && !node.payload.node.properties.name.is_unread()
+        && !node.payload.node.children.is_unread()
         && node.children.iter().all(popup_read_complete)
 }
 

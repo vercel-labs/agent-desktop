@@ -129,3 +129,7 @@ fn redacted_value(value: Value) -> Value {
 #[cfg(test)]
 #[path = "trace_sanitize_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "trace_sanitize_property_tests.rs"]
+mod trace_sanitize_property_tests;

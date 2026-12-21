@@ -104,8 +104,8 @@ mod imp {
     }
 
     /// The same read for the projections that never return the value:
-    /// `get_live_element_without_value`, `get_element_bounds`, `get_live_state`
-    /// and `get_live_actions`.
+    /// `get_live_element_without_value`, `get_element_bounds` and
+    /// `get_live_state`.
     ///
     /// Bounds, state and actions do not carry a `TextPattern` control's
     /// document text, and neither does the live element read that only gates

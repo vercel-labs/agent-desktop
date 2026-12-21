@@ -5,9 +5,33 @@ pub(crate) fn child_attributes(ax_role: Option<&str>) -> &'static [&'static str]
         &["AXColumns", "AXContents"]
     } else if ax_role == Some("AXApplication") {
         &["AXWindows", "AXChildren"]
+    } else if is_atomic_leaf(ax_role) {
+        &["AXChildren"]
     } else {
         &["AXChildren", "AXChildrenInNavigationOrder", "AXContents"]
     }
+}
+
+/// Controls that carry no children of their own. `AXChildren` is still read for
+/// the custom leaf that builds one late, but the navigation-order and content
+/// fallbacks cannot answer for them and are not asked.
+fn is_atomic_leaf(ax_role: Option<&str>) -> bool {
+    matches!(
+        ax_role,
+        Some(
+            "AXStaticText"
+                | "AXImage"
+                | "AXCheckBox"
+                | "AXRadioButton"
+                | "AXSlider"
+                | "AXProgressIndicator"
+                | "AXValueIndicator"
+                | "AXBusyIndicator"
+                | "AXSplitter"
+                | "AXHandle"
+                | "AXSecureTextField"
+        )
+    )
 }
 
 #[cfg(target_os = "macos")]
