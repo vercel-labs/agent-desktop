@@ -221,6 +221,7 @@ fn a_name_over_the_field_budget_is_cut_and_counted() {
         stats: LocatorStats::default(),
         session: crate::system::display::session_capabilities::SessionCapabilities::current(),
         with_capabilities: true,
+        relations: None,
     };
     let read = read_of(PUSH_BUTTON, "a very long name", &["click"]);
     let evidence = projector.evidence_of(&read, false);

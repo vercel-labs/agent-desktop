@@ -168,3 +168,7 @@ agent-desktop status
 </table>
 
 More cases are in `agent-desktop skills get linux`.
+
+## Relations
+
+Snapshots parse `ERROR_MESSAGE`, `DESCRIBED_BY`, and `CONTROLLER_FOR` from the AT-SPI `GetRelationSet` reply alongside `LABELLED_BY`. By default, `GetRelationSet` runs only on interactive controls that are invalid, expandable/expanded, or already fetching a label; pass `--relations` on `snapshot` to read relations on every node.

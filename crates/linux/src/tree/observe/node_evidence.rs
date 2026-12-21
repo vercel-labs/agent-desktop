@@ -90,6 +90,7 @@ pub(crate) async fn read_evidence(
         WalkLimits::default().max_field_bytes,
         purpose,
         WalkLimits::default().max_children,
+        agent_desktop_core::RelationReadPolicy::None,
     )
     .await?;
     let guid = connection.server_guid().as_str();
@@ -120,6 +121,7 @@ pub(crate) struct ObservedRead {
     /// in, when the node's own screen rectangle is not provable. `None` means
     /// the node's own extents are screen evidence.
     pub(crate) evidence_bounds: Option<(crate::tree::Extents, agent_desktop_core::BoundsSpace)>,
+    pub(crate) relations: Vec<crate::tree::vocabulary::relations::RawRelationEdge>,
 }
 
 impl ObservedRead {
@@ -131,6 +133,7 @@ impl ObservedRead {
             value: ValueRead::absent(),
             content: None,
             evidence_bounds: None,
+            relations: Vec::new(),
         }
     }
 
@@ -143,6 +146,7 @@ impl ObservedRead {
             value: ValueRead::absent(),
             content: None,
             evidence_bounds: None,
+            relations: Vec::new(),
         }
     }
 }

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use agent_desktop_core::{AdapterError, Deadline, ErrorCode};
+use agent_desktop_core::{AdapterError, Deadline, ErrorCode, RelationReadPolicy};
 use futures_util::future::join;
 use zbus::Connection;
 
@@ -12,7 +12,7 @@ use crate::tree::interfaces::SELECTION_INTERFACE;
 use crate::tree::properties::absence::Liveness;
 use crate::tree::properties::field::ReadPurpose;
 use crate::tree::properties::node_read::read_node_limited;
-use crate::tree::vocabulary::label_read::read_label_if_needed;
+use crate::tree::vocabulary::label_read::read_label_and_relations;
 use crate::tree::{AtspiElement, Expansion, ObservedRead, RawNode, WalkLimits};
 
 const NODES_IN_FLIGHT: usize = 32;
@@ -93,6 +93,7 @@ pub(in crate::tree) struct LevelReader<'a> {
     deadline: Deadline,
     at_root: bool,
     purpose: ReadPurpose,
+    relations: RelationReadPolicy,
 }
 
 impl<'a> LevelReader<'a> {
@@ -110,6 +111,7 @@ impl<'a> LevelReader<'a> {
             deadline,
             at_root: true,
             purpose: ReadPurpose::Snapshot,
+            relations: limits.relations,
         }
     }
 
@@ -130,7 +132,7 @@ impl<'a> LevelReader<'a> {
         let (connection, max_bytes) = (self.connection, self.max_field_bytes);
         let child_limit = self.max_children;
         let pids = &mut self.pids;
-        let purpose = self.purpose;
+        let (purpose, relations) = (self.purpose, self.relations);
         within(self.deadline, async {
             let reads: Vec<Result<ObservedRead, AdapterError>> = collect_bounded(
                 NODES_IN_FLIGHT,
@@ -138,9 +140,16 @@ impl<'a> LevelReader<'a> {
                     if !at_root && element.pid() == UNKNOWN_PID {
                         Err(AdapterError::new(ErrorCode::ElementNotFound, UNIDENTIFIED))
                     } else {
-                        read_observed(connection, element, max_bytes, purpose, child_limit)
-                            .await
-                            .map(|(read, _)| read)
+                        read_observed(
+                            connection,
+                            element,
+                            max_bytes,
+                            purpose,
+                            child_limit,
+                            relations,
+                        )
+                        .await
+                        .map(|(read, _)| read)
                     }
                 }),
             )
@@ -189,14 +198,15 @@ pub(in crate::tree) async fn read_observed(
     max_field_bytes: usize,
     purpose: ReadPurpose,
     child_limit: usize,
+    relations: RelationReadPolicy,
 ) -> Result<(ObservedRead, Liveness), AdapterError> {
     let (node, liveness) = read_node_limited(connection, element, purpose, child_limit).await?;
-    let (label, value) = join(
+    let (label_and_edges, value) = join(
         async {
             if purpose.identity() {
-                read_label_if_needed(connection, &node).await
+                read_label_and_relations(connection, &node, relations).await
             } else {
-                Ok(crate::tree::LabelOutcome::Failed)
+                Ok((crate::tree::LabelOutcome::Failed, Vec::new()))
             }
         },
         async {
@@ -208,7 +218,7 @@ pub(in crate::tree) async fn read_observed(
         },
     )
     .await;
-    let label = label?;
+    let (label, relation_edges) = label_and_edges?;
     let content = if purpose.identity() {
         crate::tree::vocabulary::label_read::read_content_text(connection, &node, &label).await?
     } else {
@@ -221,6 +231,7 @@ pub(in crate::tree) async fn read_observed(
             value: value?,
             content,
             evidence_bounds: None,
+            relations: relation_edges,
         },
         liveness,
     ))

@@ -155,6 +155,7 @@ fn target_witness(
             WalkLimits::default().max_field_bytes,
             ReadPurpose::State,
             CHILD_LIST_LIMIT,
+            agent_desktop_core::RelationReadPolicy::None,
         )
         .await
     })

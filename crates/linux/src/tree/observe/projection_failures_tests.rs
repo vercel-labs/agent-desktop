@@ -16,6 +16,7 @@ fn projector(limits: &WalkLimits) -> Projector<'_> {
         stats: LocatorStats::default(),
         session: crate::system::display::session_capabilities::SessionCapabilities::current(),
         with_capabilities: true,
+        relations: None,
     }
 }
 

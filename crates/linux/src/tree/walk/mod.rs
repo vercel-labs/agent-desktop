@@ -1,4 +1,4 @@
-use agent_desktop_core::{LocatorLimitStats, ObservationRequest};
+use agent_desktop_core::{LocatorLimitStats, ObservationRequest, RelationReadPolicy};
 
 use crate::tree::element::child_list::CHILD_LIST_LIMIT;
 use crate::tree::element::child_view::ChildSlots;
@@ -32,6 +32,7 @@ pub(crate) struct WalkLimits {
     pub(crate) bulk_children: usize,
     pub(crate) max_field_bytes: usize,
     pub(crate) root: RootFacts,
+    pub(crate) relations: RelationReadPolicy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +60,7 @@ impl Default for WalkLimits {
             bulk_children: DEFAULT_MAX_CHILDREN,
             max_field_bytes: DEFAULT_MAX_FIELD_BYTES,
             root: RootFacts::default(),
+            relations: RelationReadPolicy::None,
         }
     }
 }
@@ -77,6 +79,7 @@ impl WalkLimits {
             bulk_children: request.budget.max_children_per_node,
             max_field_bytes: request.budget.max_field_bytes,
             root: RootFacts::default(),
+            relations: request.observation_mode.relations,
         }
     }
 }

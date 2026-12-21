@@ -1,3 +1,4 @@
+use super::relations::{RawRelationEdge, RelationSetPlan, parse_relation_set, plan_relation_set};
 use super::roles::role_of;
 use crate::system::ACCESSIBLE_INTERFACE;
 use crate::tree::element::child_list::child_at_index;
@@ -6,19 +7,17 @@ use crate::tree::properties::absence::Liveness;
 use crate::tree::properties::node_read::{NAME, call, get_one, string_value};
 use crate::tree::{AtspiElement, Field, RawNode};
 use agent_desktop_core::tree::roles::is_interactive_role;
-use agent_desktop_core::{AdapterError, ErrorCode};
+use agent_desktop_core::{AdapterError, ErrorCode, RelationReadPolicy};
 use zbus::Connection;
 use zbus::zvariant::OwnedObjectPath;
 
-const LABELLED_BY: u32 = 2;
+pub(super) type RelationSet = Vec<(u32, Vec<(String, OwnedObjectPath)>)>;
 
-type RelationSet = Vec<(u32, Vec<(String, OwnedObjectPath)>)>;
-
-pub(in crate::tree) async fn first_label_target(
+async fn fetch_relation_set(
     connection: &Connection,
     element: &AtspiElement,
-) -> Result<Option<AtspiElement>, zbus::Error> {
-    let relations = call(
+) -> Result<RelationSet, zbus::Error> {
+    call(
         connection,
         element,
         ACCESSIBLE_INTERFACE,
@@ -27,12 +26,7 @@ pub(in crate::tree) async fn first_label_target(
     )
     .await?
     .body()
-    .deserialize::<RelationSet>()?;
-    Ok(relations
-        .into_iter()
-        .find(|(kind, _)| *kind == LABELLED_BY)
-        .and_then(|(_, targets)| targets.into_iter().next())
-        .map(|(bus, path)| AtspiElement::new(bus, path.to_string(), element.pid())))
+    .deserialize()
 }
 
 async fn name_of(
@@ -79,32 +73,50 @@ pub(crate) fn needs_label(node: &RawNode) -> bool {
     blank && is_interactive_role(role.as_str())
 }
 
-/// Reads the label when the node needs it; any other node is unlabelled.
-pub(crate) async fn read_label_if_needed(
+/// Reads a node's label and semantic relations from a single `GetRelationSet` call.
+pub(crate) async fn read_label_and_relations(
     connection: &Connection,
     node: &RawNode,
-) -> Result<LabelOutcome, AdapterError> {
-    if needs_label(node) {
-        read_label(connection, &node.element).await
-    } else {
-        Ok(LabelOutcome::Unlabelled)
+    policy: RelationReadPolicy,
+) -> Result<(LabelOutcome, Vec<RawRelationEdge>), AdapterError> {
+    let need_label = needs_label(node);
+    let plan = plan_relation_set(node, policy, need_label);
+    if plan == RelationSetPlan::Skip {
+        return Ok((LabelOutcome::Unlabelled, Vec::new()));
     }
+    let include = plan == RelationSetPlan::LabelAndRelations;
+    read_relation_set(connection, &node.element, need_label, include).await
 }
 
 /// Reads the text of the node's `LabelledBy` target. Meant for a node whose
 /// own `Name` is blank: it costs one relation read and one name read.
+#[cfg(test)]
 pub(crate) async fn read_label(
     connection: &Connection,
     element: &AtspiElement,
 ) -> Result<LabelOutcome, AdapterError> {
-    let target = match first_label_target(connection, element).await {
-        Ok(Some(target)) => target,
-        Ok(None) => return Ok(LabelOutcome::Unlabelled),
+    Ok(read_relation_set(connection, element, true, false).await?.0)
+}
+
+async fn read_relation_set(
+    connection: &Connection,
+    element: &AtspiElement,
+    need_label: bool,
+    include_relations: bool,
+) -> Result<(LabelOutcome, Vec<RawRelationEdge>), AdapterError> {
+    let relations = match fetch_relation_set(connection, element).await {
+        Ok(relations) => relations,
         Err(error) if crate::system::is_connection_failure(&error) => {
             return Err(crate::system::classify(&error));
         }
-        Err(_) => return Ok(LabelOutcome::Failed),
+        Err(_) if need_label => return Ok((LabelOutcome::Failed, Vec::new())),
+        Err(_) => return Ok((LabelOutcome::Unlabelled, Vec::new())),
     };
+    let (target, edges) = parse_relation_set(relations, element.bus_name(), include_relations);
+    let Some((bus, path)) = target.filter(|_| need_label) else {
+        return Ok((LabelOutcome::Unlabelled, edges));
+    };
+    let target = AtspiElement::new(bus, path, element.pid());
     let name = match name_of(connection, &target).await {
         Ok(name) => Some(name),
         Err(error)
@@ -117,10 +129,11 @@ pub(crate) async fn read_label(
         }
         Err(error) => return Err(error),
     };
-    match from_name(name) {
-        Some(outcome) => Ok(outcome),
-        None => from_text(text_of(connection, &target).await),
-    }
+    let label = match from_name(name) {
+        Some(outcome) => outcome,
+        None => from_text(text_of(connection, &target).await)?,
+    };
+    Ok((label, edges))
 }
 
 /// The outcome the label target's `Name` settles, or `None` when the name is

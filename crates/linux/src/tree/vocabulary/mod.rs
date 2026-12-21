@@ -1,6 +1,7 @@
 pub(super) mod identity;
 pub(super) mod label_read;
 pub(super) mod name_evidence;
+pub(crate) mod relations;
 pub(crate) mod role_numbers;
 pub(super) mod roles;
 pub(crate) mod states;

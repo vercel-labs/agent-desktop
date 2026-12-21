@@ -2,6 +2,7 @@ use crate::tree::placement::Placement;
 use crate::tree::placement::snapshot_visibility::{SnapshotVisibility, append_visibility};
 use agent_desktop_core::{
     LocatorEvidence, LocatorField, LocatorRefEvidence, LocatorStats, ObservedSubtree, Rect,
+    RelationIds, RelationReadPolicy,
 };
 
 use crate::system::display::session_capabilities::SessionCapabilities;
@@ -56,6 +57,7 @@ struct Projector<'a> {
     stats: LocatorStats,
     session: std::sync::Arc<SessionCapabilities>,
     with_capabilities: bool,
+    relations: Option<RelationIds<(String, String)>>,
 }
 
 impl<'a> Projector<'a> {
@@ -66,6 +68,7 @@ impl<'a> Projector<'a> {
             stats: LocatorStats::default(),
             session: SessionCapabilities::current(),
             with_capabilities,
+            relations: (limits.relations != RelationReadPolicy::None).then(RelationIds::default),
         }
     }
 
@@ -162,6 +165,18 @@ impl<'a> Projector<'a> {
         if inherits_click(&payload, &children) {
             inherit_click_capability(&mut evidence);
         }
+        let relations = self
+            .relations
+            .as_mut()
+            .map_or_else(Default::default, |ids| {
+                let bus = payload.node.element.bus_name();
+                let path = payload.node.element.path();
+                if path.is_empty() || crate::tree::properties::node_read::is_null_object(bus, path)
+                {
+                    return Default::default();
+                }
+                ids.observe((bus.to_owned(), path.to_owned()), payload.relations)
+            });
         let children: Vec<ObservedSubtree> = children
             .into_iter()
             .map(|child| self.subtree(child, menu, visibility))
@@ -169,6 +184,7 @@ impl<'a> Projector<'a> {
         ObservedSubtree::new(evidence, children, !truncated, child_count)
             .with_source_child_index(source_index)
             .with_wrapper(wrapper)
+            .with_relations(relations)
     }
 }
 
