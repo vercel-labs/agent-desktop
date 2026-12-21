@@ -14,7 +14,9 @@ mod imp {
     use crate::tree::walk::walker::{
         NodeKey, TreeSource, walk_identity_vocabulary, walk_node_evidence,
     };
-    use agent_desktop_core::{AdapterError, Deadline};
+    use agent_desktop_core::{
+        AdapterError, Deadline, LocatorEvidence, RelationKind, RelationReadPolicy,
+    };
     use uiautomation::UIAutomation;
     use uiautomation::core::{UICacheRequest, UITreeWalker};
     use uiautomation::types::UIProperty;
@@ -34,7 +36,7 @@ mod imp {
     /// publishes one, and otherwise the marker that sends the guard to
     /// [`same_element`].
     pub fn identity(node: &UIAElement) -> NodeKey {
-        runtime_key(node.0.get_runtime_id().ok())
+        crate::tree::walk::relations::target_runtime_id(node.0.as_ref())
     }
 
     /// The same key, read from the walk cache when the element carries one.
@@ -45,7 +47,12 @@ mod imp {
     /// publishes no runtime id - only a live read is - so the miss falls through
     /// to it rather than reporting [`NodeKey::Unavailable`].
     fn cached_identity(node: &UIAElement) -> NodeKey {
-        runtime_key(cached_runtime_id(node).or_else(|| node.0.get_runtime_id().ok()))
+        match runtime_key(cached_runtime_id(node)) {
+            NodeKey::Runtime(id) => NodeKey::Runtime(id),
+            NodeKey::Unavailable => {
+                crate::tree::walk::relations::target_runtime_id(node.0.as_ref())
+            }
+        }
     }
 
     fn runtime_key(runtime_id: Option<Vec<i32>>) -> NodeKey {
@@ -95,7 +102,7 @@ mod imp {
 
     impl UiaTreeSource {
         pub fn for_root(root: &UIAElement) -> Result<Self, AdapterError> {
-            Self::for_root_reading(root, false)
+            Self::for_root_reading(root, false, RelationReadPolicy::None)
         }
 
         /// A source for a walk that needs identity evidence only
@@ -105,6 +112,7 @@ mod imp {
         pub fn for_root_reading(
             root: &UIAElement,
             identity_only: bool,
+            relations: RelationReadPolicy,
         ) -> Result<Self, AdapterError> {
             let client = automation_client()?;
             let chromium_provenance = crate::tree::chromium::is_chromium_root(root);
@@ -113,7 +121,15 @@ mod imp {
                 .get_raw_view_walker()
                 .map_err(|error| uia_error(&error, "open the raw view tree walker"))?;
             let cache = if policy_for_root(root).batches() {
-                Some(build_walk_cache_request(&client, read_set.properties())?)
+                {
+                    let mut props = read_set.properties().to_vec();
+                    if relations != RelationReadPolicy::None {
+                        props.extend(
+                            crate::tree::properties::property_ids::TreeProperty::RELATION_SET,
+                        );
+                    }
+                    Some(build_walk_cache_request(&client, &props)?)
+                }
             } else {
                 None
             };
@@ -237,6 +253,19 @@ mod imp {
         ) -> bool {
             self.chromium_provenance && crate::tree::walk::wrapper::is_web_wrapper(properties)
         }
+
+        fn relations(
+            &self,
+            node: &UIAElement,
+            evidence: &LocatorEvidence,
+            policy: RelationReadPolicy,
+            deadline: Deadline,
+        ) -> Vec<(RelationKind, NodeKey)> {
+            let cached = self.cache.is_some();
+            crate::tree::walk::relations::read_for_evidence(
+                node, policy, cached, evidence, deadline,
+            )
+        }
     }
 }
 
@@ -262,6 +291,7 @@ mod imp {
         pub fn for_root_reading(
             _root: &UIAElement,
             _identity_only: bool,
+            _relations: agent_desktop_core::RelationReadPolicy,
         ) -> Result<Self, AdapterError> {
             Ok(Self)
         }
@@ -349,11 +379,8 @@ pub fn walk_uia_subtree(
     budget: WalkBudget,
     identity_only: bool,
 ) -> Result<WalkOutcome, AdapterError> {
-    let source = UiaTreeSource::for_root_reading(root, identity_only)?.noting_owner_minimized(
-        root,
-        budget.deadline,
-        identity_only,
-    );
+    let source = UiaTreeSource::for_root_reading(root, identity_only, budget.relations)?
+        .noting_owner_minimized(root, budget.deadline, identity_only);
     let prepared = source.prepare_root(root)?;
     walk_from_root(&source, &prepared, root_source, surface, budget)
 }

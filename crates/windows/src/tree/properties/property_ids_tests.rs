@@ -54,13 +54,24 @@ fn every_pattern_state_property_carries_a_gate() {
 /// An element-valued property cannot travel through the tri-state classifier,
 /// which decodes scalars and would report a successful read as a failed one.
 #[test]
-fn the_only_element_valued_property_is_the_label_relation() {
-    assert!(TreeProperty::LabeledBy.is_element_valued());
-    for property in TreeProperty::WALK_SET {
+fn the_only_element_valued_properties_are_the_relation_properties() {
+    let expected = [
+        TreeProperty::LabeledBy,
+        TreeProperty::DescribedBy,
+        TreeProperty::ControllerFor,
+    ];
+    for property in super::identity_tests::ALL_PROPERTIES {
         assert_eq!(
             property.is_element_valued(),
-            property == TreeProperty::LabeledBy,
+            expected.contains(property),
             "{} is classified as element-valued",
+            property.as_str()
+        );
+    }
+    for property in TreeProperty::RELATION_SET {
+        assert!(
+            !TreeProperty::WALK_SET.contains(&property),
+            "{} must stay out of WALK_SET so RelationReadPolicy::None does not prefetch it",
             property.as_str()
         );
     }

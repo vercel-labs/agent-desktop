@@ -1,4 +1,6 @@
-use agent_desktop_core::{AdapterError, Deadline, LocatorStats, ObservedSubtree};
+use agent_desktop_core::{
+    AdapterError, Deadline, LocatorStats, ObservedSubtree, RelationIds, RelationReadPolicy,
+};
 use serde_json::json;
 
 use super::walker::{NodeKey, TreeSource, WalkBudget};
@@ -47,6 +49,7 @@ pub struct TreeWalk<'a, S: TreeSource> {
     complete: bool,
     failures: Vec<AdapterError>,
     suppressed_failures: u32,
+    relations: Option<RelationIds<Vec<i32>>>,
 }
 
 impl<'a, S: TreeSource> TreeWalk<'a, S> {
@@ -60,6 +63,7 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
             complete: true,
             failures: Vec::new(),
             suppressed_failures: 0,
+            relations: (budget.relations != RelationReadPolicy::None).then(RelationIds::default),
         }
     }
 
@@ -162,11 +166,13 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
             raw_depth >= self.budget.max_raw_depth && !read.elements.is_empty();
         let at_boundary =
             truncated_by_raw_depth || child_logical_depth > self.budget.max_logical_depth;
+        let mut refreshed = None;
         if !read.elements.is_empty() && !at_boundary {
             match self.source.refreshed(node) {
                 Ok(fresh) => {
                     seen = observe(self.source, &fresh, &self.ancestor_facts);
                     self.stats.reads.health.native_read_failures += seen.read_failures;
+                    refreshed = Some(fresh);
                 }
                 Err(failure) => {
                     self.record(failure, EnumerationAxis::Refresh, raw_depth, 0);
@@ -195,9 +201,20 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
         if !subtree_complete {
             self.complete = false;
         }
+        let ancestor_key = self.ancestors.last().map(|(key, _)| key);
+        let relations = super::relations::capture_node(
+            self.relations.as_mut(),
+            self.source,
+            node,
+            refreshed.as_ref(),
+            ancestor_key,
+            &evidence,
+            self.budget,
+        );
         Some(
             ObservedSubtree::new(evidence, children, subtree_complete, children_count)
-                .with_wrapper(web_wrapper),
+                .with_wrapper(web_wrapper)
+                .with_relations(relations),
         )
     }
 

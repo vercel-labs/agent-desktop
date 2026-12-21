@@ -21,6 +21,8 @@ pub fn uia_property(property: TreeProperty) -> UIProperty {
         TreeProperty::HelpText => UIProperty::HelpText,
         TreeProperty::FullDescription => UIProperty::FullDescription,
         TreeProperty::LabeledBy => UIProperty::LabeledBy,
+        TreeProperty::DescribedBy => UIProperty::DescribedBy,
+        TreeProperty::ControllerFor => UIProperty::ControllerFor,
         TreeProperty::Value => UIProperty::ValueValue,
         TreeProperty::RangeValue => UIProperty::RangeValueValue,
         TreeProperty::LegacyValue => UIProperty::LegacyIAccessibleValue,

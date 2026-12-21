@@ -56,7 +56,8 @@ pub(crate) fn observe_tree(
     let element = surface_root(root, request.surface, request.deadline)?;
     let chromium_root = chromium::is_chromium_root(&element);
     let budget = WalkBudget::new(request.max_logical_depth, request.deadline)
-        .with_max_raw_depth(request.max_raw_depth.min(DEFAULT_MAX_RAW_DEPTH));
+        .with_max_raw_depth(request.max_raw_depth.min(DEFAULT_MAX_RAW_DEPTH))
+        .with_relations(request.observation_mode.relations);
     let read_set = ReadSet::for_evidence(
         request.evidence_for_raw_depth(0),
         request.descendant_evidence(),
