@@ -230,3 +230,108 @@ fn menu_wait_normalizes_deadlines_and_preserves_adapter_evidence_and_refusals() 
         }
     }
 }
+
+mod relation_policy_tests {
+    use std::sync::Mutex;
+
+    use crate::{
+        AdapterError, CommandContext, Deadline, ObservationRequest, ObservationRoot, ObservedTree,
+        ProcessId, RelationReadPolicy, SnapshotSurface, WindowFilter, WindowInfo, WindowState,
+        adapter::{ActionOps, InputOps, ObservationOps, SystemOps},
+        commands::{snapshot::SnapshotArgs, wait::test_support::wait_args},
+        locator::live_locator::test_support as obs,
+    };
+
+    #[derive(Default)]
+    struct RecordingAdapter {
+        seen: Mutex<Vec<RelationReadPolicy>>,
+        fail_observe: bool,
+    }
+
+    impl ObservationOps for RecordingAdapter {
+        fn list_windows(
+            &self,
+            _filter: &WindowFilter,
+            _deadline: Deadline,
+        ) -> Result<Vec<WindowInfo>, AdapterError> {
+            Ok(vec![WindowInfo {
+                id: "w-1".into(),
+                title: "Test".into(),
+                app: "TestApp".into(),
+                pid: ProcessId::new(42),
+                process_instance: Some("test-inst".into()),
+                bounds: None,
+                state: WindowState {
+                    is_focused: true,
+                    ..Default::default()
+                },
+            }])
+        }
+
+        fn observe_tree(
+            &self,
+            _root: ObservationRoot<'_>,
+            request: &ObservationRequest,
+        ) -> Result<ObservedTree, AdapterError> {
+            self.seen
+                .lock()
+                .unwrap()
+                .push(request.observation_mode.relations);
+            if self.fail_observe {
+                return Err(AdapterError::not_supported("recorded"));
+            }
+            let node = obs::node(0, obs::evidence("button", Some("Ready")), vec![], &[]);
+            Ok(obs::tree(vec![node], vec![0], true))
+        }
+    }
+    impl ActionOps for RecordingAdapter {}
+    impl InputOps for RecordingAdapter {}
+    impl SystemOps for RecordingAdapter {
+        fn supported_surfaces(&self) -> Vec<SnapshotSurface> {
+            vec![SnapshotSurface::Window]
+        }
+    }
+
+    #[test]
+    fn wait_requests_no_relations_while_snapshot_opts_in() {
+        let ctx = CommandContext::default();
+        let wait_adapter = RecordingAdapter::default();
+        let mut wait = wait_args();
+        wait.app = Some("TestApp".into());
+        wait.mode.text = Some("Ready".into());
+        wait.timeout_ms = 500;
+        assert!(super::super::execute(wait, &wait_adapter, &ctx).is_ok());
+
+        assert_eq!(
+            *wait_adapter.seen.lock().unwrap(),
+            vec![RelationReadPolicy::None]
+        );
+        for (relations, expected) in [
+            (false, RelationReadPolicy::Selective),
+            (true, RelationReadPolicy::Full),
+        ] {
+            let snap_adapter = RecordingAdapter {
+                seen: Mutex::default(),
+                fail_observe: true,
+            };
+            let snap = SnapshotArgs {
+                app: None,
+                window_id: Some("w-1".into()),
+                max_depth: 4,
+                include_bounds: false,
+                interactive_only: false,
+                compact: false,
+                surface: SnapshotSurface::Window,
+                skeleton: false,
+                root_ref: None,
+                timeout_ms: None,
+                force_electron_a11y: false,
+                since: None,
+                relations,
+            };
+            let _ = crate::commands::snapshot::execute(snap, &snap_adapter, &ctx);
+            let seen = snap_adapter.seen.lock().unwrap();
+            assert!(!seen.is_empty() && seen.iter().all(|&p| p == expected));
+        }
+    }
+}

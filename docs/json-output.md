@@ -233,6 +233,29 @@ When a ref action returns `delivery_uncertain` with a post-action wait selector,
 - `dismiss-all-notifications` derives `data.disposition` from each entry's own delivery evidence, not from counts: `not_delivered` (`retry: "safe"`) when nothing was found or every failure happened before anything was sent; `delivered_unverified` (`retry: "unsafe"`) when any entry's dispatch started; and `delivered_verified` (`retry: "unsafe"`) when every captured entry was dismissed or the remaining failures were all never dispatched. The `failures` list then names what a re-run still has to touch, and the retry stays unsafe because a re-run captures a fresh listing. An entry that vanished before its turn counts as dismissed.
 - A `TIMEOUT` from `find` and the other locator commands whose search could not prove its result carries `details.cause`: `deadline` (the search ran out of time; `details.retryable` is `true`), `unreadable_elements` (some native reads failed, so part of the tree is unknown; `details.retryable` is `false` for search kinds and `true` for selected-match hydration unless a traversal limit was hit), or `traversal_limit` (a fixed traversal limit was hit; `details.retryable` is `false`). When retrying cannot help, narrow the query with `--role` or `--name`, or run `snapshot`, which returns the readable part of the tree with `complete: false`.
 
+## Cross-node relations
+
+A snapshot node carries `relations` when the platform publishes semantic links from that node to another element in the same snapshot. Empty lists and empty `relations` blocks are omitted, so unlinked nodes have no wire change.
+
+```json
+{
+  "ref_id": "@s8f3k2p9:e4",
+  "role": "textfield",
+  "name": "Email",
+  "states": ["invalid"],
+  "relations": {
+    "error_message": ["Enter a valid email address"],
+    "described_by": ["We only use this for receipts"],
+    "controls": ["@s8f3k2p9:e7"]
+  }
+}
+```
+
+- `error_message` and `described_by` list each target's qualified `@ref` when the target has a ref in the snapshot. When the target has no ref (or was dropped by `-i`), its normalized text from the presented tree is inlined, capped at 120 characters (117 characters plus `...`). Targets under or containing a `secure` node never inline text. If literal inlined text matches the ref token syntax, it is wrapped in double quotes (for example `"@e1"`) so callers can tell it apart from a ref.
+- `controls` lists qualified `@ref` targets only. Targets without a ref or outside the snapshot's depth or `--root` subtree are omitted.
+- Under `--compact`, a collapsed nameless wrapper drops its own relations.
+- Pass `--relations` on `snapshot` to request full-tree relation reads on platforms that gate relation calls by default.
+
 ## Menu item shortcuts
 
 On macOS, a `menuitem` node in a snapshot carries `shortcut` when the item binds

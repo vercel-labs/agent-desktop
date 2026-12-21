@@ -31,6 +31,8 @@ pub struct SnapshotArgs {
     pub force_electron_a11y: bool,
     /// Report only what changed since this snapshot of the same target.
     pub since: Option<String>,
+    /// Read semantic cross-node relations across every node.
+    pub relations: bool,
 }
 
 fn tree_options(args: &SnapshotArgs) -> crate::adapter::TreeOptions {
@@ -49,7 +51,11 @@ fn tree_options(args: &SnapshotArgs) -> crate::adapter::TreeOptions {
         surface: args.surface,
         skeleton: skeleton_applies,
         force_renderer_accessibility: args.force_electron_a11y,
-        relations: crate::RelationReadPolicy::None,
+        relations: if args.relations {
+            crate::RelationReadPolicy::Full
+        } else {
+            crate::RelationReadPolicy::Selective
+        },
     }
 }
 

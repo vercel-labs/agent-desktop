@@ -293,7 +293,7 @@ fn capture_stops_recording_nodes_once_the_budget_is_spent() {
         .collect();
     let tree = node("window", "Doc", None, kids);
     let (mut nodes, mut budget) = (Vec::new(), 5 * NODE_OVERHEAD);
-    assert!(nodes_of(&tree, "0", &mut budget, &mut nodes).is_none());
+    assert!(nodes_of(&tree, "0", &HashMap::new(), &mut budget, &mut nodes).is_none());
     assert!(nodes.len() < 6);
 }
 
@@ -349,4 +349,33 @@ fn a_scope_mismatch_fails_before_anything_is_saved() {
     };
     let saved = crate::snapshot::run_with_context(&OneWindow, &opts(), &target, &context, 1_000);
     assert!(saved.is_ok() && store.latest_snapshot_id().unwrap().is_some());
+}
+
+#[test]
+fn relation_ref_renumbering_is_unchanged_and_retargeting_is_updated() {
+    use crate::{NodeRelations, RelationEntry, RelationKind};
+    let with_edge = |target_ref: &str, second_ref: &str, edge_to: &str| {
+        let mut root = form("a");
+        root.children[0].ref_id = Some(target_ref.into());
+        root.children
+            .push(node("button", "Second", Some(second_ref), vec![]));
+        let mut relations = NodeRelations::default();
+        relations.push(RelationKind::Controls, RelationEntry::Ref(edge_to.into()));
+        root.children[1].presentation.relations = Some(relations);
+        result(root, "w-1")
+    };
+    let bytes = Baseline::capture(&with_edge("@e1", "@e2", "@e1"), &opts()).unwrap();
+    let base: Baseline = serde_json::from_slice(&bytes).unwrap();
+    let shifted = with_edge("@e9", "@e10", "@e9");
+    let mut same_body = serde_json::json!({});
+    base.apply(&shifted, &mut same_body);
+    assert_eq!(same_body["unchanged"], true);
+
+    let retargeted = with_edge("@e9", "@e10", "@e10");
+    let mut changed_body = serde_json::json!({});
+    base.apply(&retargeted, &mut changed_body);
+    assert_eq!(
+        changed_body["delta"]["updated"].as_array().unwrap().len(),
+        1
+    );
 }

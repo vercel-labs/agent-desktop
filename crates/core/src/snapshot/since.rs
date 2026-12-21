@@ -6,7 +6,8 @@
 //! `secure` node's value, which is neither stored nor compared.
 
 use crate::{
-    AccessibilityNode, AppError, NodeIdentity, ProcessId, SnapshotSurface,
+    AccessibilityNode, AppError, NodeIdentity, ProcessId, RelationEntry, RelationReadPolicy,
+    SnapshotSurface,
     adapter::TreeOptions,
     refs::{MAX_REFMAP_BYTES, ref_token::qualify_ref_id, refs_store::RefStore},
     snapshot::SnapshotResult,
@@ -39,6 +40,8 @@ struct SnapshotScope {
     compact: bool,
     include_bounds: bool,
     skeleton: bool,
+    #[serde(default)]
+    relations: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -74,7 +77,7 @@ impl std::io::Write for Fnv {
     }
 }
 
-fn digest(node: &AccessibilityNode) -> u64 {
+fn digest(node: &AccessibilityNode, ref_targets: &HashMap<String, String>) -> u64 {
     let secure = node.presentation.states.iter().any(|s| s == state::SECURE);
     let redacted;
     let identity = if secure {
@@ -86,16 +89,66 @@ fn digest(node: &AccessibilityNode) -> u64 {
     } else {
         &node.identity
     };
+    let canonical;
+    let presentation = match node
+        .presentation
+        .relations
+        .as_ref()
+        .filter(|r| !r.is_empty())
+    {
+        Some(relations) => {
+            let mut normalized = relations.clone();
+            for list in [
+                &mut normalized.error_message,
+                &mut normalized.described_by,
+                &mut normalized.controls,
+            ] {
+                for entry in list {
+                    if let RelationEntry::Ref(id) = entry
+                        && let Some(target) = ref_targets.get(id)
+                    {
+                        *id = target.clone();
+                    }
+                }
+            }
+            canonical = crate::NodePresentation {
+                relations: Some(normalized),
+                ..node.presentation.clone()
+            };
+            &canonical
+        }
+        None => &node.presentation,
+    };
     let mut hasher = Fnv(0xcbf2_9ce4_8422_2325);
     let shown = (
         &node.role,
         identity,
-        &node.presentation,
+        presentation,
         node.children_count,
         node.subtree_truncated,
     );
     let _ = serde_json::to_writer(&mut hasher, &shown);
     hasher.0
+}
+
+fn ref_targets_if_linked(tree: &AccessibilityNode) -> HashMap<String, String> {
+    let mut has_relations = false;
+    walk(tree, "0", &mut |_, node| {
+        has_relations |= node
+            .presentation
+            .relations
+            .as_ref()
+            .is_some_and(|r| !r.is_empty());
+    });
+    let mut map = HashMap::new();
+    if has_relations {
+        walk(tree, "0", &mut |path, node| {
+            if let Some(ref_id) = &node.ref_id {
+                map.insert(ref_id.clone(), format!("@ref:{path}:{}", node.role));
+            }
+        });
+    }
+    map
 }
 
 fn scope_of(result: &SnapshotResult, opts: &TreeOptions) -> SnapshotScope {
@@ -111,6 +164,7 @@ fn scope_of(result: &SnapshotResult, opts: &TreeOptions) -> SnapshotScope {
         compact: opts.compact,
         include_bounds: opts.include_bounds,
         skeleton: opts.skeleton,
+        relations: opts.relations == RelationReadPolicy::Full,
     }
 }
 
@@ -132,6 +186,7 @@ const NODE_OVERHEAD: u64 = 40;
 fn nodes_of(
     node: &AccessibilityNode,
     path: &str,
+    ref_targets: &HashMap<String, String>,
     budget: &mut u64,
     out: &mut Vec<BaselineNode>,
 ) -> Option<()> {
@@ -142,10 +197,10 @@ fn nodes_of(
         path: path.to_string(),
         role: node.role.clone(),
         local_ref: node.ref_id.clone(),
-        digest: digest(node),
+        digest: digest(node, ref_targets),
     });
     for (index, child) in node.children.iter().enumerate() {
-        nodes_of(child, &format!("{path}.{index}"), budget, out)?;
+        nodes_of(child, &format!("{path}.{index}"), ref_targets, budget, out)?;
     }
     Some(())
 }
@@ -155,7 +210,8 @@ impl Baseline {
     /// the refmap size cap. Such a snapshot cannot be a `--since` baseline.
     pub(crate) fn capture(result: &SnapshotResult, opts: &TreeOptions) -> Option<Vec<u8>> {
         let (mut nodes, mut budget) = (Vec::new(), MAX_REFMAP_BYTES);
-        nodes_of(&result.tree, "0", &mut budget, &mut nodes)?;
+        let ref_targets = ref_targets_if_linked(&result.tree);
+        nodes_of(&result.tree, "0", &ref_targets, &mut budget, &mut nodes)?;
         let baseline = Self {
             snapshot_id: String::new(),
             scope: scope_of(result, opts),
@@ -219,12 +275,15 @@ impl Baseline {
         let since = self.snapshot_id.as_str();
         let known: HashMap<String, &BaselineNode> =
             self.nodes.iter().map(|node| (node.key(), node)).collect();
+        let ref_targets = ref_targets_if_linked(&result.tree);
         let (mut added, mut updated, mut seen) = (Vec::new(), Vec::new(), HashSet::new());
         walk(&result.tree, "0", &mut |path, node| {
             let key = format!("{path}:{}", node.role);
             match known.get(&key) {
                 None => added.push(shallow(path, node)),
-                Some(old) if old.digest != digest(node) => updated.push(shallow(path, node)),
+                Some(old) if old.digest != digest(node, &ref_targets) => {
+                    updated.push(shallow(path, node))
+                }
                 Some(_) => {}
             }
             seen.insert(key);
