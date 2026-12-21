@@ -195,6 +195,10 @@ pub use tree::node_match_context::NodeMatchContext;
 pub use tree::node_presentation::NodePresentation;
 pub use tree::point::Point;
 pub use tree::rect::Rect;
+pub use tree::relations::{
+    NodeRelations, ObservedRelations, RelationEntry, RelationIds, RelationKind, RelationNodeId,
+    RelationReadPolicy,
+};
 pub use tree::renderer_accessibility::MAX_ACTIVATION_RETRY;
 pub use tree::renderer_kind::RendererKind;
 pub use tree::role::Role;

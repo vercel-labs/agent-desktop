@@ -49,6 +49,7 @@ fn tree_options(args: &SnapshotArgs) -> crate::adapter::TreeOptions {
         surface: args.surface,
         skeleton: skeleton_applies,
         force_renderer_accessibility: args.force_electron_a11y,
+        relations: crate::RelationReadPolicy::None,
     }
 }
 

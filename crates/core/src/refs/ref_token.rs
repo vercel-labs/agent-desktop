@@ -11,6 +11,9 @@ pub(crate) fn qualify_tree_refs(tree: &mut AccessibilityNode, snapshot_id: &str)
     if let Some(local_ref) = tree.ref_id.as_deref() {
         tree.ref_id = Some(qualify_ref_id(snapshot_id, local_ref));
     }
+    if let Some(relations) = tree.presentation.relations.as_mut() {
+        relations.qualify_refs(snapshot_id);
+    }
     for child in &mut tree.children {
         qualify_tree_refs(child, snapshot_id);
     }
@@ -43,7 +46,7 @@ pub(crate) fn validate_ref_token(ref_id: &str) -> Result<(), AppError> {
     resolve_ref_target(ref_id).map(|_| ())
 }
 
-fn is_local_ref(ref_id: &str) -> bool {
+pub(crate) fn is_local_ref(ref_id: &str) -> bool {
     ref_id.strip_prefix("@e").is_some_and(|digits| {
         !digits.is_empty()
             && digits.len() <= 10

@@ -175,6 +175,7 @@ impl ObservedTree {
             children_count,
             source_child_index: _,
             wrapper,
+            relations: _,
         } = subtree;
         self.nodes.push(ObservedNode {
             evidence,
@@ -302,6 +303,7 @@ impl ObservedTree {
                     .unwrap_or_default(),
                 bounds: node.evidence.ref_evidence.bounds.known().copied(),
                 ref_bounds: node.evidence.ref_evidence.window_bounds.known().copied(),
+                relations: None,
                 descriptors: node.evidence.ref_evidence.descriptors.clone(),
             },
             children_count: node.children_count,
