@@ -174,9 +174,17 @@ fn application_surface_snapshot_and_drill_do_not_require_a_document_window() {
             )
             .unwrap();
             assert!(matches!(snapshot.owner, SnapshotOwner::Application(_)));
-            let data =
-                crate::commands::snapshot::format_snapshot_fields(&snapshot, None, None, false)
-                    .unwrap();
+            let mut presentation = crate::snapshot::presentation::SnapshotPresentation::request(
+                crate::snapshot::presentation::SnapshotFormat::Json,
+                None,
+            )
+            .unwrap();
+            let data = presentation
+                .on_snapshot(
+                    &snapshot,
+                    crate::snapshot::presentation::PresentationTiming::default(),
+                )
+                .unwrap();
             assert_eq!(data["app"], "MenuApp");
             assert!(data.get("window").is_none());
             assert_application_ref(snapshot.refmap.get("@e1").unwrap(), surface);

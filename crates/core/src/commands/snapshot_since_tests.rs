@@ -22,9 +22,20 @@ fn result() -> snapshot::SnapshotResult {
 }
 
 #[test]
-fn a_body_built_without_the_tree_never_serializes_it() {
-    let without = snapshot_body(&result(), None, None, false, false).unwrap();
-    assert!(without.get("tree").is_none());
-    let with = snapshot_body(&result(), None, None, true, false).unwrap();
-    assert!(with.get("tree").is_some());
+fn a_delta_and_a_text_body_never_serialize_the_tree() {
+    let old = result();
+    let bytes = snapshot::since::Baseline::capture(&old, &Default::default())
+        .expect("the fixture fits a baseline");
+    let baseline: snapshot::since::Baseline =
+        serde_json::from_slice(&bytes).expect("the baseline parses");
+    let mut delta = SnapshotPresentation::request(SnapshotFormat::Json, Some(&baseline)).unwrap();
+    let body = delta
+        .on_snapshot(&old, PresentationTiming::default())
+        .unwrap();
+    assert!(body.get("tree").is_none() && body.get("text").is_none());
+    let mut text = SnapshotPresentation::request(SnapshotFormat::Text, None).unwrap();
+    let body = text
+        .on_snapshot(&old, PresentationTiming::default())
+        .unwrap();
+    assert!(body.get("tree").is_none() && body.get("text").is_some());
 }

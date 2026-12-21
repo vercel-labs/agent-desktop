@@ -62,8 +62,12 @@ fn snapshot_completion_log_omits_private_app_and_window_names() {
     let events = Arc::new(Mutex::new(Vec::new()));
     let subscriber = LogCapture(events.clone());
 
-    let output =
-        tracing::subscriber::with_default(subscriber, || format_result(result, false).unwrap());
+    let mut presentation = SnapshotPresentation::request(SnapshotFormat::Json, None).unwrap();
+    let output = tracing::subscriber::with_default(subscriber, || {
+        presentation
+            .on_snapshot(&result, PresentationTiming::default())
+            .unwrap()
+    });
 
     let events = events.lock().unwrap();
     assert_eq!(events.len(), 1);

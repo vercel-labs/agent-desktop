@@ -220,12 +220,8 @@ pub(crate) fn validate_args(cmd: &Commands) -> Result<(), AppError> {
                 }
                 validate_ref_id(root)?;
             }
-            if args.text && args.since.is_some() {
-                return Err(AppError::invalid_input_with_suggestion(
-                    "--text cannot be combined with --since",
-                    "Run snapshot --text for the text view, or snapshot --since <SNAPSHOT_ID> for the JSON delta.",
-                ));
-            }
+            agent_desktop_core::snapshot::presentation::SnapshotFormat::from_text_flag(args.text)
+                .validate_delta(args.since.is_some())?;
         }
         Commands::Get(args) => {
             validate_ref_id(&args.ref_id)?;
