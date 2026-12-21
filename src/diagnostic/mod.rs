@@ -133,6 +133,27 @@ pub(crate) fn clap_error_summary(message: &str) -> String {
 /// `UNKNOWN_COMMAND_NAME` there means no command was identified, so the
 /// pointer is dropped. `None` when there is nothing to say.
 pub(crate) fn clap_error_suggestion(message: &str, command_name: &str) -> Option<String> {
+    suggestion_with(message, command_name, |_| None)
+}
+
+/// `clap_error_suggestion` plus, after clap's tips, the options the failing
+/// command takes, so a caller that guessed a flag or wrote a value without its
+/// flag learns the real ones without a `--help` round trip.
+pub(crate) fn clap_error_suggestion_listing_options(
+    message: &str,
+    command_name: &str,
+    root: &clap::Command,
+) -> Option<String> {
+    suggestion_with(message, command_name, |path| {
+        command_options_line(root, path)
+    })
+}
+
+fn suggestion_with(
+    message: &str,
+    command_name: &str,
+    options_for: impl FnOnce(&str) -> Option<String>,
+) -> Option<String> {
     let mut parts = Vec::new();
     let mut usage = None;
     for line in message.lines() {
@@ -147,6 +168,7 @@ pub(crate) fn clap_error_suggestion(message: &str, command_name: &str) -> Option
         .as_deref()
         .and_then(usage_command_path)
         .or_else(|| (command_name != UNKNOWN_COMMAND_NAME).then(|| command_name.to_owned()));
+    parts.extend(help_path.as_deref().and_then(options_for));
     parts.extend(usage);
     if let Some(path) = help_path {
         parts.push(format!(
@@ -154,6 +176,58 @@ pub(crate) fn clap_error_suggestion(message: &str, command_name: &str) -> Option
         ));
     }
     (!parts.is_empty()).then(|| parts.join("\n"))
+}
+
+const OPTIONS_LINE_CHARS: usize = 360;
+const LISTED_VALUES: usize = 8;
+
+/// One line naming the arguments `path` takes. Global options are left out:
+/// they are the same for every command and `--help` lists them.
+pub(crate) fn command_options_line(root: &clap::Command, path: &str) -> Option<String> {
+    let mut command = root;
+    for name in path.split_whitespace() {
+        command = command
+            .get_subcommands()
+            .find(|candidate| candidate.get_name() == name)?;
+    }
+    let arguments = command
+        .get_arguments()
+        .filter(|arg| !arg.is_global_set() && !arg.is_hide_set())
+        .filter(|arg| !matches!(arg.get_id().as_str(), "help" | "version"))
+        .map(describe_argument)
+        .collect::<Vec<_>>();
+    if arguments.is_empty() {
+        return None;
+    }
+    let line = format!("`{path}` takes: {}", arguments.join(", "));
+    Some(bounded_text(&line, OPTIONS_LINE_CHARS))
+}
+
+fn describe_argument(arg: &clap::Arg) -> String {
+    let values = arg
+        .get_possible_values()
+        .into_iter()
+        .filter(|value| !value.is_hide_set())
+        .map(|value| value.get_name().to_owned())
+        .collect::<Vec<_>>();
+    let placeholder = if !values.is_empty() && values.len() <= LISTED_VALUES {
+        format!("<{}>", values.join("|"))
+    } else {
+        let name = arg
+            .get_value_names()
+            .and_then(|names| names.first())
+            .map_or_else(|| arg.get_id().as_str().to_uppercase(), ToString::to_string);
+        format!("<{name}>")
+    };
+    let takes_value = matches!(
+        arg.get_action(),
+        clap::ArgAction::Set | clap::ArgAction::Append
+    );
+    match arg.get_long() {
+        Some(long) if takes_value => format!("--{long} {placeholder}"),
+        Some(long) => format!("--{long}"),
+        None => placeholder,
+    }
 }
 
 /// The command path of a clap `Usage:` line: the words after the binary name

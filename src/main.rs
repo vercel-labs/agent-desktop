@@ -137,7 +137,12 @@ fn report_parse_failure(e: clap::Error) -> ExitCode {
     let summary = diagnostic::clap_error_summary(&rendered);
     let command_name = diagnostic::clap_command_name(std::env::args().skip(1));
     let message = diagnostic::bounded_text(&summary, 512);
-    let error = match diagnostic::clap_error_suggestion(&rendered, &command_name) {
+    let suggestion = if e.kind() == clap::error::ErrorKind::UnknownArgument {
+        diagnostic::clap_error_suggestion_listing_options(&rendered, &command_name, &root_command())
+    } else {
+        diagnostic::clap_error_suggestion(&rendered, &command_name)
+    };
+    let error = match suggestion {
         Some(suggestion) => AppError::invalid_input_with_suggestion(
             message,
             diagnostic::bounded_text(&suggestion, 512),

@@ -101,3 +101,34 @@ fn a_parse_error_without_tip_or_usage_still_points_at_the_command_help() {
     );
     assert!(clap_error_suggestion(message, "unknown").is_none());
 }
+
+#[test]
+fn an_unknown_flag_suggestion_lists_the_options_the_command_takes() {
+    let root = crate::root_command();
+    let message = "error: unexpected argument '--direction' found\n\nUsage: agent-desktop mouse-wheel --x <X> --y <Y>\n\nFor more information, try '--help'.";
+    let suggestion = super::clap_error_suggestion_listing_options(message, "mouse-wheel", &root)
+        .expect("a known command yields a suggestion");
+
+    assert!(
+        suggestion.contains("`mouse-wheel` takes: "),
+        "got: {suggestion}"
+    );
+    assert!(suggestion.contains("--dy <DY>"), "got: {suggestion}");
+    assert!(
+        !suggestion.contains("--verbose"),
+        "global options are the same everywhere and stay out, got: {suggestion}"
+    );
+    assert!(suggestion.ends_with("Run `agent-desktop mouse-wheel --help` for every argument."));
+}
+
+#[test]
+fn listed_options_name_their_values_and_nested_commands_resolve() {
+    let root = crate::root_command();
+    let get = super::command_options_line(&root, "get").expect("get takes arguments");
+    assert!(
+        get.contains("<REF>") && get.contains("--property <"),
+        "got: {get}"
+    );
+    assert!(super::command_options_line(&root, "session start").is_some());
+    assert!(super::command_options_line(&root, "no-such-command").is_none());
+}
