@@ -26,12 +26,20 @@ pub(crate) const SIZE: usize = 19;
 pub(crate) const VERTICAL_SCROLLBAR: usize = 20;
 pub(crate) const HORIZONTAL_SCROLLBAR: usize = 21;
 pub(crate) const SUBROLE: usize = 22;
-const READONLY_PROBE: usize = 23;
-const ATTRIBUTE_COUNT: usize = 23;
+pub(crate) const INVALID: usize = 23;
+pub(crate) const ERROR_MESSAGE_ELEMENTS: usize = 24;
+pub(crate) const LINKED_UI_ELEMENTS: usize = 25;
+const READONLY_PROBE: usize = 26;
+const ATTRIBUTE_COUNT: usize = 24;
 
 const ROLE_MASK: u32 = bit(ROLE) | bit(SUBROLE);
-const STATE_MASK: u32 =
-    ROLE_MASK | bit(VALUE) | range_mask(4, 12) | bit(POSITION) | bit(SIZE) | bit(READONLY_PROBE);
+const STATE_MASK: u32 = ROLE_MASK
+    | bit(VALUE)
+    | range_mask(4, 12)
+    | bit(INVALID)
+    | bit(POSITION)
+    | bit(SIZE)
+    | bit(READONLY_PROBE);
 const BOUNDS_MASK: u32 = bit(POSITION) | bit(SIZE);
 const SCROLLBAR_MASK: u32 = bit(VERTICAL_SCROLLBAR) | bit(HORIZONTAL_SCROLLBAR);
 const ALL_ATTRIBUTE_MASK: u32 = range_mask(0, ATTRIBUTE_COUNT - 1);
@@ -233,5 +241,18 @@ mod tests {
 
         assert_eq!(status.native_read_failures, 1);
         assert!(status.role_unknown());
+    }
+
+    #[test]
+    fn invalid_slot_transport_error_makes_states_unknown_while_absence_does_not() {
+        let mut absent = NodeAttributeStatus::default();
+        absent.record_native_slot_error(INVALID, kAXErrorAttributeUnsupported);
+        assert!(!absent.states_unknown());
+        assert!(!absent.cannot_complete);
+
+        let mut failed = NodeAttributeStatus::default();
+        failed.record_native_slot_error(INVALID, kAXErrorCannotComplete);
+        assert!(failed.states_unknown());
+        assert!(failed.cannot_complete);
     }
 }

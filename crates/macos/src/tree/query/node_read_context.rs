@@ -6,4 +6,5 @@ pub(crate) struct NodeReadContext<'a> {
     pub(crate) value_mode: crate::tree::properties::node_attribute_names::ValueReadMode,
     pub(crate) deadline: agent_desktop_core::Deadline,
     pub(crate) child_plan: super::child_read_plan::ChildReadPlan,
+    pub(crate) include_relations: bool,
 }

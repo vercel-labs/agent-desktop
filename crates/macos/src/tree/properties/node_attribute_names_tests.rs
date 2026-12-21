@@ -105,7 +105,7 @@ fn value_plan_never_fetches_secure_text_content() {
         ValueReadMode::RoleFiltered,
     ));
     assert_eq!(
-        safe_attribute_mask(requirements)
+        safe_attribute_mask(requirements, false)
             & crate::tree::properties::node_attribute_status::attribute_bit(
                 crate::tree::properties::node_attribute_status::VALUE
             ),

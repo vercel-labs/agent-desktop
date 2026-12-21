@@ -156,6 +156,7 @@ fn read_node(
             value_mode: crate::tree::properties::node_attribute_names::ValueReadMode::RoleFiltered,
             deadline: context.deadline,
             child_plan,
+            include_relations: false,
         },
     )?;
     context

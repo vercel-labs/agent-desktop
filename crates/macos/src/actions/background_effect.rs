@@ -192,6 +192,7 @@ fn read_target(element: &AXElement, deadline: Deadline) -> Option<PressTarget> {
         element,
         requirements,
         crate::tree::properties::node_attribute_names::ValueReadMode::Explicit,
+        false,
         deadline,
         &mut usage,
     );

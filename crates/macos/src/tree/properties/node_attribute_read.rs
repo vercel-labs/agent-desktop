@@ -7,4 +7,6 @@ pub(crate) struct NodeAttributeRead {
     pub(crate) identifiers: NodeIdentifiers,
     pub(crate) metrics: super::node_attribute_metrics::NodeAttributeMetrics,
     pub(crate) status: NodeAttributeStatus,
+    #[cfg(target_os = "macos")]
+    pub(crate) relations: super::relations::RawNodeRelations,
 }

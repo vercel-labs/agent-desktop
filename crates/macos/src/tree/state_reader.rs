@@ -58,6 +58,9 @@ pub(crate) fn states_from_element(
     if attrs.states.semantic.required == Some(true) {
         states.push(state::REQUIRED.into());
     }
+    if attrs.states.semantic.invalid == Some(true) {
+        states.push(state::INVALID.into());
+    }
     if role == "button" && value_is_checked(attrs.value.as_deref()) {
         states.push(state::PRESSED.into());
     }

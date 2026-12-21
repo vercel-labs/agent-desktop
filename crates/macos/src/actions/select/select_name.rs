@@ -109,6 +109,7 @@ fn candidate_read(
                 1,
                 0,
             ),
+            include_relations: false,
         },
     )?;
     if read.invalid_element {
