@@ -14,6 +14,7 @@ pub(crate) struct LocatorTraversal {
     arena: TraversalArena,
     usage: crate::tree::observation_usage::ObservationUsage,
     early_stop: agent_desktop_core::EarlyStopProgress,
+    tab_list_parent: bool,
 }
 
 impl LocatorTraversal {
@@ -29,6 +30,7 @@ impl LocatorTraversal {
             arena: TraversalArena::new(),
             usage: crate::tree::observation_usage::ObservationUsage::new(request.budget),
             early_stop: agent_desktop_core::EarlyStopProgress::default(),
+            tab_list_parent: false,
         }
     }
 
@@ -70,6 +72,7 @@ impl LocatorTraversal {
         logical_depth: u8,
         raw_depth: u8,
     ) -> Result<Option<ObservedSubtree>, AdapterError> {
+        let under_tab_list = std::mem::take(&mut self.tab_list_parent);
         let Some(_) = self.remaining_budget() else {
             self.note_deadline_exhausted();
             self.arena.drop_handles(1);
@@ -111,17 +114,11 @@ impl LocatorTraversal {
                 child_plan,
             },
         )?;
-        if read.evidence.role.known().is_some_and(|role| {
-            crate::tree::renderer_evidence::is_native_content_role(role.as_ref())
-        }) {
-            self.arena.native_content_observed = true;
-        }
-        let renderer_surface_observed = read
-            .evidence
-            .role
-            .known()
-            .is_some_and(|role| role == "webarea");
-        if renderer_surface_observed {
+        let role = read.evidence.role.known().map(String::as_str);
+        self.arena.native_content_observed |= role.is_some_and(|role| {
+            crate::tree::renderer_evidence::proves_native_content(role, under_tab_list)
+        });
+        if role == Some("webarea") {
             self.arena.stats.activation.ready = true;
         }
         if read.invalid_element {
@@ -175,6 +172,7 @@ impl LocatorTraversal {
                     read.attrs.bars.vertical,
                 ),
             );
+            self.tab_list_parent = role == Some("tablist");
             let result = self.visit_children(read.child_read, (child_logical_depth, raw_depth));
             self.context.window_bounds = original_viewport;
             let (children, complete) = result?;
@@ -207,6 +205,7 @@ impl LocatorTraversal {
             return Ok((Vec::new(), false));
         }
         let total = read.elements.len();
+        let tab_list_parent = self.tab_list_parent;
         let source_indices = read.source_indices;
         let mut children = Vec::new();
         let mut predecessors_complete = read.prefix_certain;
@@ -222,6 +221,7 @@ impl LocatorTraversal {
                 complete = false;
                 break;
             }
+            self.tab_list_parent = tab_list_parent;
             match self.visit(child, depths.0, depths.1.saturating_add(1))? {
                 Some(subtree) => {
                     complete &= subtree.is_complete();

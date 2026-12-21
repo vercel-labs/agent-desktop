@@ -29,3 +29,13 @@ fn window_chrome_and_generic_groups_prove_nothing() {
         assert!(!is_native_content_role(role), "{role}");
     }
 }
+
+#[test]
+fn a_tab_strip_scroll_area_is_chrome_but_what_it_scrolls_is_not() {
+    assert!(!proves_native_content("scrollarea", true));
+    assert!(proves_native_content("scrollarea", false));
+    for role in ["table", "outline", "list", "row", "cell", "grid"] {
+        assert!(proves_native_content(role, true), "{role}");
+    }
+    assert!(!proves_native_content("group", false));
+}
