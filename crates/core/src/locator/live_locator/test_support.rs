@@ -53,6 +53,7 @@ pub(crate) fn node(
         children_count: None,
         ref_id: None,
         native_id_is_positional: false,
+        relations: Default::default(),
     }
 }
 

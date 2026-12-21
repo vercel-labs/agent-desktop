@@ -80,3 +80,104 @@ fn test_run_from_ref_drills_a_ref_captured_from_a_windowless_app() {
         assert!(result.owner.window().is_none(), "{surface:?}");
     }
 }
+
+#[test]
+fn token_backed_drill_under_secure_ancestor_redacts_relation_text_fallback() {
+    struct SecureAncestorAdapter {
+        base: StubAdapter,
+        token: String,
+    }
+    impl ObservationOps for SecureAncestorAdapter {
+        fn observe_tree(
+            &self,
+            root: crate::locator::live_locator::ObservationRoot<'_>,
+            _request: &crate::locator::live_locator::ObservationRequest,
+        ) -> Result<crate::locator::live_locator::ObservedTree, AdapterError> {
+            let mut input = drilled("textfield", "Code");
+            input.presentation.relation_node = Some(crate::RelationNodeId(1));
+            let mut err = named("statictext", "Vault PIN is 9999");
+            err.presentation.relation_node = Some(crate::RelationNodeId(2));
+            let mut panel = drilled("group", "Sidebar");
+            panel.identity.retained_object = Some(self.token.clone());
+            panel.children = vec![input, err];
+            let tree = if matches!(
+                root,
+                crate::locator::live_locator::ObservationRoot::Element { .. }
+            ) {
+                panel
+            } else {
+                let mut secure_parent = named("group", "Vault");
+                secure_parent.presentation.states = vec![crate::tree::state::SECURE.into()];
+                secure_parent.children = vec![panel];
+                with_child(node("window"), secure_parent)
+            };
+            let mut observed = crate::adapter::observed_tree(&root, tree)?;
+            for item in &mut observed.nodes {
+                match item.evidence.name.known().map(String::as_str) {
+                    Some("Code") => {
+                        item.relations = crate::ObservedRelations {
+                            node_id: Some(crate::RelationNodeId(1)),
+                            edges: vec![(
+                                crate::RelationKind::ErrorMessage,
+                                crate::RelationNodeId(2),
+                            )],
+                        };
+                    }
+                    Some("Vault PIN is 9999") => {
+                        item.relations.node_id = Some(crate::RelationNodeId(2));
+                    }
+                    _ => {}
+                }
+            }
+            Ok(observed)
+        }
+        fn query_app_inventory(
+            &self,
+            query: crate::AppInventoryQuery<'_>,
+            deadline: crate::Deadline,
+        ) -> Result<crate::AppInventory, AdapterError> {
+            self.base.query_app_inventory(query, deadline)
+        }
+        fn list_windows(
+            &self,
+            filter: &crate::adapter::WindowFilter,
+            deadline: crate::Deadline,
+        ) -> Result<Vec<crate::WindowInfo>, AdapterError> {
+            self.base.list_windows(filter, deadline)
+        }
+        fn resolve_element_strict(
+            &self,
+            entry: &crate::RefEntry,
+            deadline: crate::Deadline,
+        ) -> Result<NativeHandle, AdapterError> {
+            self.base.resolve_element_strict(entry, deadline)
+        }
+    }
+    impl ActionOps for SecureAncestorAdapter {}
+    impl InputOps for SecureAncestorAdapter {}
+    impl SystemOps for SecureAncestorAdapter {}
+
+    let _guard = HomeGuard::new();
+    let snapshot_id = save_latest(seed_skeleton_refmap_on_window(Some("w-42")));
+    let adapter = SecureAncestorAdapter {
+        base: StubAdapter::new(node("group")),
+        token: "token:axtok1:group-Sidebar".into(),
+    };
+    let opts = TreeOptions {
+        interactive_only: true,
+        relations: crate::RelationReadPolicy::Selective,
+        ..drill_opts()
+    };
+    let result = run_from_ref(&adapter, &opts, "@e1", Some(&snapshot_id)).unwrap();
+    let input = result
+        .tree
+        .children
+        .iter()
+        .find(|n| n.identity.name.as_deref() == Some("Code"))
+        .expect("Code input present");
+    assert!(
+        input.presentation.relations.is_none(),
+        "token-backed drill under a secure ancestor must not inline relation text: {:?}",
+        input.presentation.relations
+    );
+}

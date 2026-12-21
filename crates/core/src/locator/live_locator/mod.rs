@@ -116,6 +116,6 @@ mod selected_hydration_tests;
 #[cfg(test)]
 mod selection_completeness_tests;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 #[cfg(test)]
 mod validation_tests;

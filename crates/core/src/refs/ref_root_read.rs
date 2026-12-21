@@ -21,6 +21,7 @@ pub(crate) fn read_saved_root<T>(
     adapter: &dyn PlatformAdapter,
     entry: &RefEntry,
     deadline: Deadline,
+    relations: crate::RelationReadPolicy,
     read_subtree: impl FnOnce(&WindowInfo, &NativeHandle) -> Result<T, AppError>,
     stands_alone: impl FnOnce(&T) -> bool,
 ) -> Result<RootRead<T>, AppError> {
@@ -34,6 +35,6 @@ pub(crate) fn read_saved_root<T>(
         }
     }
     Ok(RootRead::Window(Box::new(observe_saved_ref(
-        adapter, entry, deadline, None, false,
+        adapter, entry, deadline, None, false, relations,
     )?)))
 }

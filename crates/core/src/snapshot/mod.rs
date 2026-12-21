@@ -144,7 +144,13 @@ pub(crate) fn build_for_owners(
         },
         capture: Some(&capture_proof),
     };
+    let relation_plan = (opts.relations != crate::RelationReadPolicy::None)
+        .then(|| relations::RelationPlan::before_allocation(&observed, &raw_tree, false))
+        .flatten();
     let mut tree = ref_alloc::allocate_refs(raw_tree, &mut refmap, &config)?;
+    if let Some(plan) = relation_plan {
+        plan.publish(&mut tree);
+    }
 
     crate::snapshot::hints::add_structural_hints(&mut tree);
 
@@ -267,6 +273,7 @@ pub(crate) mod drill_retry;
 pub(crate) mod grid_collapse;
 pub mod hints;
 pub(crate) mod ref_owner_observation;
+pub(crate) mod relations;
 pub(crate) mod since;
 pub(crate) mod snapshot_owner;
 pub(crate) mod snapshot_ref;

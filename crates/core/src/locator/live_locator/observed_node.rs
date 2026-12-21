@@ -1,4 +1,4 @@
-use crate::refs::RefPath;
+use crate::{ObservedRelations, refs::RefPath};
 
 use super::{LocatorEvidence, ObservationCompleteness};
 
@@ -12,6 +12,7 @@ pub struct ObservedNode {
     pub(crate) children_count: Option<u32>,
     pub(crate) ref_id: Option<String>,
     pub(crate) native_id_is_positional: bool,
+    pub(crate) relations: ObservedRelations,
 }
 
 impl ObservedNode {

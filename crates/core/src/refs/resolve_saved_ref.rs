@@ -1,6 +1,6 @@
 use crate::{
     AdapterError, AppError, AppInfo, Deadline, IdentityMatch, IdentityProof, PlatformAdapter,
-    RefEntry, SnapshotSurface, WindowInfo,
+    RefEntry, RelationReadPolicy, SnapshotSurface, WindowInfo,
     adapter::{NativeHandle, TreeOptions},
     locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree},
     refs::ref_full_predicate::FullPredicate,
@@ -84,7 +84,14 @@ fn resolve_by_proof(
     deadline: Deadline,
     lease: Option<&crate::InteractionLease>,
 ) -> Result<NativeHandle, AdapterError> {
-    let (_, observed, found) = observe_saved_ref(adapter, entry, deadline, lease, true)?;
+    let (_, observed, found) = observe_saved_ref(
+        adapter,
+        entry,
+        deadline,
+        lease,
+        true,
+        RelationReadPolicy::None,
+    )?;
     land_in_scope(adapter, entry, &observed, found, deadline, lease)
 }
 
@@ -122,6 +129,7 @@ pub(crate) fn observe_saved_ref(
     deadline: Deadline,
     lease: Option<&crate::InteractionLease>,
     identity_only: bool,
+    relations: RelationReadPolicy,
 ) -> Result<SavedRefMatch, AdapterError> {
     let token = element_token(entry);
     if token.is_none() {
@@ -131,6 +139,7 @@ pub(crate) fn observe_saved_ref(
     let base = TreeOptions {
         surface: entry.source.source_surface,
         force_renderer_accessibility: entry.source.renderer_accessibility_forced,
+        relations,
         ..TreeOptions::default()
     };
     let mut request = whole_window_request(&base, deadline)?;
@@ -230,6 +239,7 @@ fn whole_window_request(
         max_depth: WHOLE_WINDOW_DEPTH,
         surface: base.surface,
         force_renderer_accessibility: base.force_renderer_accessibility,
+        relations: base.relations,
         ..TreeOptions::default()
     }
     .with_ref_identity_bounds();

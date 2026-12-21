@@ -20,6 +20,7 @@ struct DrillCapture {
     nodes_observed: usize,
     path_prefix: crate::refs::RefPath,
     observed: crate::locator::live_locator::ObservedTree,
+    root_in_secure: bool,
 }
 
 #[cfg(test)]
@@ -79,6 +80,7 @@ pub fn run_from_ref_with_context(
         nodes_observed,
         path_prefix,
         observed,
+        root_in_secure,
     } = capture;
     let capture_proof =
         crate::refs::ref_capture_proof::CaptureProof::new(&observed).rooted_at(&path_prefix);
@@ -106,6 +108,11 @@ pub fn run_from_ref_with_context(
         capture: Some(&capture_proof),
     };
 
+    let relation_plan = (opts.relations != crate::RelationReadPolicy::None)
+        .then(|| {
+            super::relations::RelationPlan::before_allocation(&observed, &raw_tree, root_in_secure)
+        })
+        .flatten();
     let (mut tree, refmap) = store.update_existing_snapshot(
         &active_snapshot_id,
         &local_root_ref,
@@ -113,6 +120,9 @@ pub fn run_from_ref_with_context(
         |current| {
             current.remove_by_root_ref(&local_root_ref);
             let mut tree = ref_alloc::allocate_refs(raw_tree, current, &config)?;
+            if let Some(plan) = relation_plan {
+                plan.publish(&mut tree);
+            }
             crate::snapshot::hints::add_structural_hints(&mut tree);
             Ok(tree)
         },
@@ -181,9 +191,20 @@ fn drill_capture_once(
         adapter,
         entry,
         deadline,
+        opts.relations,
         |window, handle| read_token_subtree(adapter, opts, entry, window, handle, deadline),
         |attempt| match attempt {
-            DrillAttempt::Complete(subtree) => !ref_alloc::selects_tokenless_entry(&subtree.tree),
+            DrillAttempt::Complete(subtree) => {
+                !ref_alloc::selects_tokenless_entry(&subtree.tree)
+                    && (opts.relations == crate::RelationReadPolicy::None
+                        || subtree.root_in_secure
+                        || !super::relations::RelationPlan::before_allocation(
+                            &subtree.observed,
+                            &subtree.tree,
+                            false,
+                        )
+                        .is_some_and(|plan| plan.has_inline_text_candidate()))
+            }
             DrillAttempt::Incomplete(_) => true,
         },
     )? {
@@ -203,6 +224,7 @@ fn drill_capture_once(
             ))
         })?;
     let nodes_observed = observed.nodes.len();
+    let root_in_secure = super::relations::has_secure_ancestor(&observed, index);
     let tree = observed.project_subtree(index, ObservationRequest::snapshot_logical_depth(opts))?;
     Ok(DrillAttempt::Complete(DrillCapture {
         window,
@@ -210,6 +232,7 @@ fn drill_capture_once(
         nodes_observed,
         path_prefix,
         observed,
+        root_in_secure,
     }))
 }
 
@@ -280,6 +303,11 @@ fn read_token_subtree(
         nodes_observed,
         path_prefix: entry.scope.path.clone(),
         observed,
+        root_in_secure: entry
+            .capabilities
+            .states
+            .iter()
+            .any(|s| s == crate::tree::state::SECURE),
     }))
 }
 
