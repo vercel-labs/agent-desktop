@@ -55,6 +55,7 @@ fn grant_facts(caps: &SessionCapabilities, deadline: Deadline) -> Facts {
             Service::VirtualKeyboard,
             Service::VirtualPointer,
             Service::PortalGrant,
+            Service::PortalRemoteDesktop,
         ],
         deadline,
     )

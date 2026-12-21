@@ -16,6 +16,7 @@ fn facts(
         virtual_keyboard: keyboard,
         virtual_pointer: pointer,
         portal_grant: grant,
+        portal_remote_desktop: ServiceFact::Present,
         ..Facts::UNREAD
     }
 }

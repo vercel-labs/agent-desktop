@@ -21,6 +21,7 @@ use crate::input::wayland::eis_wire::BusPortal;
 use crate::system::display::session_services::{Facts, ServiceFact};
 
 pub(crate) const MARKER_ENV: &str = "AGENT_DESKTOP_PORTAL_CONSENT";
+const REMOTE_DESKTOP_INTERFACE: &str = "org.freedesktop.portal.RemoteDesktop";
 const BOUND: Duration = Duration::from_secs(120);
 const RESERVE: Duration = Duration::from_secs(2);
 const STARTED_WITHIN: Duration = Duration::from_millis(1_500);
@@ -132,6 +133,11 @@ pub(crate) fn request_with(
     {
         return Ok(());
     }
+    match facts.portal_remote_desktop {
+        ServiceFact::Absent => return Ok(()),
+        ServiceFact::Unread => return Err(portal_capability_unread()),
+        ServiceFact::Present => {}
+    }
     let dir = dir.ok_or_else(|| refusal("The portal grant has no private directory to live in"))?;
     if !pending_alive(dir, now_ms()) {
         start(dir)?;
@@ -141,6 +147,15 @@ pub(crate) fn request_with(
 
 fn refusal(message: &str) -> AdapterError {
     AdapterError::new(ErrorCode::ActionFailed, message.to_owned())
+}
+
+fn portal_capability_unread() -> AdapterError {
+    AdapterError::timeout("The desktop portal did not answer whether it supports RemoteDesktop")
+        .with_suggestion("Retry once the desktop portal answers")
+        .with_details(serde_json::json!({
+            "kind": "portal_capability_unread",
+            "interface": REMOTE_DESKTOP_INTERFACE,
+        }))
 }
 
 /// Starts the helper and waits briefly for its pending record, so a command
