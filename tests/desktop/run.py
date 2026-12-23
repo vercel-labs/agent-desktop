@@ -111,6 +111,8 @@ class Runner:
             for step in row.setup:  # what must happen while the command runs
                 if step.startswith("later"):
                     self.prepare(step, values)
+            if row.value == "{pid}":
+                case = replace(case, row=replace(row, value=self.app.pid))
             return self.act(case, argv, before, values)
         except (LookupError, TypeError) as error:
             return ["setup"], False, f"{type(error).__name__}: {error}", False, 0
@@ -146,7 +148,7 @@ class Runner:
             values["{session}"] = (rules.envelope(result).get("data") or {}).get("session_id")
         ended, at_reply = False, None
         with contextlib.suppress(Exited):
-            at_reply = self.app.state()["effects"]
+            at_reply = self.witness() if row.event == "front" else {"effects": self.app.state()["effects"]}
         if row.then:
             result = self.second(row, result, values)
         try:
@@ -167,7 +169,7 @@ class Runner:
             after = dict(last, pending=0, effects=last["effects"] + [EXIT], desktop=self.desktop())
             ended = row.event != "exit"
             self.close()
-        after["at_reply"] = after["effects"] if at_reply is None else at_reply  # None: the app had ended
+        after["at_reply"] = after.copy() if at_reply is None else at_reply
         broken = rules.check(case, before, result, after, self.exclusive)
         if ended:
             broken.append("exit")

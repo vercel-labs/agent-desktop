@@ -25,10 +25,11 @@ def reply(delivery="delivered_verified", retry="unsafe", ok=True, **data):
 
 
 def broken(row=CLICK, lies=(), effects=(EFFECT,), body=None, status=0, elapsed=100,
-           desktop=DESKTOP, mode="headless", exclusive=True, timeout=2000, old=DESKTOP, at_reply=None):
-    at_reply = list(effects if at_reply is None else at_reply)
+           desktop=DESKTOP, mode="headless", exclusive=True, timeout=2000, old=DESKTOP, at_reply=None,
+           desktop_at_reply=None):
+    observed = {"effects": list(effects if at_reply is None else at_reply), "desktop": desktop_at_reply or desktop}
     before = {"effects": [], "desktop": old}
-    after = {"effects": list(effects), "desktop": desktop, "at_reply": at_reply}
+    after = {"effects": list(effects), "desktop": desktop, "at_reply": observed}
     result, case = rules.Result(status, elapsed, body or reply()), rules.Case(row, mode, lies, timeout)
     return set(rules.check(case, before, result, after, exclusive))
 
@@ -93,6 +94,21 @@ class Rules(unittest.TestCase):
             self.assertEqual(broken(lies=("absent@find",), **other), set())
         with mock.patch.object(rules, "PLATFORM", "wayland"):
             self.assertEqual(broken(**other), set())
+
+    def test_policy_rejects_codes_outside_the_allowed_refusals(self):
+        row = replace(CLICK, headless=("TIMEOUT", "ACTION_FAILED"))
+        for code in ("TIMEOUT", "ACTION_FAILED", "POLICY_DENIED"):
+            body = reply(*REFUSAL)
+            body["error"]["code"] = code
+            self.assertEqual(broken(row=row, effects=(), body=body, status=1),
+                             {"policy"} if code == "POLICY_DENIED" else set())
+
+    def test_focus_requires_the_target_process_at_reply(self):
+        row = Row("focus-app", ("focus-window", "--app", "Gallery"), "desktop", "front", 2)
+        case = dict(row=row, mode="headed", effects=())
+        self.assertEqual(broken(**case, desktop=dict(DESKTOP, front=2)), set())
+        self.assertEqual(broken(**case, desktop=dict(DESKTOP, front=3)), {"honest", "verified"})
+        self.assertEqual(broken(**case, desktop=dict(DESKTOP, front=2), desktop_at_reply=DESKTOP), {"verified"})
 
     def test_an_honest_read_must_succeed_with_the_value(self):
         for command, key in (("get", "value"), ("is", "result")):

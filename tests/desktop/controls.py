@@ -80,7 +80,7 @@ ROWS = (
     row("fold-close", ("collapse", "{ref}"), "fold", "value", False, setup=("set fold true",)),
     row("fold-click", ("click", "{ref}"), "fold", "value", True),
     # list and scroll areas
-    row("items-select", ("select", "{ref}", "item 3"), "items", "value", "item 3", **NOT_QT),
+    row("items-select", ("select", "{ref}", "item 3"), "items", "value", "item 3"),
     row("item-select", ("select", "{ref:item 3}", "item 3"), "items", "value", "item 3",
         headless={"gtk4": NS, "darwin": NS}, headed={"darwin": NS}),
     row("items-click", ("click", "{ref:item 2}"), "items", "value", "item 2",

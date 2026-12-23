@@ -13,7 +13,9 @@ Modes:
   test NAME    one test by name across the host packages
   Also accepted with a leading `--`: --quick, --full, --test NAME.
   cross        core cross-compile checks and the dependency-isolation check
-  e2e          macOS end-to-end harness (macOS hosts only)
+  e2e [ARGS]   desktop tests with real input; ARGS go to tests/desktop/run.py.
+               macOS: leave the mouse and keyboard alone. Linux: a private session;
+               AGENT_DESKTOP_E2E_SESSION=x11 (default), mutter, wayland, or sway chooses it.
   perf         macOS performance A/B against the merge base (macOS hosts only)
 
 The host package set is selected here, so no caller has to remember that the
@@ -159,16 +161,35 @@ case "$mode" in
         fi
         printf 'verify: core isolation holds\n'
         ;;
-    e2e | perf)
+    e2e)
+        python="$(resolve_python)"
+        suite=("$python" tests/desktop/run.py --bin target/release/agent-desktop --exclusive)
+        run "release binary" cargo build --locked --release -p agent-desktop
+        case "$(uname -s)" in
+            Darwin*)
+                run "macOS helper" cargo build --locked --release -p agent-desktop-macos --bin agent-desktop-macos-helper
+                run "desktop tests" "${suite[@]}" --liar "$(tests/desktop/macos/build.sh Liar)" \
+                    --gallery "$(tests/desktop/macos/build.sh Gallery)" "${@:2}"
+                ;;
+            Linux*)
+                run "clipboard helper" cargo build --locked --release -p agent-desktop-linux --bins
+                apps="$python tests/desktop/linux"
+                run "desktop tests" bash tests/desktop/linux/session.sh "${AGENT_DESKTOP_E2E_SESSION:-x11}" "${suite[@]}" \
+                    --liar "$apps/liar.py" --gallery "$apps/gallery_gtk3.py" --gallery "$apps/gallery_gtk4.py" \
+                    --gallery "$apps/gallery_qt.py" "${@:2}"
+                ;;
+            *)
+                printf 'verify: e2e mode runs on macOS and Linux only\n' >&2
+                exit 2
+                ;;
+        esac
+        ;;
+    perf)
         if [ "$(uname -s)" != "Darwin" ]; then
-            printf 'verify: %s mode runs on macOS only\n' "$mode" >&2
+            printf 'verify: perf mode runs on macOS only\n' >&2
             exit 2
         fi
-        if [ "$mode" = "e2e" ]; then
-            run "macOS end-to-end" env AGENT_DESKTOP_E2E_EXCLUSIVE=1 bash tests/e2e/run.sh
-        else
-            run "performance A/B" bash benchmarks/perf-baseline-compare.sh
-        fi
+        run "performance A/B" bash benchmarks/perf-baseline-compare.sh
         ;;
     -h | --help | help)
         usage

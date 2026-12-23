@@ -15,7 +15,7 @@ set -euo pipefail
 
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-files=(.githooks/pre-commit scripts/*.sh tests/e2e/*.sh tests/e2e-linux/*.sh tests/e2e-linux/session/*.sh tests/e2e-linux/oracle/notification-oracle.sh benchmarks/*.sh)
+files=(.githooks/pre-commit scripts/*.sh tests/e2e/*.sh tests/e2e-linux/*.sh tests/e2e-linux/session/*.sh tests/e2e-linux/oracle/notification-oracle.sh benchmarks/*.sh tests/desktop/*/*.sh)
 for file in "${files[@]}"; do
     /bin/bash -n "$file"
 done

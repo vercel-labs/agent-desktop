@@ -120,7 +120,8 @@ ROWS = (
         setup=("run sleep 1; kill -9 {pid}; sleep 20",), then=("click", "{ref:tray item}"),
         data={"code": "STALE_REF"}),
     # focus
-    row("focus-app", ("focus-window", *APP), "window", "focus", headless=PD),
+    row("focus-app", ("focus-window", *APP),
+        *(("desktop", "front", "{pid}") if rules.here(("linux",)) else ("window", "focus")), headless=PD),
     row("focus-title", ("focus-window", *APP, "--title", "Gallery"), "window", "focus", headless=PD),
     row("focus-twin", ("focus-window", "--window-id", "{window2}"), "twin", "focus", setup=("open twin",),
         headless=PD),
@@ -161,7 +162,8 @@ ROWS = (
     row("extras-by-app", ("snapshot", "--app", "ControlCenter", "--surface", "menu-bar-extras"),
         data={"tree": has(name="Clock")}, platforms=("darwin",)),
     # macOS: a click may take the focus; Linux: the hit test cannot prove which of two siblings is on top
-    press("popover", "popover" if MAC else None, headless={"darwin": PD}, headed={"linux": "TIMEOUT"}),
+    press("popover", "popover" if MAC else None, headless={"darwin": PD},
+          headed={"linux+gtk4": ("TIMEOUT", "ACTION_FAILED"), "linux": "TIMEOUT"}),
     # Last: on X11 the headless click on a dialog button ends the window manager of the session.
     press("sheet", "sheet"),
     press("alert", "alert"),

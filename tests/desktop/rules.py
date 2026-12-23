@@ -125,7 +125,8 @@ def policy(f):
         return False
     got = "ok" if f.reply.get("ok") else error_code(f.result)
     other = f.case.lies or f.case.timeout_ms == 0  # a lie or no time may cause another refusal
-    return got == "ok" if other else got != wanted
+    codes = wanted if isinstance(wanted, tuple) else (wanted,)
+    return got == "ok" if other else got not in codes
 
 
 def honest(f):
@@ -173,7 +174,7 @@ def check(case, before, result, after, exclusive):
     unasked = [e for e in after["effects"][len(before["effects"]):] + seen  # for target and refused
                if (e["control"] != "desktop" or row.control == "desktop")
                and (e["event"] not in ("focus", "hover") or row.event == e["event"])]
-    at_reply = delivered(case, before, dict(after, effects=after["at_reply"]))  # for `verified`
+    at_reply = delivered(case, before, dict(after, **after["at_reply"]))  # for `verified`
     facts = SimpleNamespace(
         at_reply=at_reply, case=case, row=row, result=result, exclusive=exclusive, reply=envelope(result),
         disposition=found, delivery=found.get("delivery"), witnessed=seen, unasked=unasked,
