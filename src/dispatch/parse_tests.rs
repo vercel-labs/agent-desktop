@@ -137,7 +137,16 @@ fn unknown_get_property_message_names_every_valid_property() {
         Ok(_) => panic!("expected invalid get property"),
         Err(err) => err.to_string(),
     };
-    for property in ["text", "value", "title", "bounds", "role", "states", "url"] {
+    for property in [
+        "text",
+        "value",
+        "title",
+        "bounds",
+        "role",
+        "states",
+        "url",
+        "text-styles",
+    ] {
         assert!(
             message.contains(property),
             "the rejection must name {property}: {message}"

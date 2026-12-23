@@ -258,10 +258,24 @@ pub(crate) struct GetArgs {
     #[arg(
         long,
         default_value = "text",
-        help = "Property: text (what a person reads: content for text-bearing roles, otherwise the name), value, title, bounds, role, states, url (a link's destination)"
+        help = "Property: text (what a person reads: content for text-bearing roles, otherwise the name), value, title, bounds, role, states, url (a link's destination), text-styles (font, size, weight, color, alignment and list runs)"
     )]
     #[serde(default = "default_get_property")]
     pub property: String,
+    #[arg(
+        long,
+        value_name = "N",
+        help = "First character to read with --property text-styles (default 0; pass the last run's end to continue)"
+    )]
+    #[serde(default)]
+    pub offset: Option<usize>,
+    #[arg(
+        long,
+        value_name = "N",
+        help = "Characters to read with --property text-styles (default 4096, maximum 16384)"
+    )]
+    #[serde(default)]
+    pub limit: Option<usize>,
     #[arg(
         long = "timeout-ms",
         value_name = "MS",

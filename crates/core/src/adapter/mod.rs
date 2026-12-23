@@ -17,7 +17,6 @@ mod test_support;
 pub(crate) use actions::ActionOps;
 pub(crate) use input::InputOps;
 pub(crate) use observation::ObservationOps;
-pub(crate) use observation::optional_live_read;
 #[cfg(test)]
 pub(crate) use saved_ref_test_support::{
     saved_ref_anchor, saved_ref_element_tree, saved_ref_observation, saved_ref_observation_nodes,
@@ -31,7 +30,7 @@ pub(crate) use test_support::{
     recorded_action_state, test_report,
 };
 
-pub(crate) use crate::adapter::live_element::LiveElement;
+pub(crate) use crate::adapter::live_element::{LiveElement, optional_live_read};
 pub(crate) use crate::adapter::native_handle::NativeHandle;
 pub(crate) use crate::snapshot::snapshot_surface::SnapshotSurface;
 pub(crate) use crate::system::screenshot_target::ScreenshotTarget;

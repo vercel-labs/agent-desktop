@@ -1,5 +1,5 @@
 use crate::{
-    AppError,
+    AppError, MAX_TEXT_STYLE_CHARS,
     adapter::{PlatformAdapter, optional_live_read},
     commands::helpers::{operation_deadline, resolve_ref_with_deadline},
     context::CommandContext,
@@ -20,6 +20,7 @@ pub enum GetProperty {
     Role,
     States,
     Url,
+    TextStyles { offset: usize, limit: usize },
 }
 
 pub fn execute(
@@ -27,6 +28,13 @@ pub fn execute(
     adapter: &dyn PlatformAdapter,
     context: &CommandContext,
 ) -> Result<Value, AppError> {
+    if let GetProperty::TextStyles { limit, .. } = args.property
+        && !(1..=MAX_TEXT_STYLE_CHARS).contains(&limit)
+    {
+        return Err(AppError::invalid_input(format!(
+            "--limit must be from 1 to {MAX_TEXT_STYLE_CHARS} characters"
+        )));
+    }
     let deadline = operation_deadline(args.timeout_ms)?;
     let (entry, handle) = resolve_ref_with_deadline(&args.ref_id, adapter, context, deadline)?;
 
@@ -69,6 +77,11 @@ pub fn execute(
         GetProperty::Url => (
             "url",
             json!(adapter.get_element_url(&handle, deadline)?),
+            None,
+        ),
+        GetProperty::TextStyles { offset, limit } => (
+            "text-styles",
+            json!(adapter.get_text_style_runs(&handle, offset, limit, deadline)?),
             None,
         ),
     };

@@ -1,5 +1,5 @@
 use agent_desktop_core::{
-    AppError, ClipboardFormat, Direction, Modifier, MouseButton,
+    AppError, ClipboardFormat, DEFAULT_TEXT_STYLE_CHARS, Direction, Modifier, MouseButton,
     commands::{get, is_check},
     system::launch_options::LaunchOptions,
 };
@@ -16,8 +16,12 @@ pub(crate) fn parse_get_property(s: &str) -> Result<get::GetProperty, AppError> 
         "role" => Ok(get::GetProperty::Role),
         "states" => Ok(get::GetProperty::States),
         "url" => Ok(get::GetProperty::Url),
+        "text-styles" => Ok(get::GetProperty::TextStyles {
+            offset: 0,
+            limit: DEFAULT_TEXT_STYLE_CHARS,
+        }),
         _ => Err(AppError::invalid_input(
-            "Unknown property. Valid: text, value, title, bounds, role, states, url",
+            "Unknown property. Valid: text, value, title, bounds, role, states, url, text-styles",
         )),
     }
 }

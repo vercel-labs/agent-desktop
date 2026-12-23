@@ -199,6 +199,10 @@ pub use tree::renderer_accessibility::MAX_ACTIVATION_RETRY;
 pub use tree::renderer_kind::RendererKind;
 pub use tree::role::Role;
 pub use tree::search_text::normalize as normalize_search_text;
+pub use tree::text_style::{
+    DEFAULT_TEXT_STYLE_CHARS, MAX_TEXT_STYLE_CHARS, TextStyle, TextStyleCollector, TextStyleRead,
+    text_styles_unavailable,
+};
 pub use tree::tree_options::TreeOptions;
 pub use tree::value_matches::value_matches;
 pub use wait::deadline::{DEFAULT_OPERATION_TIMEOUT_MS, Deadline};

@@ -110,7 +110,7 @@ When a `--role` filter matches nothing, `roles_present` lists the roles in the s
 Reads one property of a ref.
 
 ```bash
-agent-desktop get <REF> [--property text|value|title|bounds|role|states|url] [--timeout-ms MS]
+agent-desktop get <REF> [--property text|value|title|bounds|role|states|url|text-styles] [--offset N] [--limit N] [--timeout-ms MS]
 ```
 
 <table>
@@ -119,7 +119,9 @@ agent-desktop get <REF> [--property text|value|title|bounds|role|states|url] [--
   </thead>
   <tbody>
     <tr><td><code>REF</code></td><td>required</td><td>Qualified ref.</td></tr>
-    <tr><td><code>--property</code></td><td><code>text</code></td><td><code>text</code> is what a person reads: the value for <code>textfield</code>, <code>combobox</code>, <code>listbox</code>, <code>datefield</code>, and <code>timefield</code>, and the name for every other role, each falling back to the other. <code>value</code> is the raw value. <code>title</code> is the accessible name. <code>bounds</code>, <code>role</code>, and <code>states</code> are as named. <code>url</code> is the destination a link points at.</td></tr>
+    <tr><td><code>--property</code></td><td><code>text</code></td><td><code>text</code> is what a person reads: the value for <code>textfield</code>, <code>combobox</code>, <code>listbox</code>, <code>datefield</code>, and <code>timefield</code>, and the name for every other role, each falling back to the other. <code>value</code> is the raw value. <code>title</code> is the accessible name. <code>bounds</code>, <code>role</code>, and <code>states</code> are as named. <code>url</code> is the destination a link points at. <code>text-styles</code> is the text's formatting as runs.</td></tr>
+    <tr><td><code>--offset</code></td><td><code>0</code></td><td>First character to read with <code>text-styles</code>.</td></tr>
+    <tr><td><code>--limit</code></td><td><code>4096</code></td><td>Characters to read with <code>text-styles</code>, up to 16384.</td></tr>
     <tr><td><code>--timeout-ms</code></td><td><code>5000</code></td><td>Maximum milliseconds for ref resolution and live reads.</td></tr>
   </tbody>
 </table>
@@ -135,7 +137,21 @@ agent-desktop get <REF> [--property text|value|title|bounds|role|states|url] [--
 
 `text`, `value`, `bounds`, and `states` read live state when the adapter can and fall back to the snapshot's saved values otherwise; a missing value is `null`. Only `bounds` reports whether it was live, in `data.live`. When `live` is `false`, the rectangle came from the snapshot and may be out of date, so check it before you pass bounds to `mouse-click`. `url` has no saved form to fall back to, so it is a live read or `null`. A link that carries no destination answers `null`. A platform that cannot read one fails with the adapter's `PLATFORM_NOT_SUPPORTED` error.
 
-Errors specific to `get`: `INVALID_ARGS` for a bare ref or an unknown property, and the ref errors `SNAPSHOT_NOT_FOUND`, `STALE_REF`, and `AMBIGUOUS_TARGET`. See [Snapshots and refs](/desktop/snapshots-and-refs#how-a-ref-resolves).
+`text-styles` reads formatting live from the app, without a screenshot. `value` holds the runs, `total_chars`, and `truncated`:
+
+```json
+{
+  "runs": [
+    { "start": 0, "end": 8, "text": "Heading\n", "font_family": "Helvetica", "font_size_pt": 24.0, "bold": true, "italic": false, "alignment": "center" }
+  ],
+  "total_chars": 53,
+  "truncated": true
+}
+```
+
+A run can also carry `underline`, `strikethrough`, `color_hex` (`#RRGGBB`), and `list_style`. A field the app does not report is left out, so a missing `color_hex` means unknown, not black. When `truncated` is `true`, read on with `--offset` set to the last run's `end`. A read stops at `--limit`, at 256 runs, or at the timeout.
+
+Errors specific to `get`: `INVALID_ARGS` for a bare ref or an unknown property, `ACTION_NOT_SUPPORTED` when `text-styles` is asked of a password field or of an element that reports no formatting, and the ref errors `SNAPSHOT_NOT_FOUND`, `STALE_REF`, and `AMBIGUOUS_TARGET`. See [Snapshots and refs](/desktop/snapshots-and-refs#how-a-ref-resolves).
 
 ## is
 

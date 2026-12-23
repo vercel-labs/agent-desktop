@@ -12,6 +12,23 @@ pub struct LiveElement {
     pub available_actions: Vec<String>,
 }
 
+pub(crate) fn optional_live_read<T>(
+    result: Result<Option<T>, AdapterError>,
+) -> Result<Option<T>, AdapterError> {
+    match result {
+        Ok(value) => Ok(value),
+        Err(err) if is_live_read_unsupported(&err) => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+fn is_live_read_unsupported(err: &AdapterError) -> bool {
+    matches!(
+        err.code,
+        ErrorCode::PlatformNotSupported | ErrorCode::ActionNotSupported
+    )
+}
+
 /// The answer for a live read that left a field the projection needs unread.
 /// It is retryable: the node answered, a field did not.
 pub fn incomplete_live_evidence() -> AdapterError {

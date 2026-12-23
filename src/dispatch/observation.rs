@@ -96,10 +96,23 @@ pub(super) fn get(
     adapter: &dyn PlatformAdapter,
     context: &CommandContext,
 ) -> Result<Value, AppError> {
+    let mut property = parse_get_property(&args.property)?;
+    match &mut property {
+        get_command::GetProperty::TextStyles { offset, limit } => {
+            *offset = args.offset.unwrap_or(*offset);
+            *limit = args.limit.unwrap_or(*limit);
+        }
+        _ if args.offset.is_some() || args.limit.is_some() => {
+            return Err(AppError::invalid_input(
+                "--offset and --limit apply only to --property text-styles",
+            ));
+        }
+        _ => {}
+    }
     get_command::execute(
         get_command::GetArgs {
             ref_id: args.ref_id,
-            property: parse_get_property(&args.property)?,
+            property,
             timeout_ms: args.timeout_ms,
         },
         adapter,

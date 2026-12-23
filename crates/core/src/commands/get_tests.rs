@@ -393,3 +393,6 @@ fn url_fails_as_not_supported_when_the_platform_cannot_read_it() {
 
     assert_eq!(error.code(), "PLATFORM_NOT_SUPPORTED");
 }
+
+#[path = "get_text_styles_tests.rs"]
+mod text_styles_tests;
