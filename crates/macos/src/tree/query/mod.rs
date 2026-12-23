@@ -12,6 +12,7 @@ mod node_evidence;
 pub(crate) mod node_read;
 pub(crate) mod node_read_context;
 pub(crate) mod read_error;
+pub(crate) mod table_axes;
 mod traversal;
 pub(crate) mod visible_rows;
 
