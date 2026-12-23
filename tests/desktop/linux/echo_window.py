@@ -11,7 +11,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 args = sys.argv[1:]
 seen = f"echo args={','.join(args)} env={os.getenv('ECHO_VAR', '-')} cwd={os.getcwd()}"
-if "silent" not in args:  # "silent": no window, so that the launch has to reach its time limit
+if "silent" not in args:
     window = Gtk.Window(title=seen)
     window.add(Gtk.Label(label=seen))
     window.show_all()
