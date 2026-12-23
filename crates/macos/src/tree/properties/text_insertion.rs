@@ -133,7 +133,7 @@ mod imp {
         use accessibility_sys::{AXValueGetValue, kAXValueTypeCGRect};
         use core_graphics::geometry::CGRect;
 
-        let raw = copy_for_range(element, "AXBoundsForRange", location, length, deadline)?;
+        let raw = copy_for_range(element, "AXBoundsForRange", location, length, deadline).ok()?;
         let mut rect = CGRect::new(
             &core_graphics::geometry::CGPoint::new(0.0, 0.0),
             &core_graphics::geometry::CGSize::new(0.0, 0.0),
@@ -161,31 +161,35 @@ mod imp {
     ) -> Option<String> {
         use core_foundation::string::CFString;
 
-        let raw = copy_for_range(element, "AXStringForRange", location, length, deadline)?;
+        let raw = copy_for_range(element, "AXStringForRange", location, length, deadline).ok()?;
         raw.downcast::<CFString>().map(|text| text.to_string())
     }
 
     use core_foundation::base::TCFType;
 
-    fn copy_for_range(
+    /// One parameterized read over a UTF-16 range, or the AX error it met.
+    pub(crate) fn copy_for_range(
         element: &AXElement,
         attribute: &str,
         location: usize,
         length: usize,
         deadline: Deadline,
-    ) -> Option<core_foundation::base::CFType> {
-        use accessibility_sys::{AXValueCreate, kAXErrorSuccess, kAXValueTypeCFRange};
+    ) -> Result<core_foundation::base::CFType, i32> {
+        use accessibility_sys::{
+            AXValueCreate, kAXErrorFailure, kAXErrorIllegalArgument, kAXErrorSuccess,
+            kAXValueTypeCFRange,
+        };
         use core_foundation::{base::CFType, string::CFString};
         use core_foundation_sys::base::CFRange;
 
         let range = CFRange {
-            location: isize::try_from(location).ok()?,
-            length: isize::try_from(length).ok()?,
+            location: isize::try_from(location).map_err(|_| kAXErrorIllegalArgument)?,
+            length: isize::try_from(length).map_err(|_| kAXErrorIllegalArgument)?,
         };
         let parameter =
             unsafe { AXValueCreate(kAXValueTypeCFRange, (&range as *const CFRange).cast()) };
         if parameter.is_null() {
-            return None;
+            return Err(kAXErrorFailure);
         }
         let parameter = unsafe { CFType::wrap_under_create_rule(parameter as _) };
         let attribute = CFString::new(attribute);
@@ -195,15 +199,16 @@ mod imp {
             parameter.as_CFTypeRef(),
             deadline,
         );
-        if raw.is_null() {
-            return None;
+        let value = (!raw.is_null()).then(|| unsafe { CFType::wrap_under_create_rule(raw) });
+        match value {
+            Some(value) if error == kAXErrorSuccess => Ok(value),
+            _ if error == kAXErrorSuccess => Err(accessibility_sys::kAXErrorNoValue),
+            _ => Err(error),
         }
-        let value = unsafe { CFType::wrap_under_create_rule(raw) };
-        (error == kAXErrorSuccess).then_some(value)
     }
 }
 
-pub(crate) use imp::{focused_insertion_caret, insertion_caret};
+pub(crate) use imp::{copy_for_range, focused_insertion_caret, insertion_caret};
 
 #[cfg(test)]
 #[path = "text_insertion_tests.rs"]

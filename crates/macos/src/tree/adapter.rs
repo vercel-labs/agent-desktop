@@ -226,6 +226,17 @@ impl ObservationOps for MacOSAdapter {
         Err(AdapterError::not_supported("get_live_state"))
     }
 
+    #[cfg(target_os = "macos")]
+    fn get_text_style_runs(
+        &self,
+        handle: &NativeHandle,
+        offset: usize,
+        max_chars: usize,
+        deadline: Deadline,
+    ) -> Result<agent_desktop_core::TextStyleRead, AdapterError> {
+        crate::tree::properties::text_styles::read(ax_element(handle)?, offset, max_chars, deadline)
+    }
+
     fn get_text_selection(
         &self,
         handle: &NativeHandle,
