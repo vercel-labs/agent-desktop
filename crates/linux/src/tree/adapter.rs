@@ -191,6 +191,22 @@ impl ObservationOps for LinuxAdapter {
         }
     }
 
+    fn get_text_style_runs(
+        &self,
+        handle: &NativeHandle,
+        offset: usize,
+        max_chars: usize,
+        deadline: Deadline,
+    ) -> Result<agent_desktop_core::TextStyleRead, AdapterError> {
+        let window = (offset, max_chars);
+        crate::tree::capabilities::text_styles::read_text_styles(
+            self.bus(),
+            handle,
+            window,
+            deadline,
+        )
+    }
+
     fn get_text_selection(
         &self,
         handle: &NativeHandle,

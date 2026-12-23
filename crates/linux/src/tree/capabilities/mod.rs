@@ -4,4 +4,5 @@ pub(crate) mod capability_rules;
 pub(crate) mod echo_read;
 pub(crate) mod inner_toggle;
 pub(crate) mod text_selection;
+pub(crate) mod text_styles;
 pub(super) mod value_read;

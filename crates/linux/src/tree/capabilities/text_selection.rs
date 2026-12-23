@@ -187,7 +187,7 @@ impl TextSource for BusText<'_> {
 
 /// Whether a node may have its text read at all: it names the `Text`
 /// interface and is not a secure field.
-fn readable(secure: bool, interfaces: Option<&[String]>) -> bool {
+pub(super) fn readable(secure: bool, interfaces: Option<&[String]>) -> bool {
     !secure && interfaces.is_some_and(|names| names.iter().any(|name| name == TEXT_INTERFACE))
 }
 
