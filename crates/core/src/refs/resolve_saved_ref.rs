@@ -173,6 +173,8 @@ pub fn confirm_landed_element(
 /// The anchor lands a stored path, which a different element can move into
 /// between the live count and the descent, so the handle is re-identified
 /// before it is handed back: only the recorded predicate proves the landing.
+/// The read may load the few children a row or a control takes its name from,
+/// because the whole-window read that recorded the name had them.
 pub(crate) fn confirm_landed(
     adapter: &dyn PlatformAdapter,
     entry: &RefEntry,
@@ -180,12 +182,8 @@ pub(crate) fn confirm_landed(
     deadline: Deadline,
     lease: Option<&crate::InteractionLease>,
 ) -> Result<(), AdapterError> {
-    let options = TreeOptions {
-        max_depth: 0,
-        surface: entry.source.source_surface,
-        ..TreeOptions::default()
-    };
-    let request = ObservationRequest::snapshot(&options, deadline).validate()?;
+    let query = crate::locator::LocatorQuery::default();
+    let request = ObservationRequest::selected_hydration(&query, root, deadline).validate()?;
     let observed =
         crate::tree::renderer_accessibility::observe_tree(adapter, root, &request, lease)
             .map_err(AppError::into_adapter_error)?;

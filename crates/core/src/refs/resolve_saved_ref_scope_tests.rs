@@ -9,6 +9,8 @@ use crate::{
     AccessibilityNode, AdapterError, Deadline, ErrorCode, NativeHandle, RefEntry, WindowInfo,
 };
 
+/// Names every element from its children, as macOS does for a table row, so a
+/// landed element read without them has no name to be confirmed by.
 pub(super) struct ScopeAdapter {
     live: Mutex<AccessibilityNode>,
     after_observation: Mutex<Option<AccessibilityNode>>,
@@ -66,7 +68,7 @@ impl ObservationOps for ScopeAdapter {
     fn observe_tree(
         &self,
         root: ObservationRoot<'_>,
-        _request: &crate::locator::live_locator::ObservationRequest,
+        request: &crate::locator::live_locator::ObservationRequest,
     ) -> Result<crate::locator::live_locator::ObservedTree, AdapterError> {
         if let ObservationRoot::Element { handle, .. } = &root {
             let path = handle
@@ -76,6 +78,9 @@ impl ObservationOps for ScopeAdapter {
                 .node_at(path)
                 .ok_or_else(|| AdapterError::stale_ref_because("landed element is gone"))?;
             landed.children.clear();
+            if !request.hydrates_root_name_from_children() {
+                landed.identity.name = None;
+            }
             return crate::adapter::observed_tree(&root, landed);
         }
         let observed = crate::adapter::observed_tree(&root, self.live.lock().unwrap().clone());
