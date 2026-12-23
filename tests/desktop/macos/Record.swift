@@ -129,6 +129,8 @@ final class Record {
                 step = "confirm"
                 if event == "value" {
                     values[control] = value
+                } else if event == "focus" {
+                    focus = control
                 }
                 if told(target, "late") {
                     staleUntil[control] = Date() + 1.5
