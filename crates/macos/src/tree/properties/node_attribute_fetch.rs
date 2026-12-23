@@ -6,7 +6,6 @@ mod imp {
             NodeAttrs,
             ax_element::AXElement,
             element_bounds::rect_from_parts,
-            properties::ax_value,
             properties::node_attr_states::NodeAttrStates,
             properties::node_attribute_decode,
             properties::node_attribute_names::copy_node_attribute_values,
@@ -19,6 +18,7 @@ mod imp {
             properties::node_control_states::NodeControlStates,
             properties::node_identifiers::NodeIdentifiers,
             properties::node_semantic_states::NodeSemanticStates,
+            properties::{ax_value, expandable},
         },
     };
     use accessibility_sys::{
@@ -238,6 +238,8 @@ mod imp {
             identifier_field(AX_DOM_IDENTIFIER),
         );
         let mut get = |index: usize| texts[index].take();
+        let (expanded, disclosing) =
+            expandable::reported(element, role.as_deref(), [get(6), get(7)], deadline);
         NodeAttributeRead {
             attrs: NodeAttrs {
                 name_evidence: agent_desktop_core::NameEvidence {
@@ -261,8 +263,8 @@ mod imp {
                     enabled: parse_enabled(get(4)),
                     control: NodeControlStates {
                         focused: parse_bool_attr(get(5)),
-                        expanded: parse_bool_attr(get(6)),
-                        disclosing: parse_bool_attr(get(7)),
+                        expanded,
+                        disclosing,
                         selected: parse_bool_attr(get(8)),
                         readonly: readonly.value,
                     },
