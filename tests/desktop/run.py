@@ -61,7 +61,8 @@ class Runner:
     def product(self, *argv):  # the data of a command that prepares a case
         reply = run_binary(self.binary + list(argv), self.env, self.tmp, 5000).reply or {}
         if not reply.get("ok"):
-            raise LookupError(f"{argv[0]} gave {(reply.get('error') or {}).get('code')}")
+            error = reply.get("error") or {}
+            raise LookupError(f"{argv[0]} gave {error.get('code')}: {error.get('message')}")
         return reply.get("data") or {}
 
     def witness(self):

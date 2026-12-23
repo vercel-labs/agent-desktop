@@ -75,11 +75,13 @@ cp "$wt/target/release/agent-desktop" "$base_bin"
 
 if [ "$skip_fixture" -ne 1 ]; then
     echo "== fixture A/B (${rounds} rounds; actions run against the fixture only)"
-    bash tests/fixture-app/build.sh "$out/fixture" >/dev/null
-    "$out/fixture/AgentDeskFixture.app/Contents/MacOS/AgentDeskFixture" >/dev/null 2>&1 &
+    fixture="$(tests/desktop/macos/build.sh Liar "$out/fixture")"
+    mkfifo "$out/requests"
+    exec 3<>"$out/requests" # the app quits when its stdin closes
+    "$fixture" <&3 >/dev/null 2>&1 &
     fixture_pid=$!
     sleep 3
-    python3 benchmarks/perf_ab_probe.py --mode fixture --app AgentDeskFixture \
+    python3 benchmarks/perf_ab_probe.py --mode fixture --app Liar \
         --head-bin "$head_bin" --base-bin "$base_bin" --rounds "$rounds" \
         --json-out "$out/fixture-ab.json" >/dev/null
     cleanup_fixture

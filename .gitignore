@@ -1,6 +1,5 @@
 # Build output
 /target/
-/tests/fixture-app/build/
 /tests/fixture-app-windows/build/
 /benchmarks/locator-resolution/results/
 /assets/Videos/tldraw-demo.mp4

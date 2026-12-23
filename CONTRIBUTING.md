@@ -61,7 +61,6 @@ cargo test "${HOST_PKGS[@]}" --lib             # adapter stubs and golden fixtur
 cargo test -p agent-desktop                    # CLI contract, dispatch, batch and policy tests
 cargo test -p agent-desktop-ffi --tests        # C ABI, enum fuzzing and out-param zeroing
 cargo tree -p agent-desktop-core               # must name no platform crate
-AGENT_DESKTOP_E2E_EXCLUSIVE=1 bash tests/e2e/run.sh   # macOS only; needs an exclusive desktop and Accessibility permission
 ```
 
 CI runs its test steps through `scripts/cargo-test-isolated-home.sh`, which gives cargo a throwaway `HOME`, so tests never touch `~/.agent-desktop`. The pre-commit hook does the same for its `--lib` step. Run the script locally for the same isolation:
@@ -69,8 +68,6 @@ CI runs its test steps through `scripts/cargo-test-isolated-home.sh`, which give
 ```bash
 scripts/cargo-test-isolated-home.sh test "${HOST_PKGS[@]}" --lib
 ```
-
-`tests/e2e/run.sh` builds the release CLI, the macOS helper and the FFI library itself. It refuses to run without `AGENT_DESKTOP_E2E_EXCLUSIVE=1`, because headed cases move the real cursor. See `tests/e2e/README.md` for what it asserts and how to add a scenario.
 
 CI also checks what a local run can miss:
 

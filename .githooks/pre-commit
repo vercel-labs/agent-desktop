@@ -61,7 +61,7 @@ else
 fi
 
 if [ "$HAS_RUST_CHANGES" -eq 0 ] && [ "$HAS_FFI_CHANGES" -eq 0 ]; then
-    if staged_matches '^(tests/desktop/|tests/e2e-linux/|tests/e2e/|benchmarks/|scripts/|\.githooks/|\.github/workflows/)|\.(md|mdx|json|mjs|ts|tsx)$' "$staged_files"; then
+    if staged_matches '^(tests/desktop/|tests/e2e-linux/|benchmarks/|scripts/|\.githooks/|\.github/workflows/)|\.(md|mdx|json|mjs|ts|tsx)$' "$staged_files"; then
         echo "pre-commit: checking harness, script and agent-facing docs files"
         PYTHON="$(resolve_python)"
         scripts/check-bash3-compat.sh

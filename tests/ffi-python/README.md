@@ -55,7 +55,7 @@ Set `AD_EXPECT_STUB=1` when you run the harness against a stub build. The harnes
 
 ## Real-adapter happy path
 
-Legs 1 to 4 cover the surface that needs no permission: the ABI version, struct sizes, `ad_version`, and the `PLATFORM_NOT_SUPPORTED` path. A successful `ad_snapshot` from the real adapter is tested elsewhere. On macOS, `tests/e2e/run.sh` covers it through `scenarios/acceptance.sh`, which runs `ffi_live.py` against the release FFI library. That run needs Accessibility permission. On Linux, leg 5 covers it.
+Legs 1 to 4 cover the surface that needs no permission: the ABI version, struct sizes, `ad_version`, and the `PLATFORM_NOT_SUPPORTED` path. A successful `ad_snapshot` from the real adapter is tested elsewhere. On macOS, the [desktop tests](../desktop/README.md) cover it: `tests/desktop/ffi.py` clicks through the release FFI library, and the runner compares each reply with the record of its test app. That run needs Accessibility permission. On Linux, leg 5 covers it.
 
 ## Other files
 

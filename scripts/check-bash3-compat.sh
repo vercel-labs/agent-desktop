@@ -15,7 +15,7 @@ set -euo pipefail
 
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-files=(.githooks/pre-commit scripts/*.sh tests/e2e/*.sh tests/e2e-linux/session/*.sh benchmarks/*.sh tests/desktop/*/*.sh)
+files=(.githooks/pre-commit scripts/*.sh tests/e2e-linux/session/*.sh benchmarks/*.sh tests/desktop/*/*.sh)
 for file in "${files[@]}"; do
     /bin/bash -n "$file"
 done
@@ -46,9 +46,8 @@ bash4_hits() {
 
 # Both directions are driven, because a pattern that matches everything is as
 # useless as one that matches nothing, and only one of the two announces
-# itself. The must-pass block is drawn from constructs these scripts really
-# use: `declare -a failures=()` in tests/e2e/lib.sh and the `"${files[@]}"`
-# expansion three lines above are the near-misses a careless widening breaks.
+# itself. The must-pass block holds the near-misses that a careless widening
+# breaks, such as `declare -a failures=()` and the `"${files[@]}"` above.
 #
 # The fixtures are streams rather than files. `bash4_hits` only ever reads its
 # arguments forward, so a process substitution hands it a working path with

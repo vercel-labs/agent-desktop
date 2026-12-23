@@ -3,7 +3,7 @@
 
 Modes:
   fixture  -- full probe incl. mutating actions; ONLY safe against the
-              AgentDeskFixture app.
+              app in tests/desktop/macos.
   app      -- strictly read-only observation (snapshot/find timing) for
               arbitrary real apps (Slack, Chrome, ...). Never dispatches
               actions.
@@ -83,7 +83,7 @@ def fixture_refs(binary, app):
         if not ref:
             continue
         name = (node.get("name") or "").lower()
-        if node.get("role") == "button" and "primary" in name:
+        if node.get("role") == "button" and name == "press":
             button = button or ref
         if node.get("role") == "textfield":
             textfield = textfield or ref

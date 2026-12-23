@@ -184,20 +184,6 @@ isolation. Pointer sampling can miss a move-and-return between samples. Unknown
 foreground (`-1`), missing pointer samples or an exited target cannot pass a clean
 monitoring gate. This observer improves evidence but is not an automatic score.
 
-## Retained identity against the fixture
-
-`retained-identity-probe.swift` is a read-only raw AX observer for the SwiftUI
-fixture's ref-churn view (`tests/fixture-app/RefChurnView.swift`). Compile it
-with `swiftc tests/real-apps/retained-identity-probe.swift -o /tmp/ad-retained-probe`
-and run `/tmp/ad-retained-probe PID` against a running `AgentDeskFixture`. It
-requires exactly one window with one `shared-title` field reading `Alpha` and
-one `stable-editor`, retains the native `Alpha` element, prints `ready`, and
-then reads stage labels from stdin. After each of `initial`, `filtered`,
-`restored`, `edited`, and `cleared` it reports whether the retained element is
-still a member of the live window tree and asserts that it is only in the tree
-at `initial`; `quit` exits. Drive the fixture with raw Agent Desktop commands
-between stages; the probe never mutates anything.
-
 ## Selection delivery fixture
 
 `selection_delivery_fixture.swift` creates an owned background window named
