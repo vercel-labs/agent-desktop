@@ -33,8 +33,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - name: Check E2E scripts without running native automation
         run: |
-          shellcheck -x -e SC2034,SC2154 tests/e2e/run.sh tests/e2e/electron-live.sh tests/e2e/permission-contract.sh tests/e2e/guard-command.sh tests/e2e-linux/run.sh tests/e2e-linux/session/*.sh tests/e2e-linux/oracle/notification-oracle.sh benchmarks/perf-baseline-compare.sh scripts/*.sh .githooks/pre-commit
-          PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 -m py_compile tests/e2e/*.py tests/e2e-linux/*.py tests/e2e-linux/runner/*.py tests/e2e-linux/scenarios/*.py tests/e2e-linux/session/*.py
+          shellcheck -x -e SC2034,SC2154 tests/e2e/run.sh tests/e2e/electron-live.sh tests/e2e/permission-contract.sh tests/e2e/guard-command.sh tests/e2e-linux/session/*.sh benchmarks/perf-baseline-compare.sh scripts/*.sh .githooks/pre-commit
+          PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 -m py_compile tests/e2e/*.py tests/e2e-linux/*.py tests/e2e-linux/runner/*.py tests/e2e-linux/session/*.py
           PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 -m unittest discover -s tests/e2e -p 'test_*.py'
           AGENT_DESKTOP_E2E_SKIP_LIVE=1 PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 -I -m unittest discover -s tests/e2e-linux -p 'test_*.py'
           shellcheck -x -e SC2034,SC2154 tests/real-apps/numbers-sheets.sh tests/desktop/macos/build.sh tests/desktop/linux/session.sh

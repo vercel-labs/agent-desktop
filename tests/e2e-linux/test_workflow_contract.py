@@ -12,7 +12,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("workflow_dispatch", workflow)
         self.assertIn("LINUX_E2E_RUNNER", workflow)
         self.assertNotIn("continue-on-error", workflow)
-        self.assertIn("tests/e2e-linux/run.sh", workflow)
+        self.assertIn("tests/e2e-linux/live_gate.py", workflow)
 
     def test_hosted_lane_runs_the_self_tests(self):
         ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
@@ -33,7 +33,7 @@ class SourceRuleTests(unittest.TestCase):
             REPO / "scripts" / "check-elf-glibc-floor-selftest.sh",
             REPO / "scripts" / "ci-ffi-helper-discovery-smoke.sh",
         ]
-        paths += sorted((ROOT / "runner").glob("*.py")) + sorted((ROOT / "scenarios").glob("*.py"))
+        paths += sorted((ROOT / "runner").glob("*.py"))
         paths += sorted((REPO / "tests" / "linux-dist").glob("run-*.sh"))
         paths = [path for path in paths if path.exists()]
         self.assertEqual([str(path) for path in paths if trash.search(path.read_text())], [])
