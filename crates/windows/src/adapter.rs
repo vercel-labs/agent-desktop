@@ -153,6 +153,17 @@ impl ObservationOps for WindowsAdapter {
         Ok(crate::tree::live_read::live_value(&read))
     }
 
+    #[cfg(target_os = "windows")]
+    fn get_text_style_runs(
+        &self,
+        handle: &NativeHandle,
+        offset: usize,
+        max_chars: usize,
+        deadline: Deadline,
+    ) -> Result<agent_desktop_core::TextStyleRead, AdapterError> {
+        crate::tree::text_styles::read(handle, offset, max_chars, deadline)
+    }
+
     /// The Text pattern selection read, in UTF-16 code units, that `TypeText`
     /// verification uses to predict the post-insertion value. Absent evidence
     /// (no pattern, no selection, any read failure) is `Ok(None)`, which core

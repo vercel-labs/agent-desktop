@@ -22,6 +22,8 @@ pub(crate) mod surface_inventory;
 pub mod surfaces;
 pub(crate) mod text_insertion;
 pub(crate) mod text_selection;
+#[cfg(target_os = "windows")]
+pub(crate) mod text_styles;
 pub mod walk;
 
 #[cfg(test)]

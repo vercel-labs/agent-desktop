@@ -258,7 +258,8 @@ mod imp {
             .and_then(|name| name.get_string().map_err(|_| ()))
     }
 
-    fn is_secure(target: &UIElement) -> bool {
+    /// Whether the element is a password field, or could not say.
+    pub(crate) fn is_secure(target: &UIElement) -> bool {
         let read = match target.get_property_value(uia_property(TreeProperty::IsPassword)) {
             Err(_) => Err(()),
             Ok(variant) => Ok(!matches!(variant.get_value(), Ok(Value::BOOL(false)))),
@@ -277,6 +278,8 @@ mod imp {
     }
 }
 
+#[cfg(target_os = "windows")]
+pub(crate) use imp::is_secure;
 #[cfg(target_os = "windows")]
 pub use imp::read_label;
 
