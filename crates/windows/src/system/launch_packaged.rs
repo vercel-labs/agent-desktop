@@ -136,18 +136,13 @@ pub(super) fn launch_packaged(
         started_ms,
         sighting,
     } = observe_instance(pid, options, deadline)?;
-    drop(lease);
     if matches!(start, Start::Attach(_)) {
         let window = sighting.seen.map(|seen| seen.window);
-        return Ok(super::launch_result(super::Reported {
-            id,
-            pid,
-            process_instance: token,
-            window,
-            arrival: LaunchArrival::Attached,
-            suggestion: None,
-        }));
+        let result = super::launch_attach::attach_result(id, pid, token, window, options, &lease);
+        drop(lease);
+        return Ok(result);
     }
+    drop(lease);
     let mut result = spawned_result(id, pid, token, sighting);
     if started_ms < begun_ms && result.window.is_some() {
         result.disposition = LaunchArrival::Forwarded.facts().disposition();

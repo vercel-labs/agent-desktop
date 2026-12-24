@@ -42,11 +42,7 @@ pub(crate) fn launch_app_impl(
     let initial = options.select_instances(id, initial, |app| {
         (app.pid, app.process_instance.as_deref())
     })?;
-    let launch_plan = if options.has_instance_selector() && initial.len() == 1 {
-        LaunchPlan::Attach
-    } else {
-        plan(initial.len(), options, &arguments)
-    };
+    let launch_plan = plan(initial.len(), options, &arguments);
     match launch_plan {
         LaunchPlan::RefuseRunning => {
             return Err(agent_desktop_core::launch_already_running(

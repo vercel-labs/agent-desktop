@@ -237,7 +237,8 @@ impl Launch<'_> {
             Ok(Some(window)) => {
                 Ok(self.conclude_with(owner, Some(window), LaunchArrival::Attached))
             }
-            Ok(None) => self.start(plan, running),
+            Ok(None) if !self.options.has_instance_selector() => self.start(plan, running),
+            Ok(None) => Ok(self.conclude_with(owner, None, LaunchArrival::Attached)),
             Err(error) if is_window_unreadable(&error) => Ok(self.attached_unread(owner, &error)),
             Err(error) => Err(error),
         }
@@ -337,8 +338,7 @@ pub(crate) fn launch_app(
 ) -> Result<LaunchResult, AdapterError> {
     validate(options)?;
     let deadline = bounded(lease.deadline(), options.timeout_ms);
-    let search = Search::from_env();
-    let plan = resolve(id, &options.args, &search, &current_index())?;
+    let plan = resolve(id, &options.args, &Search::from_env(), &current_index())?;
     let registry = crate::system::registry::read_processes(bus, deadline).map_err(before_spawn)?;
     let running = running_of(&registry).map_err(before_spawn)?;
     let running = options.select_instances(id, running, |app| {

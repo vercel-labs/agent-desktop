@@ -125,6 +125,17 @@ fn attach_match(
     };
     let sighting = super::observe_window(&target, options, deadline)?;
     let window = sighting.seen.map(|seen| seen.window);
+    Ok(attach_result(id, row.pid, token, window, options, lease))
+}
+
+pub(super) fn attach_result(
+    id: &str,
+    pid: ProcessId,
+    process_instance: String,
+    window: Option<agent_desktop_core::WindowInfo>,
+    options: &LaunchOptions,
+    lease: &InteractionLease,
+) -> LaunchResult {
     let activation = options
         .activate
         .then(|| {
@@ -135,8 +146,8 @@ fn attach_match(
         .flatten();
     let mut result = super::launch_result(super::Reported {
         id,
-        pid: row.pid,
-        process_instance: token,
+        pid,
+        process_instance,
         window,
         arrival: LaunchArrival::Attached,
         suggestion: None,
@@ -146,7 +157,7 @@ fn attach_match(
         result.disposition = facts.disposition();
         result.guidance.suggestion = note;
     }
-    Ok(result)
+    result
 }
 
 pub(super) fn unmatched_instance_error(id: &str, options: &LaunchOptions) -> AdapterError {
