@@ -102,8 +102,31 @@ pub(super) fn launch_packaged(
     deadline.ensure_remaining().map_err(before_launch)?;
     let begun_ms = unix_now_ms();
     let arguments = activation_arguments(options).map_err(before_launch)?;
-    let start = start_decision(id, options, running_pids, || windowed_pids(deadline))
-        .map_err(before_launch)?;
+    let start = if options.has_instance_selector() {
+        let mut matched = Vec::new();
+        for pid in running_pids(id).map_err(before_launch)? {
+            if options.pid.is_some_and(|wanted| pid != wanted) {
+                continue;
+            }
+            if let Some(wanted) = options.process_instance.as_deref() {
+                let Some(identity) = ProcessIdentity::capture(pid).map_err(before_launch)? else {
+                    continue;
+                };
+                if identity.token() != wanted {
+                    continue;
+                }
+            }
+            matched.push(pid);
+        }
+        match matched.as_slice() {
+            [] => return Err(super::launch_attach::unmatched_instance_error(id, options)),
+            [pid] => Start::Attach(*pid),
+            several => return Err(before_launch(super::ambiguous_apps(several))),
+        }
+    } else {
+        start_decision(id, options, running_pids, || windowed_pids(deadline))
+            .map_err(before_launch)?
+    };
     let pid = match start {
         Start::Attach(pid) => pid,
         Start::Activate => activate(id, arguments.as_deref()).map_err(before_launch)?,

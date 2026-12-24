@@ -117,6 +117,8 @@ pub(super) fn focus_window(
             window_id: args.window_id,
             app: args.app,
             title: args.title,
+            pid: args.pid,
+            process_instance: args.process_instance,
         },
         adapter,
         context.physical_input_policy(),

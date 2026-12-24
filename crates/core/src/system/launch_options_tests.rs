@@ -24,3 +24,45 @@ fn explicit_no_attach_overrides_the_default() {
 
     assert!(!options.attach_if_running);
 }
+
+#[test]
+fn instance_selector_rejects_conflicting_launch_options() {
+    let empty_token = LaunchOptions {
+        process_instance: Some(String::new()),
+        ..Default::default()
+    };
+    assert_eq!(
+        empty_token.validate_instance_selector().unwrap_err().code,
+        crate::ErrorCode::InvalidArgs
+    );
+
+    let no_attach = LaunchOptions {
+        pid: Some(crate::ProcessId::new(42)),
+        attach_if_running: false,
+        ..Default::default()
+    };
+    assert_eq!(
+        no_attach.validate_instance_selector().unwrap_err().code,
+        crate::ErrorCode::InvalidArgs
+    );
+
+    let with_cdp = LaunchOptions {
+        pid: Some(crate::ProcessId::new(42)),
+        cdp_port: Some(9222),
+        ..Default::default()
+    };
+    assert_eq!(
+        with_cdp.validate_instance_selector().unwrap_err().code,
+        crate::ErrorCode::InvalidArgs
+    );
+
+    let with_args = LaunchOptions {
+        pid: Some(crate::ProcessId::new(42)),
+        args: vec!["--flag".into()],
+        ..Default::default()
+    };
+    assert_eq!(
+        with_args.validate_instance_selector().unwrap_err().code,
+        crate::ErrorCode::InvalidArgs
+    );
+}
