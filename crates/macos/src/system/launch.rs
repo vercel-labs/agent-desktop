@@ -37,8 +37,11 @@ pub(crate) fn launch_app_impl(
     };
     ensure_launch_budget(deadline, id).map_err(before_launch)?;
     let arguments = LaunchArguments::classify(&options.args);
-    let has_documents = !arguments.documents.is_empty();
-    let initial = matching_apps(id, has_documents, deadline).map_err(before_launch)?;
+    let initial =
+        matching_apps(id, !arguments.documents.is_empty(), deadline).map_err(before_launch)?;
+    let initial = options.select_instances(id, initial, |app| {
+        (app.pid, app.process_instance.as_deref())
+    })?;
     let launch_plan = plan(initial.len(), options, &arguments);
     match launch_plan {
         LaunchPlan::RefuseRunning => {
@@ -282,10 +285,9 @@ fn matching_apps(
     deadline: Deadline,
 ) -> Result<Vec<AppInfo>, AdapterError> {
     ensure_launch_budget(deadline, id)?;
-    let until = deadline;
     let installed = looks_like_bundle_id(id) && has_installed_bundle_id(id);
-    crate::system::app::app_inventory::stabilize_apps_until(until, || {
-        let inventory = super::app::workspace_apps::list_apps_scoped_until(id, None, until)?;
+    crate::system::app::app_inventory::stabilize_apps_until(deadline, || {
+        let inventory = super::app::workspace_apps::list_apps_scoped_until(id, None, deadline)?;
         let running = inventory.apps.iter().any(|app| holds_bundle_id(app, id));
         let pin = requires_bundle_id_match(id, has_documents, installed, running);
         let query = launch_query(id, pin);

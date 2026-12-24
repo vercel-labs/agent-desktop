@@ -303,6 +303,8 @@ fn focus_window_reports_the_window_once_the_os_confirms_focus() {
         window_id: Some("w-4242".into()),
         app: None,
         title: None,
+        pid: None,
+        process_instance: None,
     };
     let v = focus_window::execute(args, &windowed("w-4242"), InteractionPolicy::headed()).unwrap();
     const G: &str =

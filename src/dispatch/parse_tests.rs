@@ -115,6 +115,8 @@ fn launch_args(args: &[String], env: &[String]) -> crate::cli_args::system::Laun
         no_attach: false,
         activate: false,
         cdp: None,
+        pid: None,
+        process_instance: None,
     }
 }
 
