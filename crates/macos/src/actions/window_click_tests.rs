@@ -5,6 +5,7 @@ fn record(number: i64, pid: i32, bounds: Rect, visible: bool) -> StackWindow {
     StackWindow {
         pid,
         window_number: number,
+        layer: 0,
         bounds,
         visible,
         alpha: 1.0,
@@ -30,7 +31,7 @@ const FRAME: fn() -> Rect = || rect(100.0, 100.0, 200.0, 100.0);
 fn a_window_missing_from_the_on_screen_stack_is_not_on_screen() {
     let stack = [record(2, 20, FRAME(), true)];
     assert_eq!(
-        admit(&stack, 1, &FRAME(), &point(150.0, 150.0)),
+        admit(&stack, 1, &FRAME(), &point(150.0, 150.0), |_| false),
         Err(Refusal::NotOnScreen)
     );
 }
@@ -39,7 +40,7 @@ fn a_window_missing_from_the_on_screen_stack_is_not_on_screen() {
 fn a_window_off_screen_is_refused() {
     let stack = [record(1, 10, FRAME(), false)];
     assert_eq!(
-        admit(&stack, 1, &FRAME(), &point(150.0, 150.0)),
+        admit(&stack, 1, &FRAME(), &point(150.0, 150.0), |_| false),
         Err(Refusal::NotOnScreen)
     );
 }
@@ -48,7 +49,7 @@ fn a_window_off_screen_is_refused() {
 fn a_frame_that_moved_since_the_read_is_refused() {
     let stack = [record(1, 10, rect(110.0, 100.0, 200.0, 100.0), true)];
     assert_eq!(
-        admit(&stack, 1, &FRAME(), &point(150.0, 150.0)),
+        admit(&stack, 1, &FRAME(), &point(150.0, 150.0), |_| false),
         Err(Refusal::FrameChanged)
     );
 }
@@ -60,7 +61,7 @@ fn another_process_above_the_point_covers_the_target() {
         record(1, 10, FRAME(), true),
     ];
     assert_eq!(
-        admit(&stack, 1, &FRAME(), &point(150.0, 150.0)),
+        admit(&stack, 1, &FRAME(), &point(150.0, 150.0), |_| false),
         Err(Refusal::CoveredByOtherProcess {
             pid: 20,
             window_number: 2
@@ -75,7 +76,7 @@ fn a_higher_sibling_of_the_same_app_refuses_the_click() {
         record(1, 10, FRAME(), true),
     ];
     assert_eq!(
-        admit(&stack, 1, &FRAME(), &point(150.0, 150.0)),
+        admit(&stack, 1, &FRAME(), &point(150.0, 150.0), |_| false),
         Err(Refusal::LowerSibling { window_number: 2 })
     );
 }
@@ -88,7 +89,10 @@ fn windows_above_that_miss_the_point_or_are_hidden_do_not_block() {
         record(1, 10, FRAME(), true),
         record(4, 40, rect(140.0, 140.0, 50.0, 50.0), true),
     ];
-    assert_eq!(admit(&stack, 1, &FRAME(), &point(150.0, 150.0)), Ok(()));
+    assert_eq!(
+        admit(&stack, 1, &FRAME(), &point(150.0, 150.0), |_| false),
+        Ok(())
+    );
 }
 
 #[test]
@@ -96,7 +100,38 @@ fn a_transparent_window_above_the_point_does_not_cover_the_target() {
     let mut clear = record(2, 20, rect(140.0, 140.0, 50.0, 50.0), true);
     clear.alpha = 0.0;
     let stack = [clear, record(1, 10, FRAME(), true)];
-    assert_eq!(admit(&stack, 1, &FRAME(), &point(150.0, 150.0)), Ok(()));
+    assert_eq!(
+        admit(&stack, 1, &FRAME(), &point(150.0, 150.0), |_| false),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_window_that_lets_the_click_through_hides_no_cover_below_it() {
+    let backdrop = record(23, 20, rect(0.0, 0.0, 2560.0, 1440.0), true);
+    let cover = record(2, 30, rect(140.0, 140.0, 50.0, 50.0), true);
+    let target = record(1, 10, FRAME(), true);
+    let through = |above: &StackWindow| above.window_number == 23;
+    let at = point(150.0, 150.0);
+
+    assert_eq!(
+        admit(&[backdrop, target], 1, &FRAME(), &at, through),
+        Ok(())
+    );
+    assert_eq!(
+        admit(&[backdrop, cover, target], 1, &FRAME(), &at, through),
+        Err(Refusal::CoveredByOtherProcess {
+            pid: 30,
+            window_number: 2
+        })
+    );
+    assert_eq!(
+        admit(&[backdrop, target], 1, &FRAME(), &at, |_| false),
+        Err(Refusal::CoveredByOtherProcess {
+            pid: 20,
+            window_number: 23
+        })
+    );
 }
 
 #[test]

@@ -14,7 +14,7 @@ fn lists_window(layer: i64, on_screen: bool) -> bool {
     }
 }
 
-const DOCK_WINDOW_LEVEL: i64 = 20;
+pub(super) const DOCK_WINDOW_LEVEL: i64 = 20;
 
 /// Whether the inventory lists the window this CoreGraphics record describes.
 pub(super) fn dictionary_is_listed(dictionary: &WindowDictionary) -> Result<bool, AdapterError> {

@@ -48,6 +48,7 @@ fn a_dock_level_window_is_read_into_the_stack() {
         (record.pid, record.window_number, record.visible),
         (77, 9, true)
     );
+    assert_eq!(record.layer, 25);
     assert_eq!(record.bounds.width, 30.0);
 }
 

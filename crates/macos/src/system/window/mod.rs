@@ -3,6 +3,7 @@ pub(crate) mod cg_window_exact;
 pub(crate) mod cg_window_listing;
 pub(crate) mod cg_window_owner;
 pub(crate) mod cg_window_stack;
+pub(crate) mod dock_backdrop;
 pub(crate) mod popup_window;
 pub(crate) mod stack_window;
 pub(crate) mod window_address;

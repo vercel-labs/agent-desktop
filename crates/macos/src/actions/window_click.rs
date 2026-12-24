@@ -26,6 +26,7 @@ use crate::input::mouse::{
 };
 use crate::system::window::cg_window::WindowRecord;
 use crate::system::window::cg_window_stack::capture_stack_once;
+use crate::system::window::dock_backdrop::DockBackdrop;
 use crate::system::window::stack_window::StackWindow;
 use crate::system::window::window_address::{WindowUse, elements_for_known_number};
 use crate::system::window::window_resolve::{exact_record, parse_window_number, window_not_found};
@@ -81,10 +82,13 @@ fn click_resolved(
             let effects = ClickForeground::read(&event, hit, policy, deadline)?;
             deliver_pid_click(effects, policy, || {
                 let route = WindowClickRoute::new(pid, number, &event.point, &screen)?;
+                let dock = DockBackdrop::new(deadline);
                 deliver(&route, &event, deadline, &mut || {
                     let stack = capture_stack_once(deadline)?;
-                    admit(&stack, number, &frame, &screen)
-                        .map_err(|refusal| refusal.into_error(window_id))
+                    admit(&stack, number, &frame, &screen, |above| {
+                        dock.lets_through(above, &screen)
+                    })
+                    .map_err(|refusal| refusal.into_error(window_id))
                 })
             })
         },
@@ -119,12 +123,14 @@ pub(super) fn run(
 /// Admits the click when no visible window above the target holds the screen
 /// point. A window of another process above it would take the click; a window
 /// of the same application above it means the click could reorder the app's
-/// windows.
+/// windows. `lets_through` is asked only about a window that holds the point,
+/// and excuses it by proving that a click there passes through it.
 pub(super) fn admit(
     stack: &[StackWindow],
     target: i64,
     frame: &Rect,
     screen: &Point,
+    lets_through: impl Fn(&StackWindow) -> bool,
 ) -> Result<(), Refusal> {
     let record = stack
         .iter()
@@ -137,7 +143,7 @@ pub(super) fn admit(
     let covering = stack
         .iter()
         .take_while(|above| above.window_number != target)
-        .find(|above| above.covers(screen));
+        .find(|above| above.covers(screen) && !lets_through(above));
     match covering {
         None => Ok(()),
         Some(above) if above.pid == record.pid => Err(Refusal::LowerSibling {
