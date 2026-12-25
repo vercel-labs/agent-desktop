@@ -86,10 +86,14 @@ fn each_retry_is_handed_what_is_left_of_the_budget_not_the_whole_budget_again() 
     let handed = std::cell::RefCell::new(Vec::new());
     let started = Instant::now();
 
-    let error = retry_until_reached(started + budget, |remaining| {
-        handed.borrow_mut().push(remaining);
-        ReachOutcome::NoRenderer
-    })
+    let error = retry_until_reached(
+        started + budget,
+        |remaining| {
+            handed.borrow_mut().push(remaining);
+            ReachOutcome::NoRenderer
+        },
+        || None,
+    )
     .expect_err("nothing ever answers, so the loop must end in a timeout");
 
     let handed = handed.into_inner();
@@ -123,10 +127,14 @@ fn each_retry_is_handed_what_is_left_of_the_budget_not_the_whole_budget_again() 
 fn a_budget_too_nearly_spent_to_reach_with_reports_the_start_up_timeout() {
     let mut reached = false;
 
-    let error = retry_until_reached(Instant::now() + Duration::from_millis(4), |_| {
-        reached = true;
-        ReachOutcome::Delivered
-    })
+    let error = retry_until_reached(
+        Instant::now() + Duration::from_millis(4),
+        |_| {
+            reached = true;
+            ReachOutcome::Delivered
+        },
+        || None,
+    )
     .expect_err("a budget with nothing usable left cannot be waited out");
 
     assert!(
@@ -142,14 +150,18 @@ fn a_budget_too_nearly_spent_to_reach_with_reports_the_start_up_timeout() {
 fn a_renderer_that_answers_on_a_later_attempt_ends_the_loop() {
     let mut attempts = 0usize;
 
-    retry_until_reached(Instant::now() + Duration::from_secs(2), |_| {
-        attempts += 1;
-        if attempts < 3 {
-            ReachOutcome::NoRenderer
-        } else {
-            ReachOutcome::Delivered
-        }
-    })
+    retry_until_reached(
+        Instant::now() + Duration::from_secs(2),
+        |_| {
+            attempts += 1;
+            if attempts < 3 {
+                ReachOutcome::NoRenderer
+            } else {
+                ReachOutcome::Delivered
+            }
+        },
+        || None,
+    )
     .expect("the renderer answered");
 
     assert_eq!(
@@ -172,5 +184,78 @@ fn ending_a_session_sweeps_retired_generations_as_starting_one_does() {
     assert!(
         !super::sweeps_retired_generations(&CursorOverlayControl::hide(session())),
         "a control inside a live session must not reach retired pipes"
+    );
+}
+
+#[test]
+fn a_child_that_exits_with_a_nonzero_code_fails_fast_with_its_exit_code() {
+    let mut attempts = 0usize;
+
+    let error = retry_until_reached(
+        Instant::now() + Duration::from_secs(2),
+        |_| {
+            attempts += 1;
+            ReachOutcome::NoRenderer
+        },
+        || Some(1),
+    )
+    .expect_err("a dead child cannot serve its pipe");
+
+    assert_eq!(attempts, 1, "must fail fast on the first observed exit");
+    assert_eq!(error.code, ErrorCode::Internal);
+    assert_eq!(error.platform_detail.as_deref(), Some("exit code 1"));
+}
+
+#[test]
+fn a_child_that_exits_cleanly_after_losing_the_singleton_race_still_reaches_the_winner() {
+    let mut attempts = 0usize;
+
+    retry_until_reached(
+        Instant::now() + Duration::from_secs(2),
+        |_| {
+            attempts += 1;
+            if attempts < 2 {
+                ReachOutcome::NoRenderer
+            } else {
+                ReachOutcome::Delivered
+            }
+        },
+        || Some(0),
+    )
+    .expect("exit code 0 means another renderer may already serve the pipe");
+
+    assert_eq!(attempts, 2);
+}
+
+#[test]
+fn child_environment_is_sorted_case_insensitively_and_replaces_existing_marker() {
+    let w = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+    let block = super::encode_child_environment(
+        [
+            (w("USERPROFILE"), w(r"C:\Users\example")),
+            (w("agent_desktop_cursor_overlay_child"), w("stale")),
+            (w("PATH"), w(r"C:\Windows\System32")),
+            (w(""), w("empty-key")),
+            (w("=C:"), w(r"C:\hidden")),
+            (w("BAD\0KEY"), w("value")),
+            (w("BAD_VALUE"), w("a\0b")),
+        ],
+        "AGENT_DESKTOP_CURSOR_OVERLAY_CHILD",
+        "w3",
+    );
+
+    assert!(
+        block.ends_with(&[0, 0]),
+        "environment block must be double-null terminated"
+    );
+    let text = String::from_utf16_lossy(&block[..block.len() - 2]);
+    let entries: Vec<&str> = text.split('\0').collect();
+    assert_eq!(
+        entries,
+        vec![
+            "AGENT_DESKTOP_CURSOR_OVERLAY_CHILD=w3",
+            r"PATH=C:\Windows\System32",
+            r"USERPROFILE=C:\Users\example",
+        ]
     );
 }

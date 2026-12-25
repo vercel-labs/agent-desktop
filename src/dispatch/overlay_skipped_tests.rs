@@ -36,6 +36,10 @@ fn a_platform_without_an_overlay_leaves_standard_error_empty() {
 
 #[test]
 fn an_unexpected_overlay_failure_is_still_warned_about() {
-    let error = AdapterError::new(ErrorCode::ActionFailed, "broken");
-    assert!(logged(&error).contains("cursor overlay lifecycle update was skipped"));
+    let error = AdapterError::new(ErrorCode::ActionFailed, "broken")
+        .with_platform_detail("exit code 1");
+    let output = logged(&error);
+    assert!(output.contains("cursor overlay lifecycle update was skipped"));
+    assert!(output.contains("broken"));
+    assert!(output.contains("exit code 1"));
 }

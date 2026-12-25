@@ -45,10 +45,16 @@ fn run_command() -> ExitCode {
         agent_desktop_windows::WindowsPrivateFile,
     ));
     if let Some(result) = build_adapter().run_cursor_overlay_child() {
-        return if result.is_ok() {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
+        return match result {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "{}",
+                    format_cursor_overlay_child_failure(&error)
+                );
+                ExitCode::FAILURE
+            }
         };
     }
     #[cfg(target_os = "macos")]
@@ -60,6 +66,21 @@ fn run_command() -> ExitCode {
         return ExitCode::from(exit_code);
     }
     run()
+}
+
+fn format_cursor_overlay_child_failure(error: &AdapterError) -> String {
+    match error.platform_detail.as_deref().filter(|d| !d.is_empty()) {
+        Some(detail) => format!(
+            "agent-desktop cursor overlay child failed ({}): {} ({detail})",
+            error.code.as_str(),
+            error.message
+        ),
+        None => format!(
+            "agent-desktop cursor overlay child failed ({}): {}",
+            error.code.as_str(),
+            error.message
+        ),
+    }
 }
 
 #[cfg(target_os = "macos")]

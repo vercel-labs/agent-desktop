@@ -147,6 +147,7 @@ const MAXIMUM_RETRY_INTERVAL: Duration = Duration::from_millis(128);
 fn retry_until_reached(
     deadline: std::time::Instant,
     mut reach: impl FnMut(Duration) -> ReachOutcome,
+    mut child_exit_code: impl FnMut() -> Option<u32>,
 ) -> Result<(), AdapterError> {
     let mut pause = RETRY_INTERVAL;
     loop {
@@ -160,11 +161,74 @@ fn retry_until_reached(
         match reach(remaining) {
             ReachOutcome::Delivered => return Ok(()),
             ReachOutcome::Unreachable(error) => return Err(error),
-            ReachOutcome::NoRenderer => {}
+            ReachOutcome::NoRenderer => {
+                if let Some(code) = child_exit_code()
+                    && code != 0
+                {
+                    return Err(AdapterError::internal(
+                        "The cursor overlay renderer exited before serving its pipe",
+                    )
+                    .with_platform_detail(format!("exit code {code}")));
+                }
+            }
         }
         std::thread::sleep(pause.min(remaining));
         pause = (pause * 2).min(MAXIMUM_RETRY_INTERVAL);
     }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn uppercase_utf16(units: &[u16]) -> Vec<u16> {
+    let mut folded = Vec::with_capacity(units.len());
+    for &unit in units {
+        if let Some(ch) = char::from_u32(u32::from(unit)) {
+            for upper in ch.to_uppercase() {
+                let mut buf = [0u16; 2];
+                folded.extend_from_slice(upper.encode_utf16(&mut buf));
+            }
+        } else {
+            folded.push(unit);
+        }
+    }
+    folded
+}
+
+/// Encodes a double-null-terminated Unicode environment block sorted
+/// case-insensitively by key, as required by `CreateProcessW` with
+/// `CREATE_UNICODE_ENVIRONMENT`. Malformed entries (empty keys, keys
+/// containing `=`, or interior NULs) are dropped, and any pre-existing marker
+/// entry (in any casing) is replaced.
+#[cfg(any(target_os = "windows", test))]
+fn encode_child_environment(
+    entries: impl IntoIterator<Item = (Vec<u16>, Vec<u16>)>,
+    marker: &str,
+    generation: &str,
+) -> Vec<u16> {
+    let mut sorted: std::collections::BTreeMap<Vec<u16>, (Vec<u16>, Vec<u16>)> =
+        std::collections::BTreeMap::new();
+    for (key, value) in entries {
+        if key.is_empty() || key.contains(&(b'=' as u16)) || key.contains(&0) || value.contains(&0)
+        {
+            continue;
+        }
+        sorted.insert(uppercase_utf16(&key), (key, value));
+    }
+    let marker_wide: Vec<u16> = marker.encode_utf16().collect();
+    let generation_wide: Vec<u16> = generation.encode_utf16().collect();
+    sorted.insert(uppercase_utf16(&marker_wide), (marker_wide, generation_wide));
+
+    let mut block: Vec<u16> = Vec::new();
+    for (key, value) in sorted.into_values() {
+        block.extend(key);
+        block.push(b'=' as u16);
+        block.extend(value);
+        block.push(0);
+    }
+    if block.is_empty() {
+        block.push(0);
+    }
+    block.push(0);
+    block
 }
 
 fn state_root() -> Result<std::path::PathBuf, AdapterError> {
@@ -196,12 +260,21 @@ mod imp {
     use crate::system::cursor_overlay::image_identity;
     use crate::system::cursor_overlay::wide::{wide, win32_error};
     use agent_desktop_core::{AdapterError, CursorOverlayControl};
+    use std::os::windows::ffi::OsStrExt;
     use std::time::{Duration, Instant};
-    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, STILL_ACTIVE};
     use windows_sys::Win32::System::Threading::{
         CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS,
-        PROCESS_INFORMATION, STARTUPINFOW,
+        GetExitCodeProcess, PROCESS_INFORMATION, STARTUPINFOW,
     };
+
+    struct OwnedHandle(HANDLE);
+
+    impl Drop for OwnedHandle {
+        fn drop(&mut self) {
+            unsafe { CloseHandle(self.0) };
+        }
+    }
 
     /// Spawns only from the CLI's own image. Under an FFI host
     /// `current_exe()` is the host process, which must never be re-launched
@@ -279,37 +352,39 @@ mod imp {
                 "The cursor overlay renderer could not be started",
             ));
         }
+        let process = OwnedHandle(information.hProcess);
         unsafe {
             CloseHandle(information.hThread);
-            CloseHandle(information.hProcess);
         }
 
-        await_renderer(name, control, budget)
+        await_renderer(name, control, budget, &process)
     }
 
     /// This process's environment plus the marker that turns the child into
-    /// a renderer, as the double-null-terminated block `CreateProcessW`
+    /// a renderer, as the sorted, double-null-terminated block `CreateProcessW`
     /// wants.
     fn child_environment() -> Vec<u16> {
-        let mut block: Vec<u16> = Vec::new();
-        for (key, value) in std::env::vars() {
-            if key.eq_ignore_ascii_case(pipe_name::CHILD_MARKER) {
-                continue;
-            }
-            block.extend(format!("{key}={value}").encode_utf16());
-            block.push(0);
-        }
-        block.extend(
-            format!(
-                "{}={}",
-                pipe_name::CHILD_MARKER,
-                pipe_name::PROTOCOL_GENERATION
+        let entries = std::env::vars_os().map(|(key, value)| {
+            (
+                key.encode_wide().collect::<Vec<u16>>(),
+                value.encode_wide().collect::<Vec<u16>>(),
             )
-            .encode_utf16(),
-        );
-        block.push(0);
-        block.push(0);
-        block
+        });
+        super::encode_child_environment(
+            entries,
+            pipe_name::CHILD_MARKER,
+            pipe_name::PROTOCOL_GENERATION,
+        )
+    }
+
+    fn process_exit_code(handle: HANDLE) -> Option<u32> {
+        let mut code = 0u32;
+        let ok = unsafe { GetExitCodeProcess(handle, &mut code) };
+        if ok != 0 && code != STILL_ACTIVE as u32 {
+            Some(code)
+        } else {
+            None
+        }
     }
 
     /// The control that started the child is delivered here, over the pipe,
@@ -319,10 +394,13 @@ mod imp {
         name: &str,
         control: &CursorOverlayControl,
         budget: Duration,
+        process: &OwnedHandle,
     ) -> Result<(), AdapterError> {
-        super::retry_until_reached(Instant::now() + budget, |remaining| {
-            transport::reach(name, control, remaining)
-        })
+        super::retry_until_reached(
+            Instant::now() + budget,
+            |remaining| transport::reach(name, control, remaining),
+            || process_exit_code(process.0),
+        )
     }
 }
 #[cfg(test)]

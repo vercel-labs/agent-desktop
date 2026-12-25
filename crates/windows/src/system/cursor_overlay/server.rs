@@ -35,7 +35,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::time::{Duration, Instant};
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+    ERROR_ACCESS_DENIED, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, GetLastError, HANDLE,
+    INVALID_HANDLE_VALUE,
 };
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Storage::FileSystem::{
@@ -251,6 +252,33 @@ impl Listener {
 /// finishing the previous control. Raising it after the hand-over would
 /// make it true only once the serving thread had already taken the
 /// control, which is exactly when nothing needs to know.
+#[cfg(any(target_os = "windows", test))]
+const CONNECT_ERROR_PIPE_CONNECTED: u32 = 535;
+#[cfg(any(target_os = "windows", test))]
+const CONNECT_ERROR_NO_DATA: u32 = 232;
+
+#[cfg(target_os = "windows")]
+const _: () = assert!(CONNECT_ERROR_PIPE_CONNECTED == ERROR_PIPE_CONNECTED);
+#[cfg(target_os = "windows")]
+const _: () = assert!(CONNECT_ERROR_NO_DATA == ERROR_NO_DATA);
+
+#[cfg(any(target_os = "windows", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConnectErrorKind {
+    AlreadyConnected,
+    ClientDisconnectedBeforeAccept,
+    Fatal,
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn classify_connect_error(code: u32) -> ConnectErrorKind {
+    match code {
+        CONNECT_ERROR_PIPE_CONNECTED => ConnectErrorKind::AlreadyConnected,
+        CONNECT_ERROR_NO_DATA => ConnectErrorKind::ClientDisconnectedBeforeAccept,
+        _ => ConnectErrorKind::Fatal,
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn accept_loop(
     shared: SharedHandle,
@@ -261,8 +289,15 @@ fn accept_loop(
     let handle = shared.get();
     loop {
         let connected = unsafe { ConnectNamedPipe(handle, std::ptr::null_mut()) };
-        if connected == 0 && unsafe { GetLastError() } != ERROR_PIPE_CONNECTED {
-            return;
+        if connected == 0 {
+            match classify_connect_error(unsafe { GetLastError() }) {
+                ConnectErrorKind::AlreadyConnected => {}
+                ConnectErrorKind::ClientDisconnectedBeforeAccept => {
+                    unsafe { DisconnectNamedPipe(handle) };
+                    continue;
+                }
+                ConnectErrorKind::Fatal => return,
+            }
         }
         if !peer::peer_is_this_user(handle as isize) {
             unsafe { DisconnectNamedPipe(handle) };
@@ -359,5 +394,34 @@ fn accepted(control: CursorOverlayControl) -> Option<CursorOverlayControl> {
             );
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CONNECT_ERROR_NO_DATA, CONNECT_ERROR_PIPE_CONNECTED, ConnectErrorKind,
+        classify_connect_error,
+    };
+
+    #[test]
+    fn error_pipe_connected_proceeds_with_the_accepted_client() {
+        assert_eq!(
+            classify_connect_error(CONNECT_ERROR_PIPE_CONNECTED),
+            ConnectErrorKind::AlreadyConnected
+        );
+    }
+
+    #[test]
+    fn error_no_data_resets_the_pipe_instead_of_stopping_the_listener() {
+        assert_eq!(
+            classify_connect_error(CONNECT_ERROR_NO_DATA),
+            ConnectErrorKind::ClientDisconnectedBeforeAccept
+        );
+    }
+
+    #[test]
+    fn other_connect_errors_remain_fatal() {
+        assert_eq!(classify_connect_error(6), ConnectErrorKind::Fatal);
     }
 }
