@@ -21,6 +21,7 @@ pub(crate) mod dib;
 #[cfg(target_os = "windows")]
 pub(crate) mod discover;
 pub(crate) mod display_probe;
+pub(crate) mod env_block;
 pub(crate) mod fade;
 pub(crate) mod framing;
 pub(crate) mod geometry;

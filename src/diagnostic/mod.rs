@@ -13,6 +13,32 @@ pub(crate) fn report_output_failure(error: std::io::Error) -> std::process::Exit
     std::process::ExitCode::FAILURE
 }
 
+/// Formats a cursor overlay child failure for standard error, appending
+/// `platform_detail` when present and non-empty.
+pub(crate) fn format_cursor_overlay_child_failure(
+    error: &agent_desktop_core::AdapterError,
+) -> String {
+    match error.platform_detail.as_deref().filter(|d| !d.is_empty()) {
+        Some(detail) => format!(
+            "agent-desktop cursor overlay child failed ({}): {} ({detail})",
+            error.code.as_str(),
+            error.message
+        ),
+        None => format!(
+            "agent-desktop cursor overlay child failed ({}): {}",
+            error.code.as_str(),
+            error.message
+        ),
+    }
+}
+
+pub(crate) fn report_cursor_overlay_child_failure(
+    error: &agent_desktop_core::AdapterError,
+) -> std::process::ExitCode {
+    note(format_cursor_overlay_child_failure(error));
+    std::process::ExitCode::FAILURE
+}
+
 const UNKNOWN_COMMAND_NAME: &str = "unknown";
 
 pub(crate) fn clap_command_name(args: impl IntoIterator<Item = String>) -> String {

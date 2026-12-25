@@ -230,7 +230,7 @@ fn a_child_that_exits_cleanly_after_losing_the_singleton_race_still_reaches_the_
 #[test]
 fn child_environment_is_sorted_case_insensitively_and_replaces_existing_marker() {
     let w = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
-    let block = super::encode_child_environment(
+    let block = super::super::env_block::encode_child_environment(
         [
             (w("USERPROFILE"), w(r"C:\Users\example")),
             (w("agent_desktop_cursor_overlay_child"), w("stale")),
