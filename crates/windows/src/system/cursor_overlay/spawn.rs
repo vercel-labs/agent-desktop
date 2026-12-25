@@ -147,6 +147,7 @@ const MAXIMUM_RETRY_INTERVAL: Duration = Duration::from_millis(128);
 fn retry_until_reached(
     deadline: std::time::Instant,
     mut reach: impl FnMut(Duration) -> ReachOutcome,
+    mut child_exit_code: impl FnMut() -> Option<u32>,
 ) -> Result<(), AdapterError> {
     let mut pause = RETRY_INTERVAL;
     loop {
@@ -160,7 +161,16 @@ fn retry_until_reached(
         match reach(remaining) {
             ReachOutcome::Delivered => return Ok(()),
             ReachOutcome::Unreachable(error) => return Err(error),
-            ReachOutcome::NoRenderer => {}
+            ReachOutcome::NoRenderer => {
+                if let Some(code) = child_exit_code()
+                    && code != 0
+                {
+                    return Err(AdapterError::internal(
+                        "The cursor overlay renderer exited before serving its pipe",
+                    )
+                    .with_platform_detail(format!("exit code {code}")));
+                }
+            }
         }
         std::thread::sleep(pause.min(remaining));
         pause = (pause * 2).min(MAXIMUM_RETRY_INTERVAL);
@@ -193,15 +203,23 @@ fn start_renderer(
 #[cfg(target_os = "windows")]
 mod imp {
     use super::{pipe_name, transport};
-    use crate::system::cursor_overlay::image_identity;
     use crate::system::cursor_overlay::wide::{wide, win32_error};
+    use crate::system::cursor_overlay::{env_block, image_identity};
     use agent_desktop_core::{AdapterError, CursorOverlayControl};
     use std::time::{Duration, Instant};
-    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, STILL_ACTIVE};
     use windows_sys::Win32::System::Threading::{
         CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS,
-        PROCESS_INFORMATION, STARTUPINFOW,
+        GetExitCodeProcess, PROCESS_INFORMATION, STARTUPINFOW,
     };
+
+    struct OwnedHandle(HANDLE);
+
+    impl Drop for OwnedHandle {
+        fn drop(&mut self) {
+            unsafe { CloseHandle(self.0) };
+        }
+    }
 
     /// Spawns only from the CLI's own image. Under an FFI host
     /// `current_exe()` is the host process, which must never be re-launched
@@ -255,7 +273,7 @@ mod imp {
             image.display(),
             pipe_name::child_arguments(control.session_id(), control.agent_id()).join(" ")
         ));
-        let mut environment = child_environment();
+        let mut environment = env_block::child_environment();
 
         let mut startup: STARTUPINFOW = unsafe { std::mem::zeroed() };
         startup.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
@@ -279,37 +297,22 @@ mod imp {
                 "The cursor overlay renderer could not be started",
             ));
         }
+        let process = OwnedHandle(information.hProcess);
         unsafe {
             CloseHandle(information.hThread);
-            CloseHandle(information.hProcess);
         }
 
-        await_renderer(name, control, budget)
+        await_renderer(name, control, budget, &process)
     }
 
-    /// This process's environment plus the marker that turns the child into
-    /// a renderer, as the double-null-terminated block `CreateProcessW`
-    /// wants.
-    fn child_environment() -> Vec<u16> {
-        let mut block: Vec<u16> = Vec::new();
-        for (key, value) in std::env::vars() {
-            if key.eq_ignore_ascii_case(pipe_name::CHILD_MARKER) {
-                continue;
-            }
-            block.extend(format!("{key}={value}").encode_utf16());
-            block.push(0);
+    fn process_exit_code(handle: HANDLE) -> Option<u32> {
+        let mut code = 0u32;
+        let ok = unsafe { GetExitCodeProcess(handle, &mut code) };
+        if ok != 0 && code != STILL_ACTIVE as u32 {
+            Some(code)
+        } else {
+            None
         }
-        block.extend(
-            format!(
-                "{}={}",
-                pipe_name::CHILD_MARKER,
-                pipe_name::PROTOCOL_GENERATION
-            )
-            .encode_utf16(),
-        );
-        block.push(0);
-        block.push(0);
-        block
     }
 
     /// The control that started the child is delivered here, over the pipe,
@@ -319,10 +322,13 @@ mod imp {
         name: &str,
         control: &CursorOverlayControl,
         budget: Duration,
+        process: &OwnedHandle,
     ) -> Result<(), AdapterError> {
-        super::retry_until_reached(Instant::now() + budget, |remaining| {
-            transport::reach(name, control, remaining)
-        })
+        super::retry_until_reached(
+            Instant::now() + budget,
+            |remaining| transport::reach(name, control, remaining),
+            || process_exit_code(process.0),
+        )
     }
 }
 #[cfg(test)]

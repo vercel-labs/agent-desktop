@@ -35,7 +35,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::time::{Duration, Instant};
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+    ERROR_ACCESS_DENIED, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, GetLastError, HANDLE,
+    INVALID_HANDLE_VALUE,
 };
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Storage::FileSystem::{
@@ -246,6 +247,30 @@ impl Listener {
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
+mod connect {
+    pub(super) const PIPE_CONNECTED: u32 = 535;
+    pub(super) const NO_DATA: u32 = 232;
+    #[cfg(target_os = "windows")]
+    const _: () = {
+        assert!(PIPE_CONNECTED == super::ERROR_PIPE_CONNECTED);
+        assert!(NO_DATA == super::ERROR_NO_DATA);
+    };
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(super) enum Kind {
+        AlreadyConnected,
+        ClientDisconnectedBeforeAccept,
+        Fatal,
+    }
+    pub(super) fn classify(code: u32) -> Kind {
+        match code {
+            PIPE_CONNECTED => Kind::AlreadyConnected,
+            NO_DATA => Kind::ClientDisconnectedBeforeAccept,
+            _ => Kind::Fatal,
+        }
+    }
+}
+
 /// `waiting` is raised before the rendezvous hand-over rather than after
 /// it, so it is already true for the whole time the serving thread spends
 /// finishing the previous control. Raising it after the hand-over would
@@ -261,8 +286,15 @@ fn accept_loop(
     let handle = shared.get();
     loop {
         let connected = unsafe { ConnectNamedPipe(handle, std::ptr::null_mut()) };
-        if connected == 0 && unsafe { GetLastError() } != ERROR_PIPE_CONNECTED {
-            return;
+        if connected == 0 {
+            match connect::classify(unsafe { GetLastError() }) {
+                connect::Kind::AlreadyConnected => {}
+                connect::Kind::ClientDisconnectedBeforeAccept => {
+                    unsafe { DisconnectNamedPipe(handle) };
+                    continue;
+                }
+                connect::Kind::Fatal => return,
+            }
         }
         if !peer::peer_is_this_user(handle as isize) {
             unsafe { DisconnectNamedPipe(handle) };
@@ -361,3 +393,7 @@ fn accepted(control: CursorOverlayControl) -> Option<CursorOverlayControl> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "server_tests.rs"]
+mod tests;
