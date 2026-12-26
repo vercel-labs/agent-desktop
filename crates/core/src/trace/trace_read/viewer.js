@@ -140,8 +140,8 @@
     selectedIndex = -1;
     var events = p.events || [];
     var ft = filterText ? filterText.toLowerCase() : "";
-    var filtered = events.filter(function (e) {
-      return !ft || String(e.event || "").toLowerCase().indexOf(ft) !== -1;
+    var filtered = !ft ? events : events.filter(function (e) {
+      return String(e.event || "").toLowerCase().indexOf(ft) !== -1;
     });
     setMatchCount(filtered.length, events.length, !!ft);
     if (!filtered.length) {
@@ -155,7 +155,13 @@
       container.appendChild(empty);
       return;
     }
-    groupEvents(filtered).forEach(function (item) {
+    if (ft) {
+      filtered.forEach(function (event) {
+        container.appendChild(makeRow(event, false, detailFor(event)));
+      });
+      return;
+    }
+    groupEvents(events).forEach(function (item) {
       if (item.type === "event") {
         container.appendChild(makeRow(item.event, false, detailFor(item.event)));
         return;
@@ -331,6 +337,7 @@
   function rerender() {
     renderTimeline(timeline, payload, filter.value.trim());
     if (rows.length) select(0);
+    else setDetail("Detail", "", []);
   }
 
   filter.addEventListener("input", rerender);
