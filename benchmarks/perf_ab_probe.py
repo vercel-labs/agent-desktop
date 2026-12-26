@@ -21,23 +21,20 @@ import sys
 import tempfile
 import time
 
-ENVS = {}
 
-
-def env_for(binary):
-    if binary not in ENVS:
-        env = dict(os.environ)
-        env["AGENT_DESKTOP_HOME"] = tempfile.mkdtemp(prefix="ad-perf-state-")
-        env.pop("AGENT_DESKTOP_SESSION", None)
-        ENVS[binary] = env
-    return ENVS[binary]
+class Binary:
+    def __init__(self, path, state_root):
+        self.path = path
+        self.env = dict(os.environ)
+        self.env["AGENT_DESKTOP_HOME"] = tempfile.mkdtemp(dir=state_root)
+        self.env.pop("AGENT_DESKTOP_SESSION", None)
 
 
 def run(binary, *args, timeout=90):
     start = time.monotonic()
     lease = os.environ.get("AGENT_DESKTOP_INTERACTION_LEASE_FD")
     proc = subprocess.run(
-        [binary, *args], capture_output=True, text=True, timeout=timeout, env=env_for(binary),
+        [binary.path, *args], capture_output=True, text=True, timeout=timeout, env=binary.env,
         pass_fds=(int(lease),) if lease else (),
     )
     elapsed = (time.monotonic() - start) * 1000
@@ -76,7 +73,7 @@ def fixture_refs(binary, app):
     _, proc = run(binary, "snapshot", "--app", app, "-i")
     env = envelope(proc)
     if "data" not in env:
-        raise SystemExit(f"{binary}: fixture snapshot failed: {proc.stdout[:300]}")
+        raise SystemExit(f"{binary.path}: fixture snapshot failed: {proc.stdout[:300]}")
     button = textfield = None
     for node in walk(env["data"]["tree"]):
         ref = node.get("ref") or node.get("ref_id")
@@ -88,7 +85,7 @@ def fixture_refs(binary, app):
         if node.get("role") == "textfield":
             textfield = textfield or ref
     if not (button and textfield):
-        raise SystemExit(f"{binary}: fixture targets missing (button={button}, field={textfield})")
+        raise SystemExit(f"{binary.path}: fixture targets missing (button={button}, field={textfield})")
     return button, textfield
 
 
@@ -165,11 +162,12 @@ def main():
     parser.add_argument("--json-out", default="")
     args = parser.parse_args()
 
-    binaries = {"HEAD": args.head_bin, "BASE": args.base_bin}
-    if args.mode == "fixture":
-        results, shapes = collect(binaries, lambda label: fixture_cases(binaries[label], args.app), args.rounds)
-    else:
-        results, shapes = collect(binaries, lambda _label: app_cases(args.app), args.rounds)
+    with tempfile.TemporaryDirectory(prefix="ad-perf-state-") as state_root:
+        binaries = {"HEAD": Binary(args.head_bin, state_root), "BASE": Binary(args.base_bin, state_root)}
+        if args.mode == "fixture":
+            results, shapes = collect(binaries, lambda label: fixture_cases(binaries[label], args.app), args.rounds)
+        else:
+            results, shapes = collect(binaries, lambda _label: app_cases(args.app), args.rounds)
     report = summarize(results, shapes)
 
     payload = {"mode": args.mode, "app": args.app, "rounds": args.rounds, "cases": report}
