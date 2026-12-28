@@ -57,6 +57,10 @@ On macOS a snapshot of an `AXTable` or `AXOutline` reads only the rows on screen
 container and snapshot again to see other rows, or run `snapshot --root <table ref>`: a drill reads every row and is
 never partial. `find` also searches every row.
 
+On Windows, a checkbox or switch that supports Toggle reports `checked` for On, `unchecked` for Off, and
+`indeterminate` for a mixed state in `states`. If UI Automation cannot supply the toggle state, the node
+carries none of these tokens. A disabled control can still report its toggle state.
+
 Version 2.1 replaces the 2.0 `error.retry_command` string with the structured
 `error.recovery` object and adds `error.disposition`. Consumers must select a
 recovery strategy from `recovery.strategy` only when `disposition.retry` is

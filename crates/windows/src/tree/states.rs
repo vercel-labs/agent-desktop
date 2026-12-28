@@ -16,6 +16,7 @@ const STATE_SYSTEM_BUSY: i32 = 0x0000_0800;
 /// `STATE_SYSTEM_PRESSED`, the MSAA bit for a button in pressed state.
 const STATE_SYSTEM_PRESSED: i32 = 0x0000_0008;
 
+const TOGGLE_STATE_OFF: i32 = 0;
 const TOGGLE_STATE_ON: i32 = 1;
 const TOGGLE_STATE_INDETERMINATE: i32 = 2;
 
@@ -143,6 +144,9 @@ fn push_toggle_state(properties: &ElementProperties, role: &str, states: &mut Ve
     };
     if roles::is_toggleable_role(role) {
         match toggle {
+            TOGGLE_STATE_OFF if matches!(role, "checkbox" | "switch") => {
+                states.push(state::UNCHECKED.to_string());
+            }
             TOGGLE_STATE_ON => states.push(state::CHECKED.to_string()),
             TOGGLE_STATE_INDETERMINATE => states.push(state::INDETERMINATE.to_string()),
             _ => {}

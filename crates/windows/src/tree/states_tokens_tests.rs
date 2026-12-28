@@ -10,6 +10,7 @@ use super::resolve_states;
 const STATE_SYSTEM_BUSY_BITS: i32 = 0x0000_0800;
 const STATE_SYSTEM_HASPOPUP_BITS: i32 = 0x4000_0000;
 const STATE_SYSTEM_PRESSED_BITS: i32 = 0x0000_0008;
+const TOGGLE_STATE_OFF: i32 = 0;
 const TOGGLE_STATE_ON: i32 = 1;
 const TOGGLE_STATE_INDETERMINATE: i32 = 2;
 const EXPAND_COLLAPSE_COLLAPSED: i32 = 0;
@@ -79,6 +80,14 @@ fn cases() -> Vec<TokenCase> {
             reads: vec![flag(TreeProperty::IsRequiredForForm, true)],
             role: "textfield",
             expected: &[state::REQUIRED],
+        },
+        TokenCase {
+            reads: vec![
+                flag(TreeProperty::ToggleAvailable, true),
+                number(TreeProperty::ToggleState, TOGGLE_STATE_OFF),
+            ],
+            role: "checkbox",
+            expected: &[state::UNCHECKED],
         },
         TokenCase {
             reads: vec![
@@ -224,11 +233,37 @@ fn the_case_table_names_every_token_this_crate_can_produce() {
     );
 }
 
-/// The negative direction of the same table: a read that says the source is
-/// off produces no token, so a branch that fired unconditionally would fail
-/// here rather than passing the positive cases above.
 #[test]
-fn a_source_read_as_off_produces_no_token() {
+fn unchecked_requires_a_supported_toggle_off_on_a_checkbox_or_switch() {
+    let available = flag(TreeProperty::ToggleAvailable, true);
+    let off = number(TreeProperty::ToggleState, TOGGLE_STATE_OFF);
+    let disabled = flag(TreeProperty::IsEnabled, false);
+    assert_eq!(
+        tokens(vec![available.clone(), off.clone(), disabled], "switch"),
+        [state::DISABLED, state::UNCHECKED]
+    );
+    for role in ["button", "menuitem", "radiobutton"] {
+        assert!(tokens(vec![available.clone(), off.clone()], role).is_empty());
+    }
+    assert!(
+        tokens(
+            vec![flag(TreeProperty::ToggleAvailable, false), off],
+            "checkbox"
+        )
+        .is_empty()
+    );
+    for unreadable in [
+        (TreeProperty::ToggleState, PropertyOutcome::Absent),
+        (TreeProperty::ToggleState, PropertyOutcome::Unknown),
+        flag(TreeProperty::ToggleState, false),
+        number(TreeProperty::ToggleState, 3),
+    ] {
+        assert!(tokens(vec![available.clone(), unreadable], "checkbox").is_empty());
+    }
+}
+
+#[test]
+fn false_flags_and_clear_legacy_bits_produce_no_token() {
     assert!(tokens(vec![flag(TreeProperty::IsPassword, false)], "textfield").is_empty());
     assert!(tokens(vec![flag(TreeProperty::IsOffscreen, false)], "button").is_empty());
     assert!(

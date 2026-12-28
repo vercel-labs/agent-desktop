@@ -200,6 +200,12 @@ mod imp {
                 .map(rect_outcome)
                 .map_err(|error| failed(&error, property, "read an element property"));
         }
+        if property == TreeProperty::ToggleState {
+            let id = uia_property(property).into();
+            return unsafe { element.0.as_ref().GetCurrentPropertyValueEx(id, true) }
+                .map(|value| classify(&value.into(), property))
+                .map_err(|error| failed(&error.into(), property, "read an element property"));
+        }
         element
             .0
             .get_property_value(uia_property(property))
@@ -217,6 +223,14 @@ mod imp {
                 .get_cached_bounding_rectangle()
                 .map(rect_outcome)
                 .map_err(|error| failed(&error, property, "read a cached element property"));
+        }
+        if property == TreeProperty::ToggleState {
+            let id = uia_property(property).into();
+            return unsafe { element.0.as_ref().GetCachedPropertyValueEx(id, true) }
+                .map(|value| classify(&value.into(), property))
+                .map_err(|error| {
+                    failed(&error.into(), property, "read a cached element property")
+                });
         }
         element
             .0
@@ -311,6 +325,7 @@ mod imp {
             Ok(Value::EMPTY | Value::NULL | Value::VOID) => PropertyOutcome::Absent,
             Ok(Value::STRING(text)) => bounded_property_text(property, text),
             Ok(Value::BOOL(flag)) => PropertyOutcome::Known(PropertyValue::Flag(flag)),
+            Ok(Value::INT(_)) if property == TreeProperty::ToggleState => PropertyOutcome::Unknown,
             Ok(Value::I4(number) | Value::INT(number)) => {
                 PropertyOutcome::Known(PropertyValue::Number(number))
             }

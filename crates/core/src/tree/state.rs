@@ -6,6 +6,7 @@ pub const SECURE: &str = "secure";
 pub const EXPANDED: &str = "expanded";
 pub const COLLAPSED: &str = "collapsed";
 pub const CHECKED: &str = "checked";
+pub const UNCHECKED: &str = "unchecked";
 pub const SELECTED: &str = "selected";
 pub const HIDDEN: &str = "hidden";
 pub const BUSY: &str = "busy";
@@ -38,6 +39,7 @@ pub const STATE_VOCABULARY: &[&str] = &[
     EXPANDED,
     COLLAPSED,
     CHECKED,
+    UNCHECKED,
     SELECTED,
     HIDDEN,
     BUSY,
