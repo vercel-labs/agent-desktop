@@ -109,20 +109,20 @@ fn showing_buttons(node: &Node, depth: usize) -> usize {
         .sum()
 }
 
-/// The showing panel of a menu button whose popover is open: the button
-/// advertises a popup and is expanded and showing, its inner toggle is
-/// pressed, and exactly one of its panels shows. The states alone are what a
-/// toolkit can set without opening anything; the panel is the part that exists
-/// only while the popover does.
+/// The showing panel of a menu button whose popover is open: the button is
+/// expanded and showing, its inner toggle is pressed and the button or that
+/// toggle advertises a popup, and exactly one of its panels shows. The states
+/// alone are what a toolkit can set without opening anything; the panel is the
+/// part that exists only while the popover does.
 fn opened_button_popover(node: &Node) -> Option<&Node> {
     if role(node) != Some(PUSH_BUTTON)
-        || !has_state(node, HAS_POPUP)
         || !has_state(node, EXPANDED)
         || !has_state(node, SHOWING)
-        || !node
-            .children
-            .iter()
-            .any(|child| role(child) == Some(TOGGLE_BUTTON) && has_state(child, PRESSED))
+        || !node.children.iter().any(|child| {
+            role(child) == Some(TOGGLE_BUTTON)
+                && has_state(child, PRESSED)
+                && (has_state(node, HAS_POPUP) || has_state(child, HAS_POPUP))
+        })
     {
         return None;
     }
@@ -299,3 +299,7 @@ pub(in crate::system) fn top_level(window: &Node) -> Option<Found<'_>> {
 #[cfg(test)]
 #[path = "menu_popup_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "menu_popup_toggle_tests.rs"]
+mod toggle_tests;
