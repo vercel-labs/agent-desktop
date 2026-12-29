@@ -261,11 +261,16 @@ pub(crate) fn resolve(
     match ids.len() {
         0 => Err(not_found(identifier)),
         1 => entry_plan(&ids.remove(0), arguments, search, index),
-        _ => Err(AdapterError::ambiguous_target(format!(
-            "'{identifier}' is the name of several desktop entries: {}",
-            ids.join(", ")
-        ))
-        .with_disposition(DeliverySemantics::not_delivered())),
+        _ => Err(refuse(
+            ErrorCode::AmbiguousTarget,
+            format!(
+                "'{identifier}' is the name of several desktop entries: {}",
+                ids.join(", ")
+            ),
+        )
+        .with_suggestion(
+            "Pass one of the listed desktop ids, or an absolute path to the desktop file.",
+        )),
     }
 }
 
@@ -288,6 +293,10 @@ impl Search {
 #[cfg(test)]
 #[path = "launch_target_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "launch_suffix_tests.rs"]
+mod suffix_tests;
 
 #[cfg(test)]
 #[path = "launch_identity_tests.rs"]

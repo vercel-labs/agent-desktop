@@ -60,15 +60,22 @@ pub(crate) fn id_of(file_name: &str) -> Option<&str> {
 
 /// The first `<id>.desktop` under the directories. An id that holds a path
 /// separator or a NUL is never joined to a directory, so no id reaches a file
-/// outside them.
+/// outside them. An id ending in `.desktop` prefers `<id>.desktop` and falls
+/// back to the id without its suffix.
 pub(crate) fn find(id: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
-    let id = id.strip_suffix(SUFFIX).unwrap_or(id);
     if id.is_empty() || id.contains('/') || id.contains('\0') {
         return None;
     }
-    dirs.iter()
-        .map(|dir| dir.join(format!("{id}{SUFFIX}")))
-        .find(|file| file.is_file())
+    let file = |name: &str| {
+        dirs.iter()
+            .map(|dir| dir.join(format!("{name}{SUFFIX}")))
+            .find(|file| file.is_file())
+    };
+    file(id).or_else(|| {
+        id.strip_suffix(SUFFIX)
+            .filter(|id| !id.is_empty())
+            .and_then(file)
+    })
 }
 
 /// Whether a desktop file lies under one of the directories. A path with a
