@@ -7,7 +7,7 @@ use crate::tree::test_support::live_launch::nonce;
 pub(super) struct Fixture {
     root: PathBuf,
     pub(super) search: Search,
-    index: std::sync::Arc<AliasIndex>,
+    pub(super) index: std::sync::Arc<AliasIndex>,
 }
 
 impl Drop for Fixture {

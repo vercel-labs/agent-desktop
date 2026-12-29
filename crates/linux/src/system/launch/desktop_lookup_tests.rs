@@ -57,6 +57,17 @@ fn the_first_file_in_directory_order_wins() {
 }
 
 #[test]
+fn a_suffix_id_prefers_the_entry_that_carries_it() {
+    let root = scratch("lookup-suffix");
+    let short = entry(&root.join("apps"), "edit.desktop");
+    let long = entry(&root.join("apps"), "edit.desktop.desktop");
+    let dirs = [root.join("apps")];
+    assert_eq!(find("edit", &dirs), Some(short));
+    assert_eq!(find("edit.desktop", &dirs), Some(long));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn an_id_with_a_separator_never_leaves_the_directories() {
     let root = scratch("lookup-escape");
     entry(&root.join("outside"), "evil.desktop");
