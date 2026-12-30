@@ -1,3 +1,4 @@
+use crate::RelationReadPolicy;
 use crate::snapshot::snapshot_surface::SnapshotSurface;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,6 +13,8 @@ pub struct TreeOptions {
     /// is (or will be) forced - the observation-mode hint surfaced as the
     /// `--force-electron-a11y` CLI flag.
     pub force_renderer_accessibility: bool,
+    /// Controls cross-node accessibility relation reads (default `None`).
+    pub relations: RelationReadPolicy,
 }
 
 impl Default for TreeOptions {
@@ -24,6 +27,7 @@ impl Default for TreeOptions {
             surface: SnapshotSurface::Window,
             skeleton: false,
             force_renderer_accessibility: false,
+            relations: RelationReadPolicy::None,
         }
     }
 }

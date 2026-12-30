@@ -65,6 +65,7 @@ unsafe fn get_core_tree(
         surface,
         skeleton: false,
         force_renderer_accessibility: false,
+        relations: agent_desktop_core::RelationReadPolicy::None,
     };
     let adapter = crate::adapter::acquire_adapter!(adapter);
     let deadline = crate::operation::operation_deadline!();

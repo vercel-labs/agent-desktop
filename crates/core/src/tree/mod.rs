@@ -12,6 +12,7 @@ pub(crate) mod node_match_context;
 pub(crate) mod node_presentation;
 pub(crate) mod point;
 pub(crate) mod rect;
+pub mod relations;
 pub(crate) mod renderer_accessibility;
 pub(crate) mod renderer_kind;
 pub(crate) mod role;

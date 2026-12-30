@@ -1,4 +1,5 @@
 use super::{LocatorEvidence, ObservationCompleteness};
+use crate::ObservedRelations;
 
 pub struct ObservedSubtree {
     pub(crate) evidence: LocatorEvidence,
@@ -7,6 +8,7 @@ pub struct ObservedSubtree {
     pub(crate) children_count: Option<u32>,
     pub(crate) source_child_index: Option<usize>,
     pub(crate) wrapper: bool,
+    pub(crate) relations: ObservedRelations,
 }
 
 impl ObservedSubtree {
@@ -23,6 +25,7 @@ impl ObservedSubtree {
             children_count,
             source_child_index: None,
             wrapper: false,
+            relations: ObservedRelations::default(),
         }
     }
 
@@ -41,6 +44,12 @@ impl ObservedSubtree {
     /// logical depth, so a shallow presentation keeps what a walk would.
     pub fn with_wrapper(mut self, wrapper: bool) -> Self {
         self.wrapper = wrapper;
+        self
+    }
+
+    /// Attaches platform-observed relation identity and outgoing edges to this node.
+    pub fn with_relations(mut self, relations: ObservedRelations) -> Self {
+        self.relations = relations;
         self
     }
 

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{NodeDescriptor, Rect};
+use crate::{NodeDescriptor, NodeRelations, Rect};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NodePresentation {
@@ -16,6 +16,12 @@ pub struct NodePresentation {
     /// cannot identify an element. Not part of the output envelope.
     #[serde(skip)]
     pub ref_bounds: Option<Rect>,
+    #[serde(default, skip_serializing_if = "is_empty_relations")]
+    pub relations: Option<NodeRelations>,
     #[serde(flatten)]
     pub descriptors: NodeDescriptor,
+}
+
+fn is_empty_relations(relations: &Option<NodeRelations>) -> bool {
+    relations.as_ref().is_none_or(NodeRelations::is_empty)
 }

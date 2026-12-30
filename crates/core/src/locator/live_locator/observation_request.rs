@@ -1,6 +1,6 @@
 use crate::{
-    AdapterError, Deadline, ErrorCode, adapter::TreeOptions, locator::LocatorQuery,
-    snapshot::snapshot_surface::SnapshotSurface,
+    AdapterError, Deadline, ErrorCode, RelationReadPolicy, adapter::TreeOptions,
+    locator::LocatorQuery, snapshot::snapshot_surface::SnapshotSurface,
 };
 
 use super::{
@@ -45,6 +45,8 @@ pub struct ObservationMode {
     /// The read only resolves a saved ref: it needs identity evidence and the
     /// child structure, never geometry or actions, so an adapter may skip them.
     pub identity_only: bool,
+    /// Controls cross-node accessibility relation reads (default `None`).
+    pub relations: RelationReadPolicy,
 }
 
 impl ObservationRequest {
@@ -100,6 +102,7 @@ impl ObservationRequest {
                 visible_rows: false,
                 force_renderer_accessibility: options.force_renderer_accessibility,
                 identity_only: false,
+                relations: options.relations,
             },
             early_stop: None,
         }
