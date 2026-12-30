@@ -96,7 +96,7 @@ pub(crate) fn cell_target(
 
 /// Whether `element` sits directly inside a table cell and holds its
 /// application's keyboard focus.
-pub(crate) fn holds_focus(element: &AXElement, deadline: Deadline) -> Result<bool, AdapterError> {
+fn holds_focus(element: &AXElement, deadline: Deadline) -> Result<bool, AdapterError> {
     attributes::set_messaging_timeout(element, deadline)?;
     let parent = attributes::copy_element_attr_result(element, "AXParent", deadline);
     deadline.ensure_remaining()?;
