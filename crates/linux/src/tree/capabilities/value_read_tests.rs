@@ -4,7 +4,7 @@ use super::{
 };
 use crate::tree::test_support::helpers::words;
 use crate::tree::vocabulary::role_numbers::{
-    COMBO_BOX, ENTRY, PANEL, PASSWORD_TEXT, PROGRESS_BAR, PUSH_BUTTON, SLIDER, TEXT,
+    COMBO_BOX, ENTRY, PANEL, PASSWORD_TEXT, PROGRESS_BAR, PUSH_BUTTON, SLIDER, TERMINAL, TEXT,
 };
 use crate::tree::vocabulary::states::EDITABLE;
 use crate::tree::{AtspiElement, Field, RawNode};
@@ -58,6 +58,15 @@ fn an_entry_and_an_editable_text_node_read_text() {
 #[test]
 fn read_only_text_is_content_and_carries_no_value() {
     assert_eq!(value_source(&node(TEXT, &["Text"], &[])), ValueSource::None);
+}
+
+#[test]
+fn a_read_only_terminal_reads_text_only_when_advertised() {
+    assert_eq!(
+        value_source(&node(TERMINAL, &["Text"], &[])),
+        ValueSource::Text
+    );
+    assert_eq!(value_source(&node(TERMINAL, &[], &[])), ValueSource::None);
 }
 
 #[test]

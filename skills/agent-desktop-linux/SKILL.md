@@ -39,8 +39,8 @@ use a private session and runtime directory for isolated work.
 - GTK refs can retain native element addresses and ancestry.
   Chromium, Qt, and unknown-toolkit refs must be unique in the window or inside their nearest unique ancestor. Take fresh refs after list changes; a narrower drill does not disambiguate identical twins.
 - Element tokens exist for GTK3 and GTK4 refs; other toolkits resolve by the capture proof. A destroyed GTK ref that was unique at capture, and did not rely on a nameless node's text (`content`) or a role-only proof, lands on the one live element matching its proof and reports `details.ref_resolution` with `landed_on: replacement`: check it is the element you meant. A ref whose menu closed is `STALE_REF` with `details.kind` `surface_closed` or `menu_closed` and `retryable: false`: reopen the menu, snapshot it, and use the new ref.
-- A table reports `row_count` and `column_count`, and a large sheet is read by its cells
-  in view. While a window shows a sheet read this way, a ref that carries no native element
+- When a terminal exposes the AT-SPI `Text` interface, `snapshot` includes its output in `value` even if the terminal is read-only. Use `get <ref> --property text` to read it.
+- A table reports `row_count` and `column_count`, and a large sheet is read by its cells in view. While a window shows a sheet read this way, a ref that carries no native element
   address is refused: a twin could sit among the cells that were not read. A cell's text is
   its `value`. Where a spreadsheet names a cell by its
   address, get it with `find --role cell --name B7 --root '<table ref>'`. `set-value` on an editable
