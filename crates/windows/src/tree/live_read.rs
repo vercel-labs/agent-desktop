@@ -67,12 +67,13 @@ pub(crate) fn gate_live_evidence(
 #[cfg(target_os = "windows")]
 mod imp {
     use super::{LiveRead, stale_reader_error, target_read_reports_vanished};
-    use crate::tree::document_text::read_live_with_document_text;
     use crate::tree::element::{UIAElement, uia_element};
+    use crate::tree::live_read_batch::read_properties;
     use crate::tree::name_evidence::{LabelOutcome, read_label};
     use crate::tree::properties::ElementProperties;
     use crate::tree::walk::walker::walk_vocabulary;
     use agent_desktop_core::{AdapterError, Deadline, NativeHandle, ProcessId};
+    use std::cell::RefCell;
 
     /// The shared single-element live read for the projections that return the
     /// element's value (`get_live_value`, `get_live_element`).
@@ -84,23 +85,17 @@ mod imp {
     /// `AppUnresponsive` when an essential slot reads `Unknown` - it never
     /// answers with a partial bundle claiming completeness.
     ///
-    /// Wires `properties::read_live_bounded` rather than the unbounded
-    /// `read_live`: the property set is the whole walk set, dozens of properties wide, one cross-process
-    /// call apiece, and nothing checked the operation deadline between them -
-    /// a poll-style caller (`resolve.rs`'s retry loop, core's ref-action poll)
-    /// could overshoot its own user-visible timeout on every single iteration.
-    /// `read_live_bounded` consults the same deadline between property reads
-    /// and truncates the set rather than running past it; a truncated read
-    /// still reaches the completeness gate below, which is the established
-    /// incomplete/retryable shape for "did not finish in time" - no new
-    /// timing abstraction, no change to what a successful read returns.
+    /// Batches the property set through `build_updated_cache` + `read_cached`
+    /// when `policy_for_root` selects `CachePolicy::Batch`, avoiding dozens of
+    /// sequential cross-process property calls per element. Falls back to
+    /// `properties::read_live_bounded` for in-process client-side providers
+    /// (`CachePolicy::Skip`) or when a cache request cannot be built; both
+    /// paths respect `deadline` and feed the same completeness gate below.
     pub fn read_live_element(
         handle: &NativeHandle,
         deadline: Deadline,
     ) -> Result<LiveRead, AdapterError> {
-        read_element(handle, deadline, |element| {
-            read_live_with_document_text(element, deadline)
-        })
+        read_element(handle, deadline, true)
     }
 
     /// The same read for the projections that never return the value:
@@ -116,27 +111,33 @@ mod imp {
         handle: &NativeHandle,
         deadline: Deadline,
     ) -> Result<LiveRead, AdapterError> {
-        read_element(handle, deadline, |element| {
-            crate::tree::properties::read_live_bounded(element, deadline)
-        })
+        read_element(handle, deadline, false)
     }
 
     fn read_element(
         handle: &NativeHandle,
         deadline: Deadline,
-        read: impl Fn(&UIAElement) -> (ElementProperties, Vec<AdapterError>),
+        want_value: bool,
     ) -> Result<LiveRead, AdapterError> {
         let element = uia_element(handle)?;
         let outside_visible_area =
             crate::tree::minimized::owning_window_minimized(element, deadline).unwrap_or(false)
                 || crate::tree::minimized::outside_scroll_viewports(element, deadline)?;
+        let cached_element: RefCell<Option<UIAElement>> = RefCell::new(None);
         let mut live = read_live_element_core(
             element,
             deadline,
             outside_visible_area,
             corroborate_verified_process,
-            read,
-            |element| read_label(element, false),
+            |element| {
+                let (properties, errors, cached) = read_properties(element, deadline, want_value);
+                *cached_element.borrow_mut() = cached;
+                (properties, errors)
+            },
+            |element| match cached_element.borrow().as_ref() {
+                Some(cached) => read_label(cached, true),
+                None => read_label(element, false),
+            },
         )?;
         let actions = std::mem::replace(
             &mut live.evidence.ref_evidence.available_actions,

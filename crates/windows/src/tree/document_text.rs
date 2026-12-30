@@ -71,7 +71,7 @@ pub(crate) fn read_live_with_document_text(
 }
 
 #[cfg(target_os = "windows")]
-fn document_text(element: &UIAElement, deadline: Deadline) -> Option<String> {
+pub(crate) fn document_text(element: &UIAElement, deadline: Deadline) -> Option<String> {
     use uiautomation::patterns::UITextPattern;
 
     if deadline.is_expired() {

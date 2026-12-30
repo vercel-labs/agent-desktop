@@ -8,6 +8,8 @@ pub(crate) mod echo_text;
 pub(crate) mod effect_witness;
 pub(crate) mod hit_test;
 pub(crate) mod live_read;
+#[cfg(target_os = "windows")]
+pub(crate) mod live_read_batch;
 mod live_read_states_complete;
 pub(crate) mod minimized;
 pub mod name_evidence;
