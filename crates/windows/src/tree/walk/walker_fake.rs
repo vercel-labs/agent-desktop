@@ -1,6 +1,6 @@
 use agent_desktop_core::{
-    AdapterError, Deadline, LocatorEvidence, ObservationRoot, ProcessId, RefEntry, SnapshotSurface,
-    WindowInfo, WindowState,
+    AdapterError, Deadline, LocatorEvidence, ObservationRoot, ProcessId, RefEntry, RelationKind,
+    SnapshotSurface, WindowInfo, WindowState,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -35,9 +35,10 @@ struct EnumerationFaults {
 
 /// What each node reads, and whether the walk's owning window is minimized.
 #[derive(Default)]
-struct NodeReads {
+pub(crate) struct NodeReads {
     by_node: HashMap<i32, Vec<(TreeProperty, PropertyOutcome)>>,
     owner_minimized: bool,
+    pub(crate) relations: HashMap<i32, Vec<(RelationKind, i32)>>,
 }
 
 /// An in-memory enumerator that answers on the same trait the live UI
@@ -51,7 +52,7 @@ pub(crate) struct FakeTree {
     unkeyed: HashSet<i32>,
     wrappers: HashSet<i32>,
     faults: EnumerationFaults,
-    reads: NodeReads,
+    pub(crate) reads: NodeReads,
 }
 
 impl FakeTree {
@@ -199,6 +200,22 @@ impl TreeSource for FakeTree {
 
     fn is_web_wrapper(&self, node: &i32, _properties: &ElementProperties) -> bool {
         self.wrappers.contains(node)
+    }
+
+    fn relations(
+        &self,
+        node: &i32,
+        _evidence: &LocatorEvidence,
+        _policy: agent_desktop_core::RelationReadPolicy,
+        _deadline: Deadline,
+    ) -> Vec<(RelationKind, NodeKey)> {
+        self.reads
+            .relations
+            .get(node)
+            .into_iter()
+            .flatten()
+            .map(|(kind, target)| (*kind, self.identity(target)))
+            .collect()
     }
 }
 

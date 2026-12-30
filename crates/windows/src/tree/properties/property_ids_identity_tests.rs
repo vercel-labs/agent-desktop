@@ -13,6 +13,8 @@ pub(super) const ALL_PROPERTIES: &[TreeProperty] = &[
     TreeProperty::HelpText,
     TreeProperty::FullDescription,
     TreeProperty::LabeledBy,
+    TreeProperty::DescribedBy,
+    TreeProperty::ControllerFor,
     TreeProperty::Value,
     TreeProperty::RangeValue,
     TreeProperty::LegacyValue,

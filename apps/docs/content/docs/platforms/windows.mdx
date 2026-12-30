@@ -116,3 +116,7 @@ Chromium 138 and later exposes a full UIA tree with no flag, but the first read 
 </table>
 
 More cases are in `agent-desktop skills get windows`.
+
+## Relations
+
+Snapshots include `DescribedBy` and `ControllerFor` in the UIA cache request, so cached walks resolve `described_by` and `controls` without extra cross-process calls. On uncached client-side proxy providers, relation reads run only for interactive controls unless `--relations` is passed.

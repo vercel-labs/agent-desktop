@@ -1,6 +1,7 @@
 use agent_desktop_core::{
     AdapterError, Deadline, ErrorCode, LocatorEvidence, LocatorField, LocatorStats,
-    ObservationRequest, ObservationRoot, ObservationSource, ObservedTree, SnapshotSurface,
+    ObservationRequest, ObservationRoot, ObservationSource, ObservedTree, RelationKind,
+    RelationReadPolicy, SnapshotSurface,
 };
 use serde_json::json;
 
@@ -30,6 +31,7 @@ pub struct WalkBudget {
     pub max_logical_depth: u8,
     pub max_siblings: usize,
     pub deadline: Deadline,
+    pub relations: RelationReadPolicy,
 }
 
 impl WalkBudget {
@@ -39,6 +41,7 @@ impl WalkBudget {
             max_logical_depth,
             max_siblings: DEFAULT_MAX_SIBLINGS,
             deadline,
+            relations: RelationReadPolicy::None,
         }
     }
 
@@ -49,6 +52,11 @@ impl WalkBudget {
 
     pub fn with_max_siblings(mut self, max_siblings: usize) -> Self {
         self.max_siblings = max_siblings;
+        self
+    }
+
+    pub fn with_relations(mut self, relations: RelationReadPolicy) -> Self {
+        self.relations = relations;
         self
     }
 }
@@ -124,6 +132,17 @@ pub trait TreeSource {
         node: &Self::Node,
         properties: &crate::tree::properties::ElementProperties,
     ) -> bool;
+
+    /// Reads cross-node relation targets (`DescribedBy`, `ControllerFor`) for `node`.
+    fn relations(
+        &self,
+        _node: &Self::Node,
+        _evidence: &LocatorEvidence,
+        _policy: RelationReadPolicy,
+        _deadline: Deadline,
+    ) -> Vec<(RelationKind, NodeKey)> {
+        Vec::new()
+    }
 }
 
 /// One completed walk.

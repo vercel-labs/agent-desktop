@@ -20,6 +20,8 @@ pub enum TreeProperty {
     HelpText,
     FullDescription,
     LabeledBy,
+    DescribedBy,
+    ControllerFor,
     Value,
     RangeValue,
     LegacyValue,
@@ -191,6 +193,11 @@ impl TreeProperty {
         TreeProperty::AriaRole,
     ];
 
+    /// Element-valued relation properties appended to the walk cache request only
+    /// when `RelationReadPolicy` enables relation reads.
+    pub const RELATION_SET: [TreeProperty; 2] =
+        [TreeProperty::DescribedBy, TreeProperty::ControllerFor];
+
     pub fn is_value_bearing(self) -> bool {
         Self::VALUE_BEARING.contains(&self)
     }
@@ -217,6 +224,8 @@ impl TreeProperty {
             TreeProperty::AutomationId
             | TreeProperty::ClassName
             | TreeProperty::LabeledBy
+            | TreeProperty::DescribedBy
+            | TreeProperty::ControllerFor
             | TreeProperty::RangeValue
             | TreeProperty::BoundingRectangle
             | TreeProperty::IsPassword
@@ -272,7 +281,10 @@ impl TreeProperty {
     /// is resolved by the consumer that knows what to do with an element,
     /// never through `ElementProperties`.
     pub fn is_element_valued(self) -> bool {
-        matches!(self, TreeProperty::LabeledBy)
+        matches!(
+            self,
+            TreeProperty::LabeledBy | TreeProperty::DescribedBy | TreeProperty::ControllerFor
+        )
     }
 
     /// The availability property that must report `true` before this
@@ -312,6 +324,8 @@ impl TreeProperty {
             Self::HelpText => "HelpText",
             Self::FullDescription => "FullDescription",
             Self::LabeledBy => "LabeledBy",
+            Self::DescribedBy => "DescribedBy",
+            Self::ControllerFor => "ControllerFor",
             Self::Value => "Value",
             Self::RangeValue => "RangeValue",
             Self::LegacyValue => "LegacyIAccessibleValue",
