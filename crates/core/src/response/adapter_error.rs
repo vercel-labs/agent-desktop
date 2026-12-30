@@ -128,14 +128,13 @@ impl AdapterError {
             .with_disposition(DeliverySemantics::not_delivered())
     }
 
-    /// `AMBIGUOUS_TARGET` for `launch`, which cannot pick an instance.
+    /// `AMBIGUOUS_TARGET` for `launch`, which selects a running instance when given `--pid` or `--process-instance`.
     pub fn ambiguous_process_target(message: impl Into<String>, pids: &[crate::ProcessId]) -> Self {
         let numeric: Vec<u32> = pids.iter().map(|pid| pid.get()).collect();
         let suggestion = format!(
-            "{} running instances match (pids {numeric:?}); launch takes no instance \
-             selector and --no-attach fails on a running app. Run list-windows, then act on \
-             one instance with `snapshot`, `press`, `focus-window` or `close-app` and its \
-             --window-id",
+            "{} running instances match (pids {numeric:?}); re-run with --pid <pid> or \
+             --process-instance <token> to attach to one instance, or run list-windows and \
+             act on one with --window-id",
             pids.len()
         );
         let details = serde_json::json!({ "candidate_pids": pids });

@@ -12,11 +12,9 @@ use agent_desktop_core::{
 
 use self::launch_attach::{Decision, decide_plan};
 use self::launch_observe::{POLL_INTERVAL, Spawned, find_owner, pids_of, running_of};
-use self::launch_spawn::{ATTACH_READ_GRACE, is_window_unreadable};
-use self::launch_spawn::{FocusAnswer, conclude};
+use self::launch_spawn::{ATTACH_READ_GRACE, FocusAnswer, conclude, is_window_unreadable};
 use self::launch_spawn::{before_spawn, spawn, validate};
-use self::launch_target::Search;
-use self::launch_target::{Plan, resolve};
+use self::launch_target::{Plan, Search, resolve};
 use super::SharedBus;
 use crate::system::app::app_alias::current_index;
 use crate::system::focus::focus_window::focus_window;
@@ -187,11 +185,7 @@ impl Launch<'_> {
             if waits {
                 exited_early(owner, liveness(owner.pid, &owner.instance))?;
             }
-            let until = if unproven.is_some() {
-                unreadable_end
-            } else {
-                limit
-            };
+            let until = unproven.as_ref().map_or(limit, |_| unreadable_end);
             if until.is_expired() || (unproven.is_none() && !waits) {
                 return unproven.map_or(Ok(None), |error| Err(unproven_at_deadline(error, waits)));
             }
@@ -243,7 +237,8 @@ impl Launch<'_> {
             Ok(Some(window)) => {
                 Ok(self.conclude_with(owner, Some(window), LaunchArrival::Attached))
             }
-            Ok(None) => self.start(plan, running),
+            Ok(None) if !self.options.has_instance_selector() => self.start(plan, running),
+            Ok(None) => Ok(self.conclude_with(owner, None, LaunchArrival::Attached)),
             Err(error) if is_window_unreadable(&error) => Ok(self.attached_unread(owner, &error)),
             Err(error) => Err(error),
         }
@@ -343,10 +338,12 @@ pub(crate) fn launch_app(
 ) -> Result<LaunchResult, AdapterError> {
     validate(options)?;
     let deadline = bounded(lease.deadline(), options.timeout_ms);
-    let search = Search::from_env();
-    let plan = resolve(id, &options.args, &search, &current_index())?;
+    let plan = resolve(id, &options.args, &Search::from_env(), &current_index())?;
     let registry = crate::system::registry::read_processes(bus, deadline).map_err(before_spawn)?;
     let running = running_of(&registry).map_err(before_spawn)?;
+    let running = options.select_instances(id, running, |app| {
+        (ProcessId::new(app.pid), Some(app.instance.as_str()))
+    })?;
     let mut launch = Launch {
         bus,
         id,
@@ -369,6 +366,9 @@ pub(crate) fn launch_app(
             &pids_of(&pids),
         )),
         Decision::Attach(owner) => launch.attach(&owner, &plan, &running),
+        Decision::Forward | Decision::Spawn if options.has_instance_selector() => {
+            Err(options.unmatched_instance_error(id))
+        }
         Decision::Forward | Decision::Spawn => launch.start(&plan, &running),
     }
 }

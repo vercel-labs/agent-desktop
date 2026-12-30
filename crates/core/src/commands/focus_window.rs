@@ -7,6 +7,8 @@ pub struct FocusWindowArgs {
     pub window_id: Option<String>,
     pub app: Option<String>,
     pub title: Option<String>,
+    pub pid: Option<u32>,
+    pub process_instance: Option<String>,
 }
 
 pub fn execute(
@@ -15,30 +17,59 @@ pub fn execute(
     policy: crate::InteractionPolicy,
 ) -> Result<Value, AppError> {
     policy.require(crate::Effect::FocusSteal, "focus-window")?;
+    if args
+        .process_instance
+        .as_deref()
+        .is_some_and(|instance| instance.is_empty())
+    {
+        return Err(AppError::invalid_input(
+            "--process-instance must not be empty",
+        ));
+    }
+    if args.window_id.is_none()
+        && args.app.is_none()
+        && args.title.is_none()
+        && args.pid.is_none()
+        && args.process_instance.is_none()
+    {
+        return Err(AppError::invalid_input(
+            "Provide --window-id, --app, --title, --pid, or --process-instance to identify the window",
+        ));
+    }
     let deadline = crate::Deadline::standard()?;
     let filter = WindowFilter {
         focused_only: false,
         app: args.app.clone(),
     };
-    let windows = adapter.list_windows(&filter, deadline)?;
+    let mut candidates = adapter.list_windows(&filter, deadline)?;
 
-    let candidates = if let Some(id) = &args.window_id {
-        windows
-            .into_iter()
-            .filter(|window| &window.id == id)
-            .collect()
-    } else if let Some(title) = &args.title {
-        windows
-            .into_iter()
-            .filter(|window| window.title.contains(title.as_str()))
-            .collect()
-    } else if args.app.is_some() {
-        windows
-    } else {
-        return Err(AppError::invalid_input(
-            "Provide --window-id, --app, or --title to identify the window",
-        ));
-    };
+    if let Some(id) = &args.window_id {
+        candidates.retain(|window| &window.id == id);
+    }
+    if let Some(title) = &args.title {
+        candidates.retain(|window| window.title.contains(title.as_str()));
+    }
+    if let Some(pid) = args.pid {
+        candidates.retain(|window| window.pid.get() == pid);
+    }
+    if let Some(instance) = &args.process_instance {
+        let incomplete_count = candidates
+            .iter()
+            .filter(|window| window.process_instance.as_deref().is_none_or(str::is_empty))
+            .count();
+        if incomplete_count > 0 {
+            return Err(crate::AdapterError::new(
+                crate::ErrorCode::ActionNotSupported,
+                "Window inventory has incomplete process identity",
+            )
+            .with_details(json!({
+                "candidate_count": candidates.len(),
+                "incomplete_identity_count": incomplete_count,
+            }))
+            .into());
+        }
+        candidates.retain(|window| window.process_instance.as_deref() == Some(instance.as_str()));
+    }
     let window = crate::system::window_lookup::select_window(
         candidates,
         crate::AdapterError::new(crate::ErrorCode::WindowNotFound, "No matching window found")
@@ -67,3 +98,7 @@ pub fn execute(
 #[cfg(test)]
 #[path = "focus_window_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "focus_window_identity_tests.rs"]
+mod identity_tests;

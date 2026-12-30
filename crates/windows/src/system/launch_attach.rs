@@ -55,6 +55,29 @@ pub(super) fn prepare(
             exact_matches.push((row, identity, process));
         }
     }
+    if options.has_instance_selector() {
+        exact_matches.retain(|(row, identity, _)| {
+            options.matches_instance(row.pid, Some(&identity.token()))
+        });
+        return match exact_matches.len() {
+            0 => Err(unmatched_instance_error(id, options)),
+            1 => Ok((
+                executable,
+                Some(attach_match(
+                    id,
+                    options,
+                    deadline,
+                    lease,
+                    exact_matches.swap_remove(0),
+                )?),
+            )),
+            _ => {
+                let pids: Vec<ProcessId> =
+                    exact_matches.iter().map(|(row, _, _)| row.pid).collect();
+                Err(super::ambiguous_apps(&pids))
+            }
+        };
+    }
     let owns_window: Vec<bool> = exact_matches
         .iter()
         .map(|(row, _, _)| {
@@ -75,41 +98,70 @@ pub(super) fn prepare(
         }
         AttachPlan::Spawn => {}
         AttachPlan::Attach(index) => {
-            let (row, identity, _process) = exact_matches.swap_remove(index);
-            let token = identity.token();
-            let target = super::launch_watch::Target {
-                pid: row.pid,
-                process_instance: &token,
-                started_ms: identity.started_unix_ms(),
-                resident: None,
-            };
-            let sighting = super::observe_window(&target, options, deadline)?;
-            let window = sighting.seen.map(|seen| seen.window);
-            let activation = options
-                .activate
-                .then(|| {
-                    window.as_ref().map(|window| {
-                        crate::system::window::window_activate::focus_window(window, lease)
-                    })
-                })
-                .flatten();
-            let mut result = super::launch_result(super::Reported {
-                id,
-                pid: row.pid,
-                process_instance: token,
-                window,
-                arrival: LaunchArrival::Attached,
-                suggestion: None,
-            });
-            if let Some(answer) = activation {
-                let (facts, note) = activation_outcome(LaunchArrival::Attached.facts(), answer);
-                result.disposition = facts.disposition();
-                result.guidance.suggestion = note;
-            }
-            return Ok((executable, Some(result)));
+            let matched = exact_matches.swap_remove(index);
+            return Ok((
+                executable,
+                Some(attach_match(id, options, deadline, lease, matched)?),
+            ));
         }
     }
     Ok((executable, None))
+}
+
+fn attach_match(
+    id: &str,
+    options: &LaunchOptions,
+    deadline: Deadline,
+    lease: &InteractionLease,
+    matched: (ProcessRow, process_identity::ProcessIdentity, ProcessPin),
+) -> Result<LaunchResult, AdapterError> {
+    let (row, identity, _process) = matched;
+    let token = identity.token();
+    let target = super::launch_watch::Target {
+        pid: row.pid,
+        process_instance: &token,
+        started_ms: identity.started_unix_ms(),
+        resident: None,
+    };
+    let sighting = super::observe_window(&target, options, deadline)?;
+    let window = sighting.seen.map(|seen| seen.window);
+    Ok(attach_result(id, row.pid, token, window, options, lease))
+}
+
+pub(super) fn attach_result(
+    id: &str,
+    pid: ProcessId,
+    process_instance: String,
+    window: Option<agent_desktop_core::WindowInfo>,
+    options: &LaunchOptions,
+    lease: &InteractionLease,
+) -> LaunchResult {
+    let activation = options
+        .activate
+        .then(|| {
+            window
+                .as_ref()
+                .map(|window| crate::system::window::window_activate::focus_window(window, lease))
+        })
+        .flatten();
+    let mut result = super::launch_result(super::Reported {
+        id,
+        pid,
+        process_instance,
+        window,
+        arrival: LaunchArrival::Attached,
+        suggestion: None,
+    });
+    if let Some(answer) = activation {
+        let (facts, note) = activation_outcome(LaunchArrival::Attached.facts(), answer);
+        result.disposition = facts.disposition();
+        result.guidance.suggestion = note;
+    }
+    result
+}
+
+pub(super) fn unmatched_instance_error(id: &str, options: &LaunchOptions) -> AdapterError {
+    options.unmatched_instance_error(id)
 }
 
 /// What a packaged launch does about instances of the id that already run.

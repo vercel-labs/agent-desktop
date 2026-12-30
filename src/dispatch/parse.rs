@@ -126,6 +126,8 @@ pub(crate) fn build_launch_options(
         attach_if_running: !launch.no_attach,
         activate: launch.activate,
         cdp_port: launch.cdp,
+        pid: launch.pid.map(agent_desktop_core::ProcessId::new),
+        process_instance: launch.process_instance.clone(),
     })
 }
 

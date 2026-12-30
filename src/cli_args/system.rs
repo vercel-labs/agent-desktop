@@ -94,6 +94,10 @@ pub(crate) struct LaunchArgs {
     )]
     #[serde(default)]
     pub cdp: Option<u16>,
+    #[arg(long, help = "Running process ID to attach to")]
+    pub pid: Option<u32>,
+    #[arg(long, help = "Process instance token to attach to")]
+    pub process_instance: Option<String>,
 }
 
 #[derive(Parser, Debug, Deserialize)]
@@ -152,6 +156,10 @@ pub(crate) struct FocusWindowArgs {
     pub app: Option<String>,
     #[arg(long, help = "Window title (partial match accepted)")]
     pub title: Option<String>,
+    #[arg(long, help = "Process ID from list-windows or list-apps")]
+    pub pid: Option<u32>,
+    #[arg(long, help = "Process instance token from list-windows or list-apps")]
+    pub process_instance: Option<String>,
 }
 
 #[derive(Parser, Debug, Deserialize)]
@@ -375,22 +383,9 @@ pub(crate) struct OpenSystemSurfaceArgs {
     pub surface: Surface,
 }
 
-#[derive(Parser, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PermissionsArgs {
-    #[arg(
-        long,
-        help = "Request missing permissions in the bounded isolated helper"
-    )]
-    #[serde(default)]
-    pub request: bool,
-    #[arg(
-        long,
-        help = "Open System Settings with an on-screen guide for granting the missing permissions (macOS)"
-    )]
-    #[serde(default)]
-    pub guide: bool,
-}
+#[path = "system_permissions.rs"]
+mod system_permissions;
+pub(crate) use system_permissions::PermissionsArgs;
 
 #[cfg(test)]
 #[path = "system_tests.rs"]

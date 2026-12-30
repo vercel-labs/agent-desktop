@@ -30,6 +30,7 @@ pub fn execute(
         policy.require(crate::Effect::FocusSteal, "launch --activate")?;
     }
     crate::wait_timeout_duration(options.timeout_ms)?;
+    options.validate_instance_selector()?;
     let deadline = if options.timeout_ms == 0 {
         crate::Deadline::standard()?
     } else {
