@@ -57,6 +57,10 @@ symlink resolves to the file macOS records the grant against). Automation may re
   crashes Chromium); if a web tab ignores that press, report it and use `click --headed` only when the user asked.
 - Chromium accessibility is enabled by the adapter when needed. A sparse or incomplete read still needs another
   observation, not an assumption of absence.
+- A native HTML `<select>` in a Chromium page reads as a `combobox` with one unnamed `menuitem` child and no value.
+  Headless `select` and `set-value` return `ACTION_FAILED` and change nothing, `type` returns `ACTION_NOT_SUPPORTED`,
+  and `click` and `expand` return `POLICY_DENIED`. Report the limit and let the user pick the option. A browser
+  scripting interface the user has enabled can set the value and send a `change` event without taking focus.
 - A table cell carries its grid address in `native_id` (kind `grid_cell`, for example `B7`), or its own identifier when
   it has one; the address finds it either way. Get one cell with `find --role cell --native-id B7 --root '<table ref>'`.
   A cell that spans several rows or columns has no address.
@@ -77,6 +81,7 @@ Read the disposition before applying a fix. Match both the code and message.
 | Code and message pattern | Cause and fix |
 | --- | --- |
 | `PERM_DENIED`: Accessibility or Screen Recording permission | The launching app lacks the relevant grant. Ask the user to grant it, then check `permissions` in a new CLI call. |
+| `PERM_DENIED`: Accessibility permission, while System Settings shows the launching app as allowed | The launching app was updated on disk while it was running, so the running process no longer matches the grant. `list-windows` still answers. Compare the app bundle's modification time with `ps -o lstart= -p <pid>` for the running app. Ask the user to quit and reopen the launching app; removing and adding the entry does not help. |
 | `POLICY_DENIED`: interaction policy, menu, dialog, or physical route | The operation cannot run headless. Stop and tell the user which operation needs headed mode; do not add `--headed`. |
 | `ACTION_NOT_SUPPORTED`: `The field shows a file's name` | A value write cannot prove a rename. Use the app's exposed rename operation or an authorized file-system operation, then verify the file itself. |
 | `STALE_REF`: `Element not found` (`resolution_complete_absence`) | The adapter could not land the ref. Take a fresh snapshot in the same session; do not infer delivery from the missing target. |
