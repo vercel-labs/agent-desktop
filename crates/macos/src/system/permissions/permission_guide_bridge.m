@@ -74,6 +74,7 @@ static NSScreen *ADGuideScreenFor(NSRect frame) {
 
 @interface ADGuideIcon : NSImageView <NSDraggingSource>
 @property(nonatomic, copy) NSURL *fileURL;
+@property(nonatomic) BOOL dragEnabled;
 @property(nonatomic, copy) void (^onDrop)(void);
 @end
 
@@ -83,7 +84,9 @@ static NSScreen *ADGuideScreenFor(NSRect frame) {
 }
 
 - (void)resetCursorRects {
-    [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor];
+    if (self.dragEnabled) {
+        [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor];
+    }
 }
 
 - (NSDragOperation)draggingSession:(NSDraggingSession *)__unused session
@@ -92,7 +95,7 @@ static NSScreen *ADGuideScreenFor(NSRect frame) {
 }
 
 - (void)mouseDown:(NSEvent *)event {
-    if (self.fileURL == nil) {
+    if (!self.dragEnabled || self.fileURL == nil) {
         return;
     }
     NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:self.fileURL];
@@ -127,31 +130,40 @@ static NSColor *ADGuideGray(CGFloat white) {
 }
 
 @interface ADGuideButton : NSButton
+@property(nonatomic) BOOL primary;
+- (instancetype)initWithTitle:(NSString *)title width:(CGFloat)width primary:(BOOL)primary target:(id)target action:(SEL)action;
+- (void)setLabelText:(NSString *)title;
 @end
 
 @implementation ADGuideButton
-- (instancetype)initWithTitle:(NSString *)title target:(id)target action:(SEL)action {
+- (instancetype)initWithTitle:(NSString *)title width:(CGFloat)width primary:(BOOL)primary target:(id)target action:(SEL)action {
     self = [super initWithFrame:NSZeroRect];
     if (self == nil) {
         return nil;
     }
+    _primary = primary;
     self.target = target;
     self.action = action;
     self.bordered = NO;
     self.wantsLayer = YES;
-    self.layer.backgroundColor = NSColor.blackColor.CGColor;
-    self.layer.borderColor = ADGuideGray(0.45).CGColor;
+    self.layer.backgroundColor = primary ? ADGuideGray(0.95).CGColor : NSColor.blackColor.CGColor;
+    self.layer.borderColor = primary ? ADGuideGray(0.95).CGColor : ADGuideGray(0.45).CGColor;
     self.layer.borderWidth = 1;
     self.layer.cornerRadius = 8;
+    [self setLabelText:title];
+    [self.widthAnchor constraintEqualToConstant:width].active = YES;
+    [self.heightAnchor constraintEqualToConstant:34].active = YES;
+    return self;
+}
+
+- (void)setLabelText:(NSString *)title {
+    self.accessibilityTitle = title;
     self.attributedTitle = [[NSAttributedString alloc]
         initWithString:title
             attributes:@{
-                NSForegroundColorAttributeName : NSColor.whiteColor,
-                NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold],
+                NSForegroundColorAttributeName : self.primary ? NSColor.blackColor : NSColor.whiteColor,
+                NSFontAttributeName : [NSFont systemFontOfSize:12.5 weight:NSFontWeightSemibold],
             }];
-    [self.widthAnchor constraintEqualToConstant:104].active = YES;
-    [self.heightAnchor constraintEqualToConstant:34].active = YES;
-    return self;
 }
 
 - (BOOL)acceptsFirstMouse:(NSEvent *)__unused event {
@@ -256,6 +268,7 @@ static NSColor *ADGuideGray(CGFloat white) {
 @interface ADGuide : NSObject
 @property(nonatomic, strong) NSPanel *panel;
 @property(nonatomic, strong) NSView *card;
+@property(nonatomic, strong) NSView *tile;
 @property(nonatomic, strong) NSWindow *stage;
 @property(nonatomic, strong) CALayer *carrier;
 @property(nonatomic, strong) NSTextField *stepLabel;
@@ -263,8 +276,11 @@ static NSColor *ADGuideGray(CGFloat white) {
 @property(nonatomic, strong) NSTextField *bodyLabel;
 @property(nonatomic, strong) NSTextField *reasonLabel;
 @property(nonatomic, strong) NSTextField *captionLabel;
+@property(nonatomic, strong) NSStackView *pickerActions;
+@property(nonatomic, strong) ADGuideButton *pathButton;
 @property(nonatomic, strong) ADGuideIcon *icon;
 @property(nonatomic, strong) NSImage *hostImage;
+@property(nonatomic, copy) NSString *hostPath;
 @property(nonatomic, copy) NSString *hostName;
 @property(nonatomic, strong) NSDate *deadline;
 @property(nonatomic, strong) NSDate *droppedAt;
@@ -277,6 +293,7 @@ static NSColor *ADGuideGray(CGFloat white) {
 @property(nonatomic) uint8_t current;
 @property(nonatomic) int total;
 @property(nonatomic) int completed;
+@property(nonatomic) NSUInteger copiedTag;
 @property(nonatomic) BOOL scoped;
 @property(nonatomic) BOOL advancing;
 @property(nonatomic) BOOL probing;
@@ -301,10 +318,16 @@ static NSColor *ADGuideGray(CGFloat white) {
     _remaining = steps;
     _total = ((steps & ADGuideAccessibility) ? 1 : 0) + ((steps & ADGuideScreenRecording) ? 1 : 0);
     _deadline = [NSDate dateWithTimeIntervalSinceNow:ADGuideLifetime];
+    _hostPath = [hostPath copy];
     _hostImage = [NSWorkspace.sharedWorkspace iconForFile:hostPath];
-    _hostName = [[NSFileManager.defaultManager displayNameAtPath:hostPath] stringByDeletingPathExtension];
+    NSString *display = [NSFileManager.defaultManager displayNameAtPath:hostPath];
+    _hostName = [display.pathExtension.lowercaseString isEqualToString:@"app"]
+        ? display.stringByDeletingPathExtension
+        : display;
     [self buildPanel:[NSURL fileURLWithPath:hostPath]];
-    [self buildStage];
+    if (!self.usesPickerFlow) {
+        [self buildStage];
+    }
     return self;
 }
 
@@ -333,6 +356,7 @@ static NSColor *ADGuideGray(CGFloat white) {
     self.titleLabel.textColor = NSColor.whiteColor;
     self.icon = [[ADGuideIcon alloc] init];
     self.icon.fileURL = hostURL;
+    self.icon.dragEnabled = !self.usesPickerFlow;
     self.icon.image = self.hostImage;
     self.icon.imageScaling = NSImageScaleProportionallyUpOrDown;
     [self.icon.widthAnchor constraintEqualToConstant:ADGuideIconSize].active = YES;
@@ -341,7 +365,8 @@ static NSColor *ADGuideGray(CGFloat white) {
     self.icon.onDrop = ^{
         [weakSelf showDropped];
     };
-    self.captionLabel = [NSTextField labelWithString:[NSString stringWithFormat:@"Drag %@", self.hostName]];
+    NSString *caption = self.usesPickerFlow ? self.hostName : [NSString stringWithFormat:@"Drag %@", self.hostName];
+    self.captionLabel = [NSTextField labelWithString:caption];
     self.captionLabel.font = [NSFont monospacedSystemFontOfSize:10.5 weight:NSFontWeightRegular];
     self.captionLabel.textColor = ADGuideGray(0.56);
     self.bodyLabel = [NSTextField wrappingLabelWithString:@""];
@@ -354,10 +379,17 @@ static NSColor *ADGuideGray(CGFloat white) {
     self.reasonLabel.preferredMaxLayoutWidth = ADGuideWidth - 56;
     self.reasonLabel.textColor = ADGuideGray(0.56);
     self.reasonLabel.font = [NSFont systemFontOfSize:11.5 weight:NSFontWeightRegular];
-    NSButton *close = [[ADGuideButton alloc] initWithTitle:@"Not Now" target:self action:@selector(finish)];
-    NSView *tile = [self tileFor:self.icon];
+    self.pathButton = [[ADGuideButton alloc] initWithTitle:@"Copy Path" width:132 primary:YES target:self action:@selector(writeHostPathToPasteboard)];
+    NSButton *openSettings = [[ADGuideButton alloc] initWithTitle:@"Open Settings" width:132 primary:NO target:self action:@selector(reopenSettings)];
+    self.pickerActions = [NSStackView stackViewWithViews:@[ self.pathButton, openSettings ]];
+    self.pickerActions.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    self.pickerActions.spacing = 10;
+    self.pickerActions.hidden = !self.usesPickerFlow;
+    NSButton *close = [[ADGuideButton alloc] initWithTitle:@"Not Now" width:104 primary:NO target:self action:@selector(finish)];
+    self.tile = [self tileFor:self.icon];
     NSStackView *stack = [NSStackView stackViewWithViews:@[
-        tile, self.captionLabel, self.stepLabel, self.titleLabel, self.bodyLabel, self.reasonLabel, close
+        self.tile, self.captionLabel, self.stepLabel, self.titleLabel, self.bodyLabel, self.reasonLabel,
+        self.pickerActions, close
     ]];
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeCenterX;
@@ -367,7 +399,8 @@ static NSColor *ADGuideGray(CGFloat white) {
     [stack setCustomSpacing:6 afterView:self.stepLabel];
     [stack setCustomSpacing:10 afterView:self.titleLabel];
     [stack setCustomSpacing:6 afterView:self.bodyLabel];
-    [stack setCustomSpacing:30 afterView:self.reasonLabel];
+    [stack setCustomSpacing:22 afterView:self.reasonLabel];
+    [stack setCustomSpacing:12 afterView:self.pickerActions];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     [self.card addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
@@ -455,7 +488,7 @@ static NSColor *ADGuideGray(CGFloat white) {
                                                     object:self.panel
                                                      queue:nil
                                                 usingBlock:^(NSNotification *__unused note) {
-                                                  if (!NSIsEmptyRect(self.lastSettings)) {
+                                                  if (!self.usesPickerFlow && !NSIsEmptyRect(self.lastSettings)) {
                                                       [self animateInto:self.lastSettings];
                                                   }
                                                 }];
@@ -513,23 +546,85 @@ static NSColor *ADGuideGray(CGFloat white) {
     self.initialAccessibility = ADGuideProbeDenied;
     self.stepLabel.stringValue =
         [NSString stringWithFormat:@"STEP %d OF %d", self.completed + 1, self.total];
-    self.titleLabel.stringValue = accessibility ? [self accessibilityTitle] : @"Allow Screen Recording";
-    self.reasonLabel.stringValue = accessibility ? @"agent-desktop needs this to see and use your apps."
-                                                 : @"agent-desktop needs this to take screenshots of your apps.";
-    self.reasonLabel.hidden = NO;
-    [self showInstructions];
+    if (self.scoped) {
+        [self showScopedWarning];
+    } else {
+        [self showInstructions];
+    }
     [self openCurrentStepPane:!self.scoped];
     self.advancing = NO;
 }
 
 - (void)showInstructions {
-    self.bodyLabel.stringValue = [NSString stringWithFormat:@"Drag %@ into the list.", self.hostName];
+    BOOL accessibility = self.current == ADGuideAccessibility;
+    self.scoped = NO;
+    self.tile.layer.borderColor = ADGuideGray(0.85).CGColor;
+    self.titleLabel.stringValue = accessibility ? [self accessibilityTitle] : @"Allow Screen Recording";
+    if (self.usesPickerFlow) {
+        self.bodyLabel.stringValue = accessibility
+            ? [NSString stringWithFormat:@"Click + below the list, pick %@ under Recently Requested, and choose Override System Protections.", self.hostName]
+            : [NSString stringWithFormat:@"Turn on %@ under Screen & System Audio Recording, or click the top + button to add it.", self.hostName];
+        self.reasonLabel.stringValue = accessibility
+            ? @"Not listed? Pick Choose App…, press ⌘⇧G, and paste the path."
+            : @"Click Copy Path, press ⌘⇧G in the file picker, and paste.";
+    } else {
+        self.bodyLabel.stringValue = [NSString stringWithFormat:@"Drag %@ into the list.", self.hostName];
+        self.reasonLabel.stringValue = accessibility
+            ? @"agent-desktop needs this to see and use your apps."
+            : @"agent-desktop needs this to take screenshots of your apps.";
+    }
     self.icon.image = self.hostImage;
     self.icon.contentTintColor = nil;
     self.captionLabel.hidden = NO;
+    self.reasonLabel.hidden = NO;
+    self.pickerActions.hidden = !self.usesPickerFlow;
     self.droppedAt = nil;
     self.lastSettings = NSZeroRect;
     [self resizePanel];
+}
+
+- (void)showScopedWarning {
+    self.scoped = YES;
+    [self.stage orderOut:nil];
+    self.tile.layer.borderColor = NSColor.systemOrangeColor.CGColor;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunguarded-availability-new"
+    if ([NSImage respondsToSelector:@selector(imageWithSystemSymbolName:accessibilityDescription:)]) {
+        NSImage *warn = [NSImage imageWithSystemSymbolName:@"exclamationmark.triangle.fill"
+                                  accessibilityDescription:@"Limited access"];
+        NSImageSymbolConfiguration *config =
+            [NSImageSymbolConfiguration configurationWithPointSize:42 weight:NSFontWeightRegular];
+        self.icon.image = [warn imageWithSymbolConfiguration:config];
+        self.icon.contentTintColor = NSColor.systemOrangeColor;
+    }
+#pragma clang diagnostic pop
+    self.captionLabel.hidden = NO;
+    self.reasonLabel.hidden = NO;
+    self.pickerActions.hidden = !self.usesPickerFlow;
+    self.titleLabel.stringValue = @"Full Access Required";
+    self.bodyLabel.stringValue = [NSString
+        stringWithFormat:@"%@ is limited to selected apps. Click ⓘ next to it and turn on Control Your Entire Mac and All Apps.",
+                         self.hostName];
+    self.reasonLabel.stringValue =
+        @"Or remove it with − and add it again with Override System Protections.";
+    [self resizePanel];
+}
+
+- (void)writeHostPathToPasteboard {
+    NSPasteboard *pasteboard = NSPasteboard.generalPasteboard;
+    [pasteboard clearContents];
+    [pasteboard setString:self.hostPath forType:NSPasteboardTypeString];
+    NSUInteger tag = ++self.copiedTag;
+    [self.pathButton setLabelText:@"Copied"];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (self.copiedTag == tag) {
+            [self.pathButton setLabelText:@"Copy Path"];
+        }
+    });
+}
+
+- (void)reopenSettings {
+    [self openCurrentStepPane:YES];
 }
 
 - (void)retryStalledDrop {
@@ -539,10 +634,16 @@ static NSColor *ADGuideGray(CGFloat white) {
 }
 
 - (void)resizePanel {
+    [self.card layoutSubtreeIfNeeded];
     NSRect frame = self.panel.frame;
     NSSize size = self.card.fittingSize;
     frame.origin.y += frame.size.height - size.height;
     frame.size = size;
+    NSScreen *screen = ADGuideScreenFor(NSIsEmptyRect(self.lastSettings) ? frame : self.lastSettings);
+    if (screen != nil) {
+        NSRect area = screen.visibleFrame;
+        frame.origin.y = MAX(NSMinY(area), MIN(frame.origin.y, NSMaxY(area) - frame.size.height));
+    }
     [self.panel setFrame:frame display:YES];
 }
 
@@ -568,16 +669,18 @@ static NSColor *ADGuideGray(CGFloat white) {
             if (state == ADGuideProbeGranted) {
                 [self advance];
             } else if (state == ADGuideProbeScoped && step == ADGuideAccessibility) {
-                self.scoped = YES;
+                if (!self.scoped) {
+                    [self showScopedWarning];
+                }
             } else if (state == ADGuideProbeDenied && self.scoped && step == ADGuideAccessibility) {
-                self.scoped = NO;
+                [self showInstructions];
                 [self registerAccessibilityIfNeeded];
             } else if (self.usesPickerFlow && step == ADGuideAccessibility) {
                 if (self.lastRegisteredAt != nil &&
                     [self.lastRegisteredAt timeIntervalSinceNow] < -ADGuideRegisterRefresh) {
                     [self registerAccessibilityIfNeeded];
                 }
-            } else {
+            } else if (!self.usesPickerFlow) {
                 [self retryStalledDrop];
             }
         });
@@ -616,11 +719,14 @@ static NSColor *ADGuideGray(CGFloat white) {
     frame.origin.x = MAX(NSMinX(area), MIN(frame.origin.x, NSMaxX(area) - frame.size.width));
     frame.origin.y = MAX(NSMinY(area), NSMaxY(settings) - frame.size.height);
     [self.panel setFrame:frame display:YES];
-    [self animateInto:settings];
+    if (!self.usesPickerFlow) {
+        [self animateInto:settings];
+    }
 }
 
 - (void)animateInto:(NSRect)settings {
-    if (self.captionLabel.isHidden || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+    if (self.usesPickerFlow || self.stage == nil || self.captionLabel.isHidden ||
+        NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
         [self.stage orderOut:nil];
         return;
     }
@@ -668,6 +774,11 @@ static NSColor *ADGuideGray(CGFloat white) {
 - (void)showGranted {
     [self.stage orderOut:nil];
     self.captionLabel.hidden = YES;
+    self.reasonLabel.hidden = YES;
+    self.pickerActions.hidden = YES;
+    self.titleLabel.stringValue =
+        self.current == ADGuideAccessibility ? [self accessibilityTitle] : @"Allow Screen Recording";
+    self.tile.layer.borderColor = NSColor.systemGreenColor.CGColor;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"
     if ([NSImage respondsToSelector:@selector(imageWithSystemSymbolName:accessibilityDescription:)]) {
@@ -721,6 +832,7 @@ static NSColor *ADGuideGray(CGFloat white) {
 
 - (void)showDone {
     self.reasonLabel.hidden = YES;
+    self.pickerActions.hidden = YES;
     self.stepLabel.stringValue = @"";
     self.titleLabel.stringValue = @"You are all set";
     self.bodyLabel.stringValue = @"agent-desktop can now see and use your apps.";
