@@ -218,6 +218,7 @@ fn a_saved_popover_ref_is_observed_at_the_window_it_recorded() {
         Deadline::standard().unwrap(),
         None,
         true,
+        crate::RelationReadPolicy::None,
     )
     .expect("the recorded popover answers for its own ref while another popover is open");
 

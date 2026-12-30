@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{NodeDescriptor, NodeRelations, Rect};
+use crate::{NodeDescriptor, NodeRelations, Rect, RelationNodeId};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NodePresentation {
@@ -18,6 +18,8 @@ pub struct NodePresentation {
     pub ref_bounds: Option<Rect>,
     #[serde(default, skip_serializing_if = "is_empty_relations")]
     pub relations: Option<NodeRelations>,
+    #[serde(skip)]
+    pub(crate) relation_node: Option<RelationNodeId>,
     #[serde(flatten)]
     pub descriptors: NodeDescriptor,
 }

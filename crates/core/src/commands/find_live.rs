@@ -103,6 +103,7 @@ fn rooted_resolution(
             adapter,
             &entry,
             deadline,
+            crate::RelationReadPolicy::None,
             |_, handle| {
                 let root = ObservationRoot::Element {
                     handle,
