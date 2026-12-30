@@ -2,8 +2,6 @@ use agent_desktop_core::{
     AdapterError, Deadline, PermissionReport, PermissionScope, PermissionState,
 };
 
-const ACCESSIBILITY_SUGGESTION: &str = "Run agent-desktop permissions --guide. It opens System Settings > Privacy & Security > Accessibility (Device Control and Data Access on macOS 27 and later) with a guide that shows which app to drag into the list: the app that launches agent-desktop, such as Terminal, iTerm, or Codex. If macOS lists the built binary separately, add that binary too.";
-const SCREEN_RECORDING_SUGGESTION: &str = "Run agent-desktop permissions --guide. It opens System Settings > Privacy & Security > Screen Recording with a guide that shows which app to drag into the list: the app that launches agent-desktop, such as Terminal, iTerm, or Codex. If macOS lists the built binary separately, add that binary too.";
 pub(crate) const AUTOMATION_SUGGESTION: &str = "Open System Settings > Privacy & Security > Automation and allow the app that launches agent-desktop, such as Terminal, iTerm, or Codex, to control System Events. If macOS lists the built binary separately, add that binary too.";
 
 #[cfg(target_os = "macos")]
@@ -187,6 +185,14 @@ pub(crate) fn preflight_screen_recording() -> bool {
     imp::screen_recording_granted()
 }
 
+pub(crate) fn accessibility_suggestion() -> &'static str {
+    accessibility_trust::current_flow().accessibility_denied_suggestion()
+}
+
+pub(crate) fn screen_recording_suggestion() -> &'static str {
+    accessibility_trust::current_flow().screen_recording_denied_suggestion()
+}
+
 fn permission_state(granted: bool, suggestion: &'static str) -> PermissionState {
     if granted {
         PermissionState::Granted
@@ -198,11 +204,14 @@ fn permission_state(granted: bool, suggestion: &'static str) -> PermissionState 
 }
 
 fn accessibility_report_state() -> PermissionState {
-    permission_state(imp::is_trusted(), ACCESSIBILITY_SUGGESTION)
+    permission_state(imp::is_trusted(), accessibility_suggestion())
 }
 
 fn screen_recording_report_state() -> PermissionState {
-    permission_state(imp::screen_recording_granted(), SCREEN_RECORDING_SUGGESTION)
+    permission_state(
+        imp::screen_recording_granted(),
+        screen_recording_suggestion(),
+    )
 }
 
 fn automation_report_state() -> PermissionState {
@@ -221,6 +230,7 @@ pub(crate) fn explain_failure(error: AdapterError) -> AdapterError {
     session_probe::explain(error, session_probe::read)
 }
 
+pub(crate) mod accessibility_trust;
 pub(crate) mod automation_request;
 pub(crate) mod permission_guide;
 pub(crate) mod permission_helper;

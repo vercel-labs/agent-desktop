@@ -47,7 +47,7 @@ impl WindowClickRoute {
                 ErrorCode::PermDenied,
                 "macOS event posting permission is not granted",
             )
-            .with_suggestion("Grant Accessibility permission to the app running agent-desktop")
+            .with_suggestion(crate::system::permissions::accessibility_suggestion())
             .unsent());
         }
         static SYMBOLS: OnceLock<Option<(SetEventField, SetWindowLocation)>> = OnceLock::new();
