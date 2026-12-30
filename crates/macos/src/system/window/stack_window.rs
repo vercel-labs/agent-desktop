@@ -3,7 +3,7 @@
 use agent_desktop_core::{AdapterError, Point, Rect};
 
 use super::cg_window::{
-    WindowDictionary, bool_field, int_or_float_field, rect_field, required_int_field,
+    WindowDictionary, bool_field, int_field, int_or_float_field, rect_field, required_int_field,
 };
 
 /// A window's identity, frame and whether it can take a click at a point.
@@ -11,6 +11,7 @@ use super::cg_window::{
 pub(crate) struct StackWindow {
     pub(crate) pid: i32,
     pub(crate) window_number: i64,
+    pub(crate) layer: i64,
     pub(crate) bounds: Rect,
     pub(crate) visible: bool,
     pub(crate) alpha: f64,
@@ -18,7 +19,8 @@ pub(crate) struct StackWindow {
 
 impl StackWindow {
     /// One record from the window list; `None` when the window has no bounds.
-    /// A window that omits `kCGWindowAlpha` is fully opaque.
+    /// A window that omits `kCGWindowAlpha` is fully opaque, and one that omits
+    /// `kCGWindowLayer` is an ordinary window.
     pub(crate) fn from_dictionary(
         dictionary: &WindowDictionary,
     ) -> Result<Option<Self>, AdapterError> {
@@ -29,6 +31,7 @@ impl StackWindow {
         Ok(Some(Self {
             pid: i32::try_from(pid).unwrap_or(0),
             window_number: required_int_field(dictionary, "kCGWindowNumber")?,
+            layer: int_field(dictionary, "kCGWindowLayer").unwrap_or(0),
             bounds,
             visible: bool_field(dictionary, "kCGWindowIsOnscreen")?,
             alpha: int_or_float_field(dictionary, "kCGWindowAlpha").unwrap_or(1.0),
