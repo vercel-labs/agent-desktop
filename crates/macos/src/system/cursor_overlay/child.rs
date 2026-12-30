@@ -173,7 +173,7 @@ fn handle(control: &CursorOverlayControl, state: &mut OverlayState) -> Result<bo
         owned = CursorOverlayInstruction::new(bridge::initial_point()?, &config, false)?;
         &owned
     };
-    render(instruction, state)?;
+    render(bridge::anchor(instruction), state)?;
     apply_landing_memory(control, state, Some(instruction));
     advance_moves(control, state);
     Ok(true)

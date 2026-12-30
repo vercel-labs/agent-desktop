@@ -1,6 +1,7 @@
 use agent_desktop_core::{
     AdapterError, CURSOR_HIGHLIGHT_HOLD_MS, CursorImage, CursorOverlayInstruction,
-    CursorOverlayStyle, CursorPhase, CursorPose, ErrorCode, LabelPill, Point, Rect, place_label,
+    CursorOverlayStyle, CursorPhase, CursorPose, ErrorCode, LabelPill, Point, ProcessId, Rect,
+    place_label,
 };
 use std::ffi::{CString, c_char};
 
@@ -56,6 +57,7 @@ unsafe extern "C" {
         hotspot_y: f64,
     ) -> bool;
     fn agent_desktop_cursor_overlay_idle();
+    fn agent_desktop_cursor_overlay_anchor(pid: u32, x: f64, y: f64);
     fn agent_desktop_cursor_overlay_label_width(label: *const c_char) -> f64;
     fn agent_desktop_cursor_overlay_caret(x: f64, y: f64, width: f64, height: f64);
     fn agent_desktop_cursor_overlay_caret_clear();
@@ -107,6 +109,25 @@ pub(super) fn apply_caret(instruction: &CursorOverlayInstruction, at: Option<&Po
         unsafe { agent_desktop_cursor_overlay_caret_clear() }
     }
     false
+}
+
+/// Anchors the overlay to the target window for instructions that draw the
+/// cursor or an effect. Caret-only instructions leave the cursor and label
+/// anchor unchanged, and raw coordinates or drags float above every window.
+pub(super) fn anchor(instruction: &CursorOverlayInstruction) -> &CursorOverlayInstruction {
+    if let Some((pid, at)) = anchor_target(instruction) {
+        unsafe { agent_desktop_cursor_overlay_anchor(pid, at.x, at.y) }
+    }
+    instruction
+}
+
+fn anchor_target(instruction: &CursorOverlayInstruction) -> Option<(u32, &Point)> {
+    (!is_caret(instruction)).then(|| {
+        (
+            instruction.owner().map_or(0, ProcessId::get),
+            instruction.destination(),
+        )
+    })
 }
 
 pub(super) fn begin_drag(from: &Point, trail: bool) {
