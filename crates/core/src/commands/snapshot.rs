@@ -31,6 +31,8 @@ pub struct SnapshotArgs {
     pub force_electron_a11y: bool,
     /// Report only what changed since this snapshot of the same target.
     pub since: Option<String>,
+    /// Return the tree as an indented text outline with refs instead of JSON.
+    pub text: bool,
 }
 
 fn tree_options(args: &SnapshotArgs) -> crate::adapter::TreeOptions {
@@ -82,20 +84,29 @@ pub fn execute(
             ));
         }
     }
+    if args.text && args.since.is_some() {
+        return Err(AppError::invalid_input_with_suggestion(
+            "--text cannot be combined with --since",
+            "Run snapshot --text for the text view, or snapshot --since <SNAPSHOT_ID> for the JSON delta.",
+        ));
+    }
 
     adapter.check_surface_support(args.surface)?;
 
     let opts = tree_options(&args);
 
     if let Some(root) = args.root_ref {
-        return format_result(snapshot_ref::run_from_ref_with_context(
-            adapter,
-            &opts,
-            &root,
-            context,
-            args.timeout_ms
-                .unwrap_or(snapshot::DEFAULT_SNAPSHOT_TIMEOUT_MS),
-        )?);
+        return format_result(
+            snapshot_ref::run_from_ref_with_context(
+                adapter,
+                &opts,
+                &root,
+                context,
+                args.timeout_ms
+                    .unwrap_or(snapshot::DEFAULT_SNAPSHOT_TIMEOUT_MS),
+            )?,
+            args.text,
+        );
     }
 
     if let Some(wait) = context.wait_selector() {
@@ -107,6 +118,7 @@ pub fn execute(
                 window_id: args.window_id.clone(),
                 opts,
                 timeout_ms: wait.timeout_ms,
+                text: args.text,
             },
             adapter,
             context,
@@ -134,32 +146,35 @@ pub fn execute(
             .unwrap_or(snapshot::DEFAULT_SNAPSHOT_TIMEOUT_MS),
     )?;
 
-    let mut body = snapshot_body(&result, None, None, baseline.is_none())?;
+    let mut body = snapshot_body(&result, None, None, baseline.is_none(), args.text)?;
     if let Some(baseline) = &baseline {
         baseline.apply(&result, &mut body);
     }
     Ok(body)
 }
 
-fn format_result(result: snapshot::SnapshotResult) -> Result<Value, AppError> {
-    format_snapshot_fields(&result, None, None)
+fn format_result(result: snapshot::SnapshotResult, text: bool) -> Result<Value, AppError> {
+    format_snapshot_fields(&result, None, None, text)
 }
 
 pub(crate) fn format_snapshot_fields(
     result: &snapshot::SnapshotResult,
     elapsed_ms: Option<u128>,
     matched_selector: Option<&str>,
+    text: bool,
 ) -> Result<Value, AppError> {
-    snapshot_body(result, elapsed_ms, matched_selector, true)
+    snapshot_body(result, elapsed_ms, matched_selector, true, text)
 }
 
 /// The snapshot envelope; `with_tree` is false when the caller replaces the
-/// tree with a delta, so the full tree is never serialized.
+/// tree with a delta, so the full tree is never serialized. `text` presents
+/// the same tree as an outline in `text` instead of a `tree` object.
 fn snapshot_body(
     result: &snapshot::SnapshotResult,
     elapsed_ms: Option<u128>,
     matched_selector: Option<&str>,
     with_tree: bool,
+    text: bool,
 ) -> Result<Value, AppError> {
     let ref_count = result.refmap.len();
 
@@ -171,7 +186,10 @@ fn snapshot_body(
         "snapshot_id": result.snapshot_id,
         "complete": result.complete && result.identity_unproven.is_none(),
     });
-    if with_tree {
+    if with_tree && text {
+        body["format"] = json!("text");
+        body["text"] = json!(snapshot::text::render(&result.tree));
+    } else if with_tree {
         body["tree"] = serde_json::to_value(&result.tree)?;
     }
     if let Some(window) = result.owner.window() {
@@ -201,3 +219,7 @@ mod tests;
 #[cfg(test)]
 #[path = "snapshot_since_tests.rs"]
 mod since_tests;
+
+#[cfg(test)]
+#[path = "snapshot_text_tests.rs"]
+mod text_tests;

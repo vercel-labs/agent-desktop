@@ -122,11 +122,43 @@ fn invalid_snapshot_root_is_rejected_before_permission_preflight() {
         timeout_ms: None,
         force_electron_a11y: false,
         since: None,
+        text: false,
     });
 
     let err = validate_args(&command).expect_err("invalid root fails first");
 
     assert_eq!(err.code(), "INVALID_ARGS");
+}
+
+#[test]
+fn text_snapshot_with_since_is_rejected_before_permission_preflight() {
+    let command = Commands::Snapshot(SnapshotArgs {
+        scope: WindowScope {
+            app: None,
+            window_id: None,
+        },
+        tree: SnapshotTreeArgs {
+            max_depth: 10,
+            include_bounds: false,
+            interactive_only: false,
+            compact: false,
+            skeleton: false,
+        },
+        surface: crate::cli_args::Surface::Window,
+        root: None,
+        timeout_ms: None,
+        force_electron_a11y: false,
+        since: Some("s8f3k2p9".into()),
+        text: true,
+    });
+
+    let err = validate_args(&command).expect_err("text with since fails first");
+
+    assert_eq!(err.code(), "INVALID_ARGS");
+    assert!(
+        err.to_string()
+            .contains("--text cannot be combined with --since")
+    );
 }
 
 #[test]

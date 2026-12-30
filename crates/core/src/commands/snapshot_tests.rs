@@ -156,6 +156,7 @@ fn base_args() -> SnapshotArgs {
         timeout_ms: None,
         force_electron_a11y: false,
         since: None,
+        text: false,
     }
 }
 
@@ -374,22 +375,18 @@ fn an_unproven_capture_is_flagged_in_the_payload() {
         nodes_observed: 1,
         identity_unproven: None,
     };
-    let proven = format_snapshot_fields(&result, None, None).unwrap();
+    let proven = format_snapshot_fields(&result, None, None, false).unwrap();
     assert!(proven.get("identity_unproven").is_none());
     assert_eq!(proven["window"]["id"], "w-1");
     let crate::SnapshotOwner::Window(window) = &mut result.owner else {
         panic!("expected a window owner");
     };
     window.id.clear();
-    assert!(
-        format_snapshot_fields(&result, None, None)
-            .unwrap()
-            .get("window")
-            .is_none()
-    );
+    let cleared = format_snapshot_fields(&result, None, None, false).unwrap();
+    assert!(cleared.get("window").is_none());
 
     result.identity_unproven = Some("the whole-window read was cut short".into());
-    let unproven = format_snapshot_fields(&result, None, None).unwrap();
+    let unproven = format_snapshot_fields(&result, None, None, false).unwrap();
     assert_eq!(unproven["identity_unproven"], true);
     assert_eq!(
         unproven["identity_unproven_reason"],

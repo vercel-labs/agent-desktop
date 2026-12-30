@@ -40,4 +40,10 @@ pub(crate) struct SnapshotArgs {
         help = "Return only what changed since this snapshot of the same target"
     )]
     pub since: Option<String>,
+    #[arg(
+        long,
+        help = "Return the tree as an indented text outline with refs instead of JSON"
+    )]
+    #[serde(default)]
+    pub text: bool,
 }

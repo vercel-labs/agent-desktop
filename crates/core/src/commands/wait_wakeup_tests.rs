@@ -202,6 +202,7 @@ fn text_and_selector_subscribe_before_reading_and_resample_after_wakes() {
                     window_id: None,
                     opts: crate::TreeOptions::default(),
                     timeout_ms: 2000,
+                    text: false,
                 },
                 &adapter,
                 &context,

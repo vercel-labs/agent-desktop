@@ -175,7 +175,8 @@ fn application_surface_snapshot_and_drill_do_not_require_a_document_window() {
             .unwrap();
             assert!(matches!(snapshot.owner, SnapshotOwner::Application(_)));
             let data =
-                crate::commands::snapshot::format_snapshot_fields(&snapshot, None, None).unwrap();
+                crate::commands::snapshot::format_snapshot_fields(&snapshot, None, None, false)
+                    .unwrap();
             assert_eq!(data["app"], "MenuApp");
             assert!(data.get("window").is_none());
             assert_application_ref(snapshot.refmap.get("@e1").unwrap(), surface);
@@ -253,6 +254,7 @@ fn a_missing_document_window_does_not_satisfy_a_menu_disappearance_wait() {
                 window_id: None,
                 opts: options(SnapshotSurface::Menubar),
                 timeout_ms: 30,
+                text: false,
             },
             &adapter,
             &CommandContext::default(),

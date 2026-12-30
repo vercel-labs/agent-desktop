@@ -197,6 +197,7 @@ fn base_input(query_raw: &str, gone: bool) -> WaitSelectorInput {
         window_id: None,
         opts: crate::adapter::TreeOptions::default(),
         timeout_ms: 500,
+        text: false,
     }
 }
 
@@ -211,6 +212,7 @@ fn match_everything_selector_rejected() {
             window_id: None,
             opts: crate::adapter::TreeOptions::default(),
             timeout_ms: 500,
+            text: false,
         },
         &StaticTreeAdapter {
             tree: window_node(vec![]),

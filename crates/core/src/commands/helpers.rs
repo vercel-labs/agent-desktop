@@ -168,6 +168,7 @@ pub(crate) fn apply_post_action_wait(
         window_id: entry.source.source_window_id.clone(),
         opts: TreeOptions::default(),
         timeout_ms: wait.timeout_ms,
+        text: false,
     };
     finish_post_action_wait(
         result,
@@ -193,6 +194,7 @@ pub(crate) fn apply_scoped_post_action_wait(
             window_id,
             opts: TreeOptions::default(),
             timeout_ms: wait.timeout_ms,
+            text: false,
         },
         adapter,
         context,
