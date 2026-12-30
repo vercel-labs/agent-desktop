@@ -14,8 +14,10 @@ mod imp {
         string::{CFString, CFStringRef},
     };
 
-    pub(crate) const NODE_ATTRIBUTE_COUNT: u64 = 23;
-    const NAMES: [&str; NODE_ATTRIBUTE_COUNT as usize] = [
+    #[cfg(test)]
+    pub(crate) const NODE_ATTRIBUTE_COUNT: u64 = 24;
+    const TOTAL_ATTRIBUTE_COUNT: usize = 26;
+    const NAMES: [&str; TOTAL_ATTRIBUTE_COUNT] = [
         kAXRoleAttribute,
         kAXTitleAttribute,
         kAXDescriptionAttribute,
@@ -39,6 +41,9 @@ mod imp {
         "AXVerticalScrollBar",
         "AXHorizontalScrollBar",
         kAXSubroleAttribute,
+        "AXInvalid",
+        "AXErrorMessageElements",
+        "AXLinkedUIElements",
     ];
 
     struct AttributeNames {
@@ -97,9 +102,9 @@ mod imp {
     pub(crate) fn attribute_mask(requirements: EvidenceRequirements) -> u32 {
         use crate::tree::properties::node_attribute_status::{
             AX_DOM_IDENTIFIER, AX_IDENTIFIER, BUSY, DESCRIPTION, DISCLOSING, ENABLED, EXPANDED,
-            FOCUSED, HIDDEN, HORIZONTAL_SCROLLBAR, LABEL, MODAL, PLACEHOLDER, POSITION, REQUIRED,
-            ROLE, SELECTED, SIZE, SUBROLE, TITLE, TITLE_ELEMENT, VALUE, VERTICAL_SCROLLBAR,
-            attribute_bit,
+            FOCUSED, HIDDEN, HORIZONTAL_SCROLLBAR, INVALID, LABEL, MODAL, PLACEHOLDER, POSITION,
+            REQUIRED, ROLE, SELECTED, SIZE, SUBROLE, TITLE, TITLE_ELEMENT, VALUE,
+            VERTICAL_SCROLLBAR, attribute_bit,
         };
         let mut mask = attribute_bit(ROLE) | attribute_bit(SUBROLE);
         if requirements.name || requirements.description {
@@ -116,7 +121,7 @@ mod imp {
         if requirements.states {
             for index in [
                 VALUE, ENABLED, FOCUSED, EXPANDED, DISCLOSING, SELECTED, HIDDEN, BUSY, MODAL,
-                REQUIRED, POSITION, SIZE,
+                REQUIRED, INVALID, POSITION, SIZE,
             ] {
                 mask |= attribute_bit(index);
             }
@@ -134,9 +139,18 @@ mod imp {
         mask
     }
 
-    pub(crate) fn safe_attribute_mask(requirements: EvidenceRequirements) -> u32 {
-        use crate::tree::properties::node_attribute_status::{VALUE, attribute_bit};
-        attribute_mask(requirements) & !attribute_bit(VALUE)
+    pub(crate) fn safe_attribute_mask(
+        requirements: EvidenceRequirements,
+        include_relations: bool,
+    ) -> u32 {
+        use crate::tree::properties::node_attribute_status::{
+            ERROR_MESSAGE_ELEMENTS, LINKED_UI_ELEMENTS, VALUE, attribute_bit,
+        };
+        let mut mask = attribute_mask(requirements) & !attribute_bit(VALUE);
+        if include_relations {
+            mask |= attribute_bit(ERROR_MESSAGE_ELEMENTS) | attribute_bit(LINKED_UI_ELEMENTS);
+        }
+        mask
     }
 
     /// How a caller treats roles known to carry no `AXValue`. Bulk traversal
@@ -230,7 +244,7 @@ mod imp {
     }
 
     pub(crate) fn requested_indices(mask: u32) -> impl Iterator<Item = usize> {
-        (0..NODE_ATTRIBUTE_COUNT as usize).filter(move |index| mask & (1_u32 << index) != 0)
+        (0..TOTAL_ATTRIBUTE_COUNT).filter(move |index| mask & (1_u32 << index) != 0)
     }
 }
 

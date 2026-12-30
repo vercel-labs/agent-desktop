@@ -128,6 +128,7 @@ fn read_live_observation_once(
             value_mode: crate::tree::properties::node_attribute_names::ValueReadMode::Explicit,
             deadline,
             child_plan,
+            include_relations: false,
         },
     )?;
     usage.note_child_demand(read.child_read.total_count, &mut stats);

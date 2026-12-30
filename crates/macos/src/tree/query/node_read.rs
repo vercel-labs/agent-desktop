@@ -18,6 +18,8 @@ pub(crate) struct NodeRead {
     pub(crate) web_wrapper: bool,
     pub(crate) invalid_element: bool,
     pub(crate) child_read: ChildRead,
+    pub(crate) raw_relations: crate::tree::properties::relations::RawNodeRelations,
+    pub(crate) raw_token: Option<Vec<u8>>,
 }
 
 pub(crate) fn read_node(
@@ -32,12 +34,14 @@ pub(crate) fn read_node(
         value_mode,
         deadline,
         child_plan,
+        include_relations,
     } = context;
     crate::tree::locator_deadline::remaining(deadline)?;
     let read = crate::tree::properties::element::fetch_node_attrs_with_status_for(
         element,
         requirements,
         value_mode,
+        include_relations,
         deadline,
         usage,
     );
@@ -49,9 +53,10 @@ pub(crate) fn read_node(
         return Err(permission_error("attributes"));
     }
     let raw_role = read.attrs.role.as_deref();
-    let token = crate::tree::resolve::retained::capture(element, deadline)
+    let (token, raw_token) = crate::tree::resolve::retained::capture_with_raw(element, deadline)
         .ok()
-        .flatten();
+        .flatten()
+        .map_or((None, None), |(enc, raw)| (Some(enc), Some(raw)));
     let grid_cell = (requirements.identifiers
         && grid_position::takes_address(raw_role, token.is_some()))
     .then(|| grid_position::read_cell_identifier(element, deadline))
@@ -75,6 +80,8 @@ pub(crate) fn read_node(
             web_wrapper: false,
             invalid_element: true,
             child_read: ChildRead::empty(false),
+            raw_relations: Default::default(),
+            raw_token: None,
         });
     }
     let mut attrs = read.attrs;
@@ -108,6 +115,8 @@ pub(crate) fn read_node(
                 web_wrapper: false,
                 invalid_element: true,
                 child_read: ChildRead::empty(false),
+                raw_relations: Default::default(),
+                raw_token: None,
             });
         }
         if actions.complete && !actions.deadline_exhausted && !read.status.scrollbars_unknown() {
@@ -160,6 +169,8 @@ pub(crate) fn read_node(
             web_wrapper: false,
             invalid_element: true,
             child_read: ChildRead::empty(false),
+            raw_relations: Default::default(),
+            raw_token: None,
         });
     }
     let (name_evidence, child_label_complete) = if requirements.name || requirements.description {
@@ -260,6 +271,8 @@ pub(crate) fn read_node(
         web_wrapper,
         invalid_element: false,
         child_read,
+        raw_relations: read.relations,
+        raw_token,
     })
 }
 

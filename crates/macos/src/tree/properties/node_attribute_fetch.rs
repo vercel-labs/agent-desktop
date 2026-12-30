@@ -6,24 +6,27 @@ mod imp {
             NodeAttrs,
             ax_element::AXElement,
             element_bounds::rect_from_parts,
-            properties::ax_value,
-            properties::node_attr_states::NodeAttrStates,
-            properties::node_attribute_decode,
-            properties::node_attribute_names::copy_node_attribute_values,
-            properties::node_attribute_read::NodeAttributeRead,
-            properties::node_attribute_status::{
-                AX_DOM_IDENTIFIER, AX_IDENTIFIER, HORIZONTAL_SCROLLBAR, LABEL, NodeAttributeStatus,
-                ROLE, SUBROLE, VALUE, VERTICAL_SCROLLBAR,
+            properties::{
+                ax_value,
+                node_attr_states::NodeAttrStates,
+                node_attribute_decode,
+                node_attribute_names::copy_node_attribute_values,
+                node_attribute_read::NodeAttributeRead,
+                node_attribute_status::{
+                    AX_DOM_IDENTIFIER, AX_IDENTIFIER, HORIZONTAL_SCROLLBAR, INVALID, LABEL,
+                    NodeAttributeStatus, ROLE, SUBROLE, VALUE, VERTICAL_SCROLLBAR,
+                },
+                node_attrs::{parse_bool_attr, parse_enabled},
+                node_control_states::NodeControlStates,
+                node_identifiers::NodeIdentifiers,
+                node_semantic_states::NodeSemanticStates,
+                relations::{self, RawNodeRelations},
             },
-            properties::node_attrs::{parse_bool_attr, parse_enabled},
-            properties::node_control_states::NodeControlStates,
-            properties::node_identifiers::NodeIdentifiers,
-            properties::node_semantic_states::NodeSemanticStates,
         },
     };
     use accessibility_sys::{
-        kAXDescriptionAttribute, kAXErrorFailure, kAXErrorSuccess, kAXRoleAttribute,
-        kAXSubroleAttribute, kAXTitleAttribute,
+        kAXDescriptionAttribute, kAXErrorCannotComplete, kAXErrorFailure, kAXErrorSuccess,
+        kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute,
     };
     use agent_desktop_core::EvidenceRequirements;
 
@@ -31,34 +34,29 @@ mod imp {
         element: &AXElement,
         requirements: EvidenceRequirements,
         value_mode: crate::tree::properties::node_attribute_names::ValueReadMode,
+        include_relations: bool,
         deadline: agent_desktop_core::Deadline,
         usage: &mut crate::tree::observation_usage::ObservationUsage,
     ) -> NodeAttributeRead {
-        let mask = crate::tree::properties::node_attribute_names::safe_attribute_mask(requirements);
+        let mask = crate::tree::properties::node_attribute_names::safe_attribute_mask(
+            requirements,
+            include_relations,
+        );
         let mut requested_count = u64::from(mask.count_ones());
         if crate::tree::locator_deadline::remaining(deadline).is_err() {
-            return failed_node_attribute_read(
-                accessibility_sys::kAXErrorCannotComplete,
-                requested_count,
-                true,
-                1,
-            );
+            return failed_node_attribute_read(kAXErrorCannotComplete, requested_count, true, 1);
         }
         let (batch_error, batch_result) = copy_node_attribute_values(element, mask, deadline);
         if batch_error != kAXErrorSuccess || batch_result.is_null() {
             if !batch_result.is_null() {
                 drop(created_cf_array(batch_result));
             }
-            return failed_node_attribute_read(
-                if batch_error == kAXErrorSuccess {
-                    kAXErrorFailure
-                } else {
-                    batch_error
-                },
-                requested_count,
-                false,
-                1,
-            );
+            let err = if batch_error == kAXErrorSuccess {
+                kAXErrorFailure
+            } else {
+                batch_error
+            };
+            return failed_node_attribute_read(err, requested_count, false, 1);
         }
         let Some(attributes) = created_cf_array(batch_result) else {
             return failed_node_attribute_read(kAXErrorFailure, requested_count, false, 1);
@@ -76,11 +74,15 @@ mod imp {
         let mut vertical_bar = None;
         let mut horizontal_bar = None;
         let mut subrole = None;
+        let (mut invalid, mut raw_relations) = (None, RawNodeRelations::default());
         let mut status = NodeAttributeStatus::default();
         let mut deadline_exhausted = false;
         for (index, item) in crate::tree::properties::node_attribute_names::requested_indices(mask)
             .zip(attributes.into_iter())
         {
+            if relations::decode_relation_slot(index, &item, &mut raw_relations) {
+                continue;
+            }
             let bar = match index {
                 VERTICAL_SCROLLBAR => Some(&mut vertical_bar),
                 HORIZONTAL_SCROLLBAR => Some(&mut horizontal_bar),
@@ -147,6 +149,10 @@ mod imp {
                 22 => match node_attribute_decode::text(index, &item, usage) {
                     Some(value) if value.complete => subrole = Some(value.value),
                     Some(_) => status.record_truncated(index),
+                    None => status.record_slot_error(index, kAXErrorFailure),
+                },
+                INVALID => match relations::decode_invalid(&item) {
+                    Some(value) => invalid = Some(value),
                     None => status.record_slot_error(index, kAXErrorFailure),
                 },
                 _ => {}
@@ -271,6 +277,7 @@ mod imp {
                         busy: parse_bool_attr(get(10)),
                         modal: parse_bool_attr(get(11)),
                         required: parse_bool_attr(get(12)),
+                        invalid,
                     },
                 },
                 bounds: position
@@ -290,6 +297,7 @@ mod imp {
                 deadline_exhausted,
             },
             status,
+            relations: raw_relations,
         }
     }
 
@@ -347,6 +355,7 @@ mod imp {
                 deadline_exhausted,
             },
             status,
+            relations: RawNodeRelations::default(),
         }
     }
 
@@ -355,43 +364,23 @@ mod imp {
         deadline: agent_desktop_core::Deadline,
         usage: &mut crate::tree::observation_usage::ObservationUsage,
     ) -> Result<Option<crate::tree::properties::bounded_string::BoundedString>, i32> {
-        let title = crate::tree::properties::attributes::copy_string_attr_bounded_result(
-            element,
-            kAXTitleAttribute,
-            deadline,
-            usage,
-        )?;
+        use crate::tree::properties::attributes as attr;
+
+        let title =
+            attr::copy_string_attr_bounded_result(element, kAXTitleAttribute, deadline, usage)?;
         if let Some(title) = title.filter(|value| !value.value.trim().is_empty()) {
             return Ok(Some(title));
         }
-        let role = crate::tree::properties::attributes::copy_string_attr_result(
-            element,
-            kAXRoleAttribute,
-            deadline,
-        )?;
-        let subrole = crate::tree::properties::attributes::copy_string_attr_result(
-            element,
-            kAXSubroleAttribute,
-            deadline,
-        )?;
-        let safe_static_text = role.as_deref() == Some("AXStaticText")
-            && subrole.as_deref() != Some("AXSecureTextField");
-        if safe_static_text {
-            if let Some(value) =
-                crate::tree::properties::attributes::copy_value_typed_bounded_result(
-                    element, deadline, usage,
-                )?
+        let role = attr::copy_string_attr_result(element, kAXRoleAttribute, deadline)?;
+        let subrole = attr::copy_string_attr_result(element, kAXSubroleAttribute, deadline)?;
+        if role.as_deref() == Some("AXStaticText")
+            && subrole.as_deref() != Some("AXSecureTextField")
+            && let Some(value) = attr::copy_value_typed_bounded_result(element, deadline, usage)?
                 .filter(|value| !value.value.trim().is_empty())
-            {
-                return Ok(Some(value));
-            }
+        {
+            return Ok(Some(value));
         }
-        crate::tree::properties::attributes::copy_string_attr_bounded_result(
-            element,
-            kAXDescriptionAttribute,
-            deadline,
-            usage,
-        )
+        attr::copy_string_attr_bounded_result(element, kAXDescriptionAttribute, deadline, usage)
     }
 }
 

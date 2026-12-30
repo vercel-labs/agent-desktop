@@ -4,4 +4,5 @@ pub(crate) struct NodeSemanticStates {
     pub(crate) busy: Option<bool>,
     pub(crate) modal: Option<bool>,
     pub(crate) required: Option<bool>,
+    pub(crate) invalid: Option<bool>,
 }

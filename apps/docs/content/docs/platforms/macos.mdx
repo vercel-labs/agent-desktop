@@ -100,6 +100,10 @@ A background app with no window, such as a menu-bar app or Control Center, can b
 	- Notification commands (`list-notifications`, `dismiss-notification`, `dismiss-all-notifications`, and `notification-action`) open Notification Center when needed, close it afterward, and restore the previous focus. `open-system-surface --surface notification-center` leaves it open. If the menu bar wraps the clock in a group, the clock must be visible and unobstructed for agent-desktop to click it. Pass `--expected-app` and `--expected-title` on a single dismiss or action, because the stack shifts. Use `wait --notification --app "App"` for banners that vanish before you can list them.
 	- Control Center dismisses the whole panel on Escape, even when a module such as Sound or Display is open.
 
+## Cross-node relations
+
+Snapshot reads append `AXInvalid`, `AXErrorMessageElements`, and `AXLinkedUIElements` to each node's attribute batch, mapping `AXErrorMessageElements` to `error_message` and `AXLinkedUIElements` to `controls` (skipping `link` and `radiobutton` roles). Because macOS exposes `AXLinkedUIElements` as a general linked-element list, `controls` can also include toolkit-linked targets such as `aria-flowto`.
+
 ## Chromium and Electron
 
 agent-desktop turns on web accessibility in a Chromium renderer when it needs it. For a dense running app, take a skeleton and drill with `--root`. For the web contents of an Electron app you can launch fresh, `launch "App" --cdp` opens a DevTools endpoint for agent-browser. See [Chromium and Electron apps](/desktop/guides/chromium-and-electron).

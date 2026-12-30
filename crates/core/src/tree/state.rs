@@ -15,11 +15,8 @@ pub const INDETERMINATE: &str = "indeterminate";
 pub const PRESSED: &str = "pressed";
 pub const READONLY: &str = "readonly";
 pub const OFFSCREEN: &str = "offscreen";
-/// Vocabulary member with no macOS AX producer today (per the producer
-/// survey: no AX attribute maps cleanly to element-level validity). Reserved
-/// for adapters/platforms that can emit it; `assert_states_in_vocabulary`
-/// still accepts it so cross-platform consumers do not have to special-case
-/// macOS.
+/// Element-level validity state emitted from `AXInvalid` on macOS,
+/// `IsDataValidForForm` on Windows, and `INVALID_ENTRY` on Linux.
 pub const INVALID: &str = "invalid";
 /// Vocabulary member with no macOS AX producer today (per the producer
 /// survey: AX exposes selection on the selectable child, not a

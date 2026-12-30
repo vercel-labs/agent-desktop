@@ -26,7 +26,7 @@ impl LocatorTraversal {
             request: request.clone(),
             context,
             deadline,
-            arena: TraversalArena::new(),
+            arena: TraversalArena::new(request),
             usage: crate::tree::observation_usage::ObservationUsage::new(request.budget),
             early_stop: agent_desktop_core::EarlyStopProgress::default(),
         }
@@ -98,6 +98,7 @@ impl LocatorTraversal {
             self.request.max_logical_depth,
         )
         .with_visible_rows(self.request.observation_mode.visible_rows);
+        let include_relations = self.arena.reads_relations();
         let read = read_node(
             &element,
             super::node_read_context::NodeReadContext {
@@ -109,6 +110,7 @@ impl LocatorTraversal {
                     crate::tree::properties::node_attribute_names::ValueReadMode::RoleFiltered,
                 deadline: self.deadline,
                 child_plan,
+                include_relations,
             },
         )?;
         if read.evidence.role.known().is_some_and(|role| {
@@ -148,6 +150,7 @@ impl LocatorTraversal {
         let loaded_child_count = read.child_read.elements.len();
         self.arena.add_handles(loaded_child_count);
         let at_requested_boundary = child_logical_depth > self.request.max_logical_depth;
+        let relations = self.arena.observe_relations(&element, &read);
         let (children, children_count, subtree_complete) = if self.early_stop.stopped() {
             self.arena.drop_handles(loaded_child_count);
             (Vec::new(), None, false)
@@ -187,7 +190,8 @@ impl LocatorTraversal {
         }
         Ok(Some(
             ObservedSubtree::new(read.evidence, children, subtree_complete, children_count)
-                .with_wrapper(read.web_wrapper),
+                .with_wrapper(read.web_wrapper)
+                .with_relations(relations),
         ))
     }
 
@@ -373,15 +377,9 @@ mod tests {
     #[test]
     fn skeleton_boundary_nodes_request_label_children_at_any_depth() {
         let request = skeleton_request();
-
-        assert_eq!(
-            boundary_label_elements(&request, 0),
-            crate::tree::child_labels::MAX_LABEL_ELEMENTS
-        );
-        assert_eq!(
-            boundary_label_elements(&request, 2),
-            crate::tree::child_labels::MAX_LABEL_ELEMENTS
-        );
+        let max = crate::tree::child_labels::MAX_LABEL_ELEMENTS;
+        assert_eq!(boundary_label_elements(&request, 0), max);
+        assert_eq!(boundary_label_elements(&request, 2), max);
     }
 
     #[test]
@@ -390,7 +388,6 @@ mod tests {
             &agent_desktop_core::TreeOptions::default(),
             Deadline::after(1_000).unwrap(),
         );
-
         assert_eq!(boundary_label_elements(&request, 0), 0);
         assert_eq!(boundary_label_elements(&request, 2), 0);
     }

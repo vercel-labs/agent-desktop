@@ -93,6 +93,14 @@ pub(crate) fn capture(
     element: &AXElement,
     deadline: Deadline,
 ) -> Result<Option<String>, AdapterError> {
+    Ok(capture_with_raw(element, deadline)?.map(|(encoded, _)| encoded))
+}
+
+/// Captures both the encoded retained token and its raw AX token bytes in one call.
+pub(crate) fn capture_with_raw(
+    element: &AXElement,
+    deadline: Deadline,
+) -> Result<Option<(String, Vec<u8>)>, AdapterError> {
     if element.0.is_null() {
         return Err(AdapterError::stale_ref_because(
             "Cannot take a native object token from a null element",
@@ -113,7 +121,19 @@ pub(crate) fn capture(
     let data = unsafe { CFData::wrap_under_create_rule(data) };
     let owner =
         agent_desktop_core::ProcessIdentity::new(process_identity::from_pid_t(pid)?, owner.token());
-    Ok(Some(RetainedToken::encode(&owner, data.bytes())))
+    let raw = data.bytes().to_vec();
+    Ok(Some((RetainedToken::encode(&owner, &raw), raw)))
+}
+
+/// Returns the element's in-process raw AX token bytes without IPC.
+pub(crate) fn raw_token_bytes(element: &AXElement) -> Option<Vec<u8>> {
+    let symbols = (!element.0.is_null()).then(symbols).flatten()?;
+    let data = unsafe { (symbols.create)(element.0) };
+    (!data.is_null()).then(|| {
+        unsafe { CFData::wrap_under_create_rule(data) }
+            .bytes()
+            .to_vec()
+    })
 }
 
 /// The element a raw token names in this process, or `None` when the private
