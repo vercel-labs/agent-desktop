@@ -26,6 +26,10 @@ Quote refs in PowerShell: `'@s8f3k2p9:e1'`; a bare `@token` invokes splatting. U
 Windows PowerShell 5.1 drops the double quotes in a JSON argument: pipe the array into `agent-desktop batch -`, or redirect a file with `cmd /c "agent-desktop batch - < batch.json"`, and the JSON never reaches the shell's argument parser. `-` reads stdin as UTF-8 until end of input and skips a leading BOM. 5.1 pipes to native commands as ASCII, which turns non-ASCII text into `?`: set `$OutputEncoding = [System.Text.UTF8Encoding]::new()` before the pipe, and save a redirected `batch.json` as UTF-8. For the inline argument form, pass `($json -replace '"','\"')`.
 PowerShell appends a line ending to piped text, so `--stdin` keeps it; use `cmd /c "agent-desktop set-value '<ref>' --stdin < file.txt"` for exact text, with `file.txt` saved as UTF-8 without a BOM.
 
+### Interactive desktop station bridge (`WinSta0\default`)
+
+When an AI agent runs inside an isolated background window station (such as `WinSta0\exebox-...`), direct CLI calls fail with `INTERNAL: EnumWindows failed to enumerate top-level windows`. From a repository checkout, invoke `.\scripts\windows\agent-desk.ps1 <command> [args...]` to launch onto `WinSta0\default` with `CREATE_NO_WINDOW` and `SW_HIDE`, async stdout draining, and Win32 argument escaping. For compound helpers (`Snapshot-App`, `Find-And-Click`, `Set-AppField`, `Wait-AppWindow`, `Restore-Verified`, `ensure-bg`), dot-source `. .\scripts\windows\agent-macro.ps1` or run `& .\scripts\windows\agent-macro.ps1 ensure-bg "explorer.exe"`.
+
 ## Platform behavior
 
 - `resize-window --width` and `--height` are physical pixels, the same space as the window frame; a verified report names `details.units: "px"`.
