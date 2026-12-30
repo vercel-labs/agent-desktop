@@ -55,7 +55,7 @@ FAKE
 fake ps <<'FAKE'
 #!/bin/sh
 while [ "$#" -gt 1 ]; do shift; done
-kill -0 "$1" 2>/dev/null && printf '/opt/build/vmhost run %s\n' "${FAKE_VM_DIR:-$AD_SANDBOX_DIR/vm}"
+kill -0 "$1" 2>/dev/null && printf '/opt/build/vmhost run %s%s\n' "${FAKE_VM_DIR:-$AD_SANDBOX_DIR/vm}" "${FAKE_VM_WINDOW:+ --window}"
 FAKE
 fake vmhost <<'FAKE'
 #!/bin/sh
@@ -78,8 +78,9 @@ case $1 in
     responder=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     if [ -n "$expect_key" ] && [ "$expect_key" != "$responder" ]; then exit 4; fi
     case ${FAKE_GUEST:-granted} in
-      granted) printf '{"accessibility":true,"agent":1,"enrolled":true,"key":"%s","ok":true}\n' "$responder" ;;
-      denied) printf '{"accessibility":false,"agent":1,"enrolled":true,"key":"%s","ok":true}\n' "$responder" ;;
+      granted) printf '{"accessibility":true,"agent":2,"enrolled":true,"key":"%s","ok":true}\n' "$responder" ;;
+      denied) printf '{"accessibility":false,"agent":2,"enrolled":true,"key":"%s","ok":true}\n' "$responder" ;;
+      outdated) printf '{"accessibility":true,"agent":1,"enrolled":true,"key":"%s","ok":true}\n' "$responder" ;;
       impostor) exit 4 ;;
       silent)
         printf '{"message":"The guest agent is not answering.","ok":false,"suggestion":"Run it again."}\n'
@@ -181,7 +182,7 @@ put() {
     : > "$dir/vm/$file"
   done
   printf 'approved-v2:%s\n' "$demo_key" > "$dir/vm/agent.pub"
-  : > "$dir/setup_done"
+  printf 'agent-v2\n' > "$dir/setup_done"
   case $2 in
     installing) rm "$dir/vm/install.done" "$dir/vm/Disk.img"; printf '1\n' > "$dir/vm/install.pid"; FAKE_JOB_ALIVE=1 ;;
     failed) rm "$dir/vm/install.done" "$dir/vm/Disk.img"; printf '1\n' > "$dir/vm/install.pid" ;;
@@ -391,6 +392,26 @@ provider demo FAKE_GUEST=denied status demo
 expect 'accessibility not granted' 0 state needs_setup
 [ "$(field next)" = 'agent-desktop sandbox stop demo' ] && [ ! -f "$tmp/sandboxes/demo/setup_done" ] || fail 'a headless sandbox that lost its setup was not sent back to a window'
 put demo running
+: > "$tmp/sandboxes/demo/setup_done"
+: > "$FAKE_LOG"
+provider demo FAKE_GUEST=outdated exec demo -- version
+expect 'direct exec before status refused for stale v1 setup marker' 125 code ACTION_FAILED
+! grep -q '^vmhost exec ' "$FAKE_LOG" || fail 'direct exec reached an outdated v1 guest before status'
+mkdir -p "$tmp/sandboxes/demo/vm/share/agent-desktop-guest.app/Contents/MacOS"
+printf '#!/bin/sh\n# v1\n' > "$tmp/sandboxes/demo/vm/share/guest-setup.sh"
+printf 'old guest agent\n' > "$tmp/sandboxes/demo/vm/share/agent-desktop-guest.app/Contents/MacOS/agent-desktop-guest"
+provider demo FAKE_VM_WINDOW=1 FAKE_GUEST=outdated status demo
+expect 'outdated guest agent v1 in already-running windowed sandbox with stale share' 0 state needs_setup
+[ "$(field next)" = 'agent-desktop sandbox stop demo' ] || fail 'windowed sandbox with stale share did not ask to stop and restart first'
+[ ! -f "$tmp/sandboxes/demo/setup_done" ] || fail 'an outdated v1 guest agent kept setup_done'
+cp "$AD_PROVIDER_DIR/guest-setup.sh" "$tmp/sandboxes/demo/vm/share/guest-setup.sh"
+cp "$tmp/bin/agent-desktop-guest.app/Contents/MacOS/agent-desktop-guest" "$tmp/sandboxes/demo/vm/share/agent-desktop-guest.app/Contents/MacOS/agent-desktop-guest"
+provider demo FAKE_VM_WINDOW=1 FAKE_GUEST=outdated status demo
+expect 'outdated guest agent v1 in restarted windowed sandbox with refreshed share' 0 state needs_setup
+[ "$(field next)" = 'agent-desktop sandbox status demo' ] || fail 'windowed sandbox with current share did not guide guest-setup.sh'
+provider demo exec demo -- version
+expect 'exec refused for outdated guest agent v1' 125 code ACTION_FAILED
+put demo running
 provider demo FAKE_GUEST=silent status demo
 expect 'a guest that does not answer yet' 0 state working
 put demo running
@@ -510,6 +531,11 @@ provider new AD_SET_FROM=base create new
 expect 'cloning a running sandbox' 1 code ACTION_FAILED
 provider new AD_SET_FROM=absent create new
 expect 'cloning a sandbox that does not exist' 1 code SANDBOX_NOT_FOUND
+put base stopped
+: > "$tmp/sandboxes/base/setup_done"
+rm -rf "$tmp/sandboxes/staleclone"
+provider staleclone AD_SET_FROM=base create staleclone
+expect 'cloning a stopped sandbox with a stale v1 setup marker' 1 code ACTION_FAILED
 put base stopped
 rm -rf "$tmp/sandboxes/new"
 provider new FAKE_CLONE=fails AD_SET_FROM=base create new

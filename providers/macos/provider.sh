@@ -386,6 +386,12 @@ copy_guest_share() {
   share_build "$1" >/dev/null
 }
 
+guest_share_is_current() {
+  cmp -s "$AD_PROVIDER_DIR/guest-setup.sh" "$1/share/guest-setup.sh" && \
+    cmp -s "$BUILD_DIR/$GUEST_APP/Contents/MacOS/$GUEST_AGENT" \
+      "$1/share/$GUEST_APP/Contents/MacOS/$GUEST_AGENT"
+}
+
 # A sandbox that was set up over SSH has no approved guest agent key, so its setup record is dropped with its key
 # files and the next start opens the setup window once. Any guest agent key it held goes with them, because a
 # migrated guest is enrolled again by a person instead of inheriting trust from anything the guest said.
@@ -552,6 +558,27 @@ do_create() {
   start_install_job "$name" "$image_path"
 }
 
+SETUP_VERSION=agent-v2
+
+setup_is_current() {
+  [ -f "$1/setup_done" ] && [ "$(cat "$1/setup_done" 2>/dev/null)" = "$SETUP_VERSION" ]
+}
+
+mark_setup_done() {
+  printf '%s\n' "$SETUP_VERSION" > "$1/setup_done"
+}
+
+guest_agent_current() {
+  case $1 in
+    *'"agent":'[2-9]*|*'"agent":'[1-9][0-9]*)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
 create_clone() {
   name=$1
   source_name=$2
@@ -561,7 +588,7 @@ create_clone() {
     return 1
   fi
   source_phase=$(sandbox_phase "$source")
-  if [ "$source_phase" != stopped ] || [ ! -f "$source/setup_done" ]; then
+  if [ "$source_phase" != stopped ] || ! setup_is_current "$source"; then
     [ "$source_phase" != stopped ] || source_phase='not set up'
     emit_fail ACTION_FAILED "Sandbox $source_name is $source_phase, and only a stopped, set-up sandbox can be cloned." "Run agent-desktop sandbox status $source_name."
     return 1
@@ -571,7 +598,7 @@ create_clone() {
     return 1
   fi
   if ! copy_guest_share "$VM_DIR" || \
-    { approved_agent_key "$source/vm/agent.pub" >/dev/null && { ! cp "$source/vm/agent.pub" "$VM_DIR/agent.pub" || ! chmod 0600 "$VM_DIR/agent.pub" || ! : > "$AD_SANDBOX_DIR/setup_done"; }; }; then
+    { approved_agent_key "$source/vm/agent.pub" >/dev/null && { ! cp "$source/vm/agent.pub" "$VM_DIR/agent.pub" || ! chmod 0600 "$VM_DIR/agent.pub" || ! mark_setup_done "$AD_SANDBOX_DIR"; }; }; then
     emit_fail ACTION_FAILED "The guest files could not be copied into sandbox $name." "Run agent-desktop sandbox rm $name, then create it again."
     return 1
   fi
@@ -592,12 +619,24 @@ needs_setup() {
   fi
 }
 
-GUEST_STEPS='In the guest, turn on automatic login in System Settings > Users & Groups, run sh "/Volumes/My Shared Files/guest-setup.sh" in Terminal, then switch on agent-desktop-guest in System Settings > Privacy & Security > Accessibility.'
+outdated_guest_setup() {
+  outdated_name=$1
+  outdated_prefix=$2
+  rm -f "$AD_SANDBOX_DIR/setup_done"
+  if ! guest_share_is_current "$VM_DIR"; then
+    emit_ok needs_setup "${outdated_prefix}The guest agent in sandbox $outdated_name is outdated and cannot verify full Accessibility access on macOS 27.3+. Stop the sandbox and start it again to refresh its shared installer, then run sh \"/Volumes/My Shared Files/guest-setup.sh\" in the guest." "agent-desktop sandbox stop $outdated_name"
+    return 0
+  fi
+  needs_setup "${outdated_prefix}The guest agent in sandbox $outdated_name is outdated and cannot verify full Accessibility access on macOS 27.3+. In the guest, run sh \"/Volumes/My Shared Files/guest-setup.sh\" to update agent-desktop-guest." "$outdated_name"
+}
+
+ACCESSIBILITY_WHERE='System Settings > Privacy & Security > System & App Protection Override (choose Override System Protections, or click i and turn on Control Your Entire Mac and All Apps on macOS 27.3+), Device Control and Data Access (macOS 27.0-27.2), or Accessibility (earlier macOS)'
+GUEST_STEPS="In the guest, turn on automatic login in System Settings > Users & Groups, run sh \"/Volumes/My Shared Files/guest-setup.sh\" in Terminal, then allow agent-desktop-guest under $ACCESSIBILITY_WHERE."
 
 # The guest agent starts with the guest's login. Silence may be a slow start as well as a lost agent, so it never
 # drops the setup record: a guest that answers later is running again without anyone touching it.
 guest_not_answering() {
-  if [ ! -f "$AD_SANDBOX_DIR/setup_done" ]; then
+  if ! setup_is_current "$AD_SANDBOX_DIR"; then
     needs_setup "The guest agent in sandbox $1 is not answering. $GUEST_STEPS" "$1"
     return 0
   fi
@@ -694,14 +733,18 @@ enroll_guest_agent() {
     emit_fail ACTION_FAILED "The guest agent key for sandbox $enroll_name could not be saved." "Run agent-desktop sandbox start $enroll_name --set agent_key=<key> again after checking the permissions of its directory."
     return 1
   fi
+  if ! guest_agent_current "$guest_state"; then
+    outdated_guest_setup "$enroll_name" "Sandbox $enroll_name recorded the guest agent key you approved. "
+    return 0
+  fi
   case $guest_state in
     *'"accessibility":true'*)
-      [ -f "$AD_SANDBOX_DIR/setup_done" ] || : > "$AD_SANDBOX_DIR/setup_done"
+      setup_is_current "$AD_SANDBOX_DIR" || mark_setup_done "$AD_SANDBOX_DIR"
       emit_ok running "Sandbox $enroll_name recorded the guest agent key you approved, and guest setup is complete."
       ;;
     *)
       rm -f "$AD_SANDBOX_DIR/setup_done"
-      emit_ok needs_setup "Sandbox $enroll_name recorded the guest agent key you approved. Accessibility is still off for agent-desktop-guest: in the guest, switch it on in System Settings > Privacy & Security > Accessibility, then run agent-desktop sandbox status $enroll_name." "agent-desktop sandbox status $enroll_name"
+      emit_ok needs_setup "Sandbox $enroll_name recorded the guest agent key you approved. Full Accessibility access is still off for agent-desktop-guest: in the guest, allow it under $ACCESSIBILITY_WHERE, then run agent-desktop sandbox status $enroll_name." "agent-desktop sandbox status $enroll_name"
       ;;
   esac
 }
@@ -734,14 +777,18 @@ check_guest_setup() {
     guest_not_answering "$name"
     return 0
   fi
+  if ! guest_agent_current "$guest_state"; then
+    outdated_guest_setup "$name" ""
+    return 0
+  fi
   case $guest_state in
     *'"accessibility":true'*)
-      [ -f "$AD_SANDBOX_DIR/setup_done" ] || : > "$AD_SANDBOX_DIR/setup_done"
+      setup_is_current "$AD_SANDBOX_DIR" || mark_setup_done "$AD_SANDBOX_DIR"
       emit_ok running "Sandbox $name is running and guest setup is complete."
       ;;
     *)
       rm -f "$AD_SANDBOX_DIR/setup_done"
-      needs_setup "Accessibility is off for agent-desktop-guest in sandbox $name. In the guest, switch it on in System Settings > Privacy & Security > Accessibility." "$name"
+      needs_setup "Full Accessibility access is off for agent-desktop-guest in sandbox $name. In the guest, allow it under $ACCESSIBILITY_WHERE." "$name"
       ;;
   esac
 }
@@ -807,7 +854,7 @@ do_start() {
   # A guest opens in a window until a person approved its key and its Accessibility was seen, because both steps
   # happen in that window.
   mode=headless
-  if [ "$wants_window" = on ] || [ "$(agent_key_state)" != approved ] || [ ! -f "$AD_SANDBOX_DIR/setup_done" ]; then
+  if [ "$wants_window" = on ] || [ "$(agent_key_state)" != approved ] || ! setup_is_current "$AD_SANDBOX_DIR"; then
     mode=window
   fi
   if [ "$phase" = running ] && [ "$wants_window" = on ] && ! window_is_open; then
@@ -923,7 +970,7 @@ do_exec() {
       exec_failure "Sandbox $name has no approved guest agent key, so nothing was sent to it." "Run guest-setup.sh in the guest, then approve the key it printed with agent-desktop sandbox start $name --set agent_key=<key>."
       ;;
   esac
-  if [ ! -f "$AD_SANDBOX_DIR/setup_done" ]; then
+  if ! setup_is_current "$AD_SANDBOX_DIR"; then
     exec_failure "Sandbox $name still needs guest setup." "Run agent-desktop sandbox status $name."
   fi
   if [ ! -f "$AD_BINARY" ]; then

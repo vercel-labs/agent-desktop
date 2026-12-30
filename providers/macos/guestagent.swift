@@ -6,7 +6,7 @@ import Foundation
 /// The byte protocol the host speaks to this agent over the virtual machine's socket device.
 enum Wire {
     static let port: UInt32 = 7273
-    static let agentVersion = 1
+    static let agentVersion = 2
     static let hostAddress: UInt32 = 2
     static let anyAddress: UInt32 = UInt32.max
     static let frameLimit = 65536
@@ -206,6 +206,39 @@ enum Command {
 
 enum Permissions {
     static let probeArgument = "accessibility"
+
+    /// Returns true on macOS 27.3 and later, where Accessibility trust can be scoped to selected apps.
+    private static func requiresWholeMacCheck() -> Bool {
+        var size = 0
+        guard sysctlbyname("kern.osproductversion", nil, &size, nil, 0) == 0, size > 0 else {
+            return false
+        }
+        var buffer = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("kern.osproductversion", &buffer, &size, nil, 0) == 0 else {
+            return false
+        }
+        let version = String(cString: buffer)
+        let parts = version.split(separator: ".")
+        guard let major = parts.first.flatMap({ Int($0) }) else { return false }
+        let minor = parts.count > 1 ? (Int(parts[1]) ?? 0) : 0
+        return major > 27 || (major == 27 && minor >= 3)
+    }
+
+    /// Verifies whole-Mac Accessibility trust: plain `AXIsProcessTrusted()` before macOS 27.3,
+    /// plus the all-applications target check on 27.3+ so scoped Choose Apps grants fail closed.
+    static func hasFullAccessibilityTrust() -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        guard let keySym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "kAXTrustedCheckOptionTargetBundleIdentifier"),
+              let allSym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "kAXTrustedCheckTargetAllApplications") else {
+            return !requiresWholeMacCheck()
+        }
+        let keyPtr = keySym.assumingMemoryBound(to: CFString?.self).pointee
+        let allPtr = allSym.assumingMemoryBound(to: CFString?.self).pointee
+        guard let key = keyPtr, let allApps = allPtr else {
+            return !requiresWholeMacCheck()
+        }
+        return AXIsProcessTrustedWithOptions([key as String: allApps as String] as CFDictionary)
+    }
 
     /// A running process keeps the answer macOS gave it at launch, so a fresh copy of the agent asks each time.
     static var accessibility: Bool {
@@ -502,7 +535,7 @@ enum Agent {
 
     static func run() -> Int32 {
         if CommandLine.arguments.dropFirst().first == Permissions.probeArgument {
-            return AXIsProcessTrusted() ? 0 : 1
+            return Permissions.hasFullAccessibilityTrust() ? 0 : 1
         }
         if CommandLine.arguments.dropFirst().first == printKeyArgument {
             return printKey()

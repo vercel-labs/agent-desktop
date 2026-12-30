@@ -113,8 +113,29 @@ echo "Use the sandbox name in place of <name>. Until the host approves this key,
 echo "The key belongs to the account that ran this script. If that is not the account the sandbox should use, stop"
 echo "the sandbox and run this script again while the intended account is logged in."
 
-echo "One more step in the guest: when macOS asks, open System Settings > Privacy & Security > Accessibility and switch on $name."
-echo "For screenshots, switch it on under Screen & System Audio Recording too."
+os_ver=$(sysctl -n kern.osproductversion 2>/dev/null || echo "")
+os_major=${os_ver%%.*}
+case $os_ver in
+  *.*)
+    os_rest=${os_ver#*.}
+    os_minor=${os_rest%%.*}
+    ;;
+  *)
+    os_minor=0
+    ;;
+esac
+if [ -n "$os_major" ] && [ "$os_major" -gt 27 ] 2>/dev/null || \
+   { [ "$os_major" = "27" ] && [ -n "$os_minor" ] && [ "$os_minor" -ge 3 ] 2>/dev/null; }; then
+  echo "One more step in the guest: open System Settings > Privacy & Security > System & App Protection Override, click +, pick $name under Recently Requested (or Choose App...), and choose Override System Protections."
+  echo "If you chose Choose Apps by mistake, click the info button next to $name and turn on Control Your Entire Mac and All Apps."
+  echo "For screenshots, open Screen & System Audio Recording and turn on $name or add it with the top + button."
+elif [ "$os_major" = "27" ]; then
+  echo "One more step in the guest: when macOS asks, open System Settings > Privacy & Security > Device Control and Data Access and switch on $name."
+  echo "For screenshots, switch it on under Screen & System Audio Recording too."
+else
+  echo "One more step in the guest: when macOS asks, open System Settings > Privacy & Security > Accessibility and switch on $name."
+  echo "For screenshots, switch it on under Screen Recording (or Screen & System Audio Recording) too."
+fi
 if ! defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser >/dev/null 2>&1; then
   echo "Automatic login is off. Turn it on in System Settings > Users & Groups, or the sandbox cannot reach its desktop when it starts without a window."
 fi
