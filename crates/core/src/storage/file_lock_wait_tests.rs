@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use super::{GHOSTS, abandoned_waiter_epoch, settle_abandoned_waiters};
 use crate::refs::refs_test_support::HomeGuard;
+use crate::storage::file_lock::lock_file;
 use crate::{Deadline, FileLock};
 
 fn lock_path(home: &HomeGuard) -> std::path::PathBuf {
@@ -162,6 +163,29 @@ fn an_abandoned_helper_that_vanishes_during_try_lock_still_prompts_a_retry() {
         Deadline::after(5_000).unwrap(),
         abandoned_waiter_epoch(&path),
     ));
+}
+
+#[test]
+fn an_uncontended_lock_survives_an_expired_deadline_while_a_contended_one_times_out() {
+    let home = HomeGuard::new();
+    let path = lock_path(&home);
+    let clock = crate::wait::deadline::VirtualClock::freeze();
+    let deadline = Deadline::after(200).unwrap();
+    let file = crate::storage::private_file::open_private_lock(&path, true).unwrap();
+    clock.advance(Duration::from_millis(200));
+    assert!(deadline.is_expired());
+
+    let (locked, contention) = lock_file(file, deadline, "uncontended", &path)
+        .expect("a lock taken without waiting outlives the deadline");
+    assert_eq!(contention, 0);
+    drop(locked);
+
+    let held = FileLock::acquire(&path, Deadline::after(1_000).unwrap(), "holder").unwrap();
+    let contender = crate::storage::private_file::open_private_lock(&path, false).unwrap();
+    let error = lock_file(contender, deadline, "contended", &path)
+        .expect_err("a contended lock has no budget left");
+    assert_eq!(error.code, crate::ErrorCode::Timeout);
+    drop(held);
 }
 
 #[test]

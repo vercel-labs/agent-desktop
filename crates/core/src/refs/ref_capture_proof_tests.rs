@@ -3,10 +3,9 @@ use crate::locator::live_locator::{
     ObservationRoot, ObservationSource, ObservedSubtree, ObservedTree,
 };
 use crate::refs::ref_alloc::allocate_refs;
-use crate::refs::ref_alloc_config::RefAllocConfig;
-use crate::refs::ref_alloc_config::RefAllocOptions;
-use crate::refs::ref_alloc_config::RefAllocScope;
-use crate::refs::ref_alloc_config::RefAllocSource;
+use crate::refs::ref_alloc_config::{
+    RefAllocConfig, RefAllocOptions, RefAllocScope, RefAllocSource,
+};
 use crate::refs::ref_capture_proof::CaptureProof;
 use crate::{AccessibilityNode, ElementIdentifier, IdentifierKind, RefMap, WindowInfo};
 

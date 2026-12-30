@@ -1,7 +1,7 @@
 use crate::AccessibilityNode;
-use crate::refs::ref_capture_proof::CaptureProof;
 use crate::refs::ref_identity::has_meaningful_identity;
 use crate::refs::ref_skeleton_anchors::{carries_element_token, plan_skeleton_anchors};
+use crate::refs::refs_validate::MAX_PATH_DEPTH;
 use crate::refs::{RefEntry, RefMap};
 use std::collections::HashSet;
 
@@ -209,7 +209,7 @@ pub(crate) fn selects_tokenless_entry(node: &AccessibilityNode) -> bool {
 fn selects_tokenless_at(
     node: &AccessibilityNode,
     path: &mut Vec<usize>,
-    plan: &AllocationPlan<'_>,
+    plan: &AllocationPlan,
 ) -> bool {
     let tokenless = !carries_element_token(node);
     if tokenless && (is_ref_able(node) || plan.skeleton_anchors.contains(path.as_slice())) {
@@ -224,34 +224,29 @@ fn selects_tokenless_at(
 }
 
 /// What one allocation decides once for every node it visits: which boundary
-/// nodes anchor a skeleton, and which entries the observation's capture proof
-/// found exactly once.
-struct AllocationPlan<'a> {
+/// nodes anchor a skeleton.
+struct AllocationPlan {
     skeleton_anchors: HashSet<Vec<usize>>,
-    capture: Option<&'a CaptureProof<'a>>,
 }
 
-impl<'a> AllocationPlan<'a> {
+impl AllocationPlan {
     /// Anchors the boundaries a later resolve can re-identify: one carrying an
     /// element token or one the capture found exactly once. A boundary that is
     /// neither leaves its anchor to the nearest ancestor that is, since geometry
     /// is not identity and a twin cannot be re-identified.
-    fn new(node: &AccessibilityNode, config: &RefAllocConfig<'a>) -> Self {
-        let capture = config.capture;
+    fn new(node: &AccessibilityNode, config: &RefAllocConfig<'_>) -> Self {
         let mut skeleton_anchors = HashSet::new();
         if config.scope.root_ref_id.is_none() {
             let offered = |boundary: &AccessibilityNode, path: &[usize]| {
                 carries_element_token(boundary)
-                    || capture.is_some_and(|proof| {
-                        proof.proves(&skeleton_anchor_entry(boundary, &config.source, path), path)
-                    })
+                    || planned_entry(boundary, config, path, EntryKind::SkeletonAnchor)
+                        .identity
+                        .proof
+                        .is_unique()
             };
             plan_skeleton_anchors(node, &mut Vec::new(), &mut skeleton_anchors, &offered);
         }
-        Self {
-            skeleton_anchors,
-            capture,
-        }
+        Self { skeleton_anchors }
     }
 
     /// Every boundary that could anchor a skeleton, offered or not, because a
@@ -259,40 +254,47 @@ impl<'a> AllocationPlan<'a> {
     fn candidates(node: &AccessibilityNode) -> Self {
         let mut skeleton_anchors = HashSet::new();
         plan_skeleton_anchors(node, &mut Vec::new(), &mut skeleton_anchors, &|_, _| true);
-        Self {
-            skeleton_anchors,
-            capture: None,
-        }
-    }
-
-    /// Builds `entry` under the capture rule: proven when it is unique in the
-    /// window or inside the chain of ancestors recorded on it.
-    fn prove(&self, entry: &mut RefEntry, path: &[usize]) {
-        if let Some(capture) = self.capture {
-            capture.prove_at(entry, path);
-        }
+        Self { skeleton_anchors }
     }
 }
 
-fn skeleton_anchor_entry(
+#[derive(Clone, Copy)]
+enum EntryKind {
+    RefAble,
+    SkeletonAnchor,
+}
+
+/// Builds the entry a node's ref is saved as and proves it under the capture,
+/// so planning and allocation always agree on its identity.
+fn planned_entry(
     node: &AccessibilityNode,
-    source: &crate::refs::ref_alloc_config::RefAllocSource<'_>,
+    config: &RefAllocConfig<'_>,
     path: &[usize],
+    kind: EntryKind,
 ) -> RefEntry {
-    let mut entry = ref_entry_from_node(node, source, None, path);
-    entry.capabilities.available_actions = vec![];
-    entry
-}
-
-/// A name on a mutable-value element whose value went unread may be that value,
-/// and a value is never identity, so it is not recorded.
-fn forget_name_of_unread_value(entry: &mut RefEntry, plan: &AllocationPlan, path: &[usize]) {
-    let unread = plan
-        .capture
-        .is_some_and(|capture| capture.value_unread_at(path));
-    if unread && crate::tree::roles::is_mutable_value_role(&entry.identity.role) {
-        entry.identity.name = None;
+    let root_ref = match kind {
+        EntryKind::RefAble => config.scope.root_ref_id.map(str::to_string),
+        EntryKind::SkeletonAnchor => None,
+    };
+    let mut entry = ref_entry_from_node(node, &config.source, root_ref, path);
+    entry.scope.path_is_absolute =
+        matches!(kind, EntryKind::RefAble) && config.scope.root_ref_id.is_some();
+    if matches!(kind, EntryKind::SkeletonAnchor) {
+        entry.capabilities.available_actions = vec![];
     }
+    if let Some(capture) = config.capture {
+        if capture.value_unread_at(path)
+            && crate::tree::roles::is_mutable_value_role(&entry.identity.role)
+        {
+            entry.identity.name = None;
+        }
+        capture.prove_at(&mut entry, path);
+    }
+    entry.source.renderer_accessibility_forced = config.options.force_renderer_accessibility;
+    if !config.options.include_bounds && has_meaningful_identity(&entry) {
+        entry.geometry.bounds = None;
+    }
+    entry
 }
 
 fn allocate_refs_at_path(
@@ -311,19 +313,7 @@ fn allocate_refs_at_path(
     if let Some(root_ref_id) = drill_root {
         node.ref_id = Some(root_ref_id.to_string());
     } else if node_is_ref_able {
-        let mut entry = ref_entry_from_node(
-            &node,
-            &config.source,
-            config.scope.root_ref_id.map(str::to_string),
-            path,
-        );
-        entry.scope.path_is_absolute = config.scope.root_ref_id.is_some();
-        forget_name_of_unread_value(&mut entry, plan, path);
-        plan.prove(&mut entry, path);
-        entry.source.renderer_accessibility_forced = config.options.force_renderer_accessibility;
-        if !config.options.include_bounds && has_meaningful_identity(&entry) {
-            entry.geometry.bounds = None;
-        }
+        let entry = planned_entry(&node, config, path, EntryKind::RefAble);
         node.ref_id = allocate_observed_ref(refmap, entry)?;
     }
 
@@ -332,12 +322,7 @@ fn allocate_refs_at_path(
         && plan.skeleton_anchors.contains(path.as_slice());
 
     if is_skeleton_anchor {
-        let mut entry = skeleton_anchor_entry(&node, &config.source, path);
-        plan.prove(&mut entry, path);
-        entry.source.renderer_accessibility_forced = config.options.force_renderer_accessibility;
-        if !config.options.include_bounds && has_meaningful_identity(&entry) {
-            entry.geometry.bounds = None;
-        }
+        let entry = planned_entry(&node, config, path, EntryKind::SkeletonAnchor);
         node.ref_id = allocate_observed_ref(refmap, entry)?;
     }
 
@@ -377,6 +362,9 @@ fn allocate_observed_ref(
     refmap: &mut RefMap,
     entry: RefEntry,
 ) -> Result<Option<String>, crate::AppError> {
+    if entry.scope.root_ref.is_some() && entry.scope.path.len() > MAX_PATH_DEPTH {
+        return Err(crate::AppError::invalid_input("RefEntry path is too deep"));
+    }
     match refmap.try_allocate_observed(entry)? {
         crate::refs::ref_alloc_config::RefAllocation::Allocated(ref_id) => Ok(Some(ref_id)),
         crate::refs::ref_alloc_config::RefAllocation::SkippedInvalidRole

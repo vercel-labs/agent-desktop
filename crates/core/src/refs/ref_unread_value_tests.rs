@@ -93,3 +93,45 @@ fn a_found_field_with_an_unread_value_does_not_record_its_name() {
 
     assert_eq!(entry.identity.name, None);
 }
+
+#[test]
+fn twin_unread_value_boundaries_fall_to_a_proven_parent_anchor() {
+    let boundary = |name: &str| {
+        let mut node = evidence("scrollbar", name, Vec::new(), 0);
+        node.value = LocatorField::Unknown;
+        let child =
+            ObservedSubtree::new(evidence("group", "", Vec::new(), 0), Vec::new(), true, None);
+        ObservedSubtree::new(node, vec![child], true, Some(1))
+    };
+    let mut tree = ObservedTree::from_roots(
+        vec![ObservedSubtree::new(
+            evidence("window", "Fixture", Vec::new(), 0),
+            vec![ObservedSubtree::new(
+                evidence("group", "Panel", Vec::new(), 0),
+                vec![boundary("Left"), boundary("Right")],
+                true,
+                None,
+            )],
+            true,
+            None,
+        )],
+        ObservationSource::Window {
+            window: fixture_window(),
+            surface: crate::SnapshotSurface::Window,
+            renderer_accessibility_forced: false,
+        },
+        LocatorStats::default(),
+        true,
+    )
+    .expect("the fixture observes");
+    let (root, _, _) = tree.project_partial().expect("the fixture projects");
+    let proof = CaptureProof::new(&tree);
+    let mut refmap = RefMap::new();
+    allocate_refs(root, &mut refmap, &config(&proof)).expect("the fixture allocates");
+
+    assert_eq!(refmap.len(), 1, "the unread twins cannot anchor a skeleton");
+    let anchor = refmap.get("@e1").expect("the parent anchors the boundary");
+    assert_eq!(anchor.identity.role, "group");
+    assert_eq!(anchor.identity.name.as_deref(), Some("Panel"));
+    assert!(anchor.identity.proof.is_unique());
+}

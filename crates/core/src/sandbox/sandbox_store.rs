@@ -40,7 +40,10 @@ pub(crate) fn hold(root: &Path, name: &str) -> Result<FileLock, AppError> {
         Deadline::after(BUSY_WAIT_MS)?,
         "sandbox change",
     )
-    .map_err(|_| busy(name))
+    .map_err(|error| match error.code {
+        ErrorCode::Timeout => busy(name),
+        _ => AppError::Adapter(error),
+    })
 }
 
 /// Whether `dir` holds nothing but the temporaries of a record write that never finished.

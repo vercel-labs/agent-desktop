@@ -386,3 +386,7 @@ mod transaction_tests;
 #[cfg(test)]
 #[path = "refs_store_retained_tests.rs"]
 mod retained_tests;
+
+#[cfg(test)]
+#[path = "refs_store_property_tests.rs"]
+mod refs_store_property_tests;
