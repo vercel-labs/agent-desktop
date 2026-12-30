@@ -194,11 +194,7 @@ fn focus_state(
     match ax_state(pid, hidden) {
         Ok(state) => Ok(state),
         Err(_) if !focused_only && has_visible_window => {
-            Ok(crate::system::window::window_ax_state::WindowAxState {
-                focused: None,
-                minimized_by_id: rustc_hash::FxHashMap::default(),
-                accessible_window_ids: rustc_hash::FxHashSet::default(),
-            })
+            Ok(crate::system::window::window_ax_state::WindowAxState::default())
         }
         Err(error) => Err(error),
     }
@@ -301,7 +297,7 @@ fn windows_from_records_with_focus(
     let mut windows = Vec::new();
     let mut focused_seen = false;
 
-    for record in candidates {
+    for mut record in candidates {
         let process_instance = record.process_instance.as_deref().ok_or_else(|| {
             identity_race_error(
                 record.pid,
@@ -334,6 +330,7 @@ fn windows_from_records_with_focus(
                 "window owner changed after accessibility focus read",
             ));
         }
+        record.adopt_ax_title(&state.titles_by_id);
         let is_focused = !focused_seen
             && matches_focused_window(
                 record.display_title(),

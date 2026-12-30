@@ -393,7 +393,6 @@ fn record(pid: i32, window_number: i64, title: &str) -> WindowRecord {
 fn ax_state(focused: Option<(Option<String>, Option<i64>)>) -> WindowAxState {
     WindowAxState {
         focused,
-        minimized_by_id: FxHashMap::default(),
-        accessible_window_ids: FxHashSet::default(),
+        ..Default::default()
     }
 }

@@ -3,11 +3,21 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 type AxWindowIdentity = (Option<String>, Option<i64>);
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct WindowAxState {
     pub(crate) focused: Option<AxWindowIdentity>,
     pub(crate) minimized_by_id: FxHashMap<i64, bool>,
     pub(crate) accessible_window_ids: FxHashSet<i64>,
+    /// Each window's own accessibility title, the name a window has when the
+    /// window server withholds it from a caller without Screen Recording access.
+    pub(crate) titles_by_id: FxHashMap<i64, String>,
+}
+
+/// What one pass over an app's accessibility windows learned about them.
+#[derive(Debug, Default)]
+pub(crate) struct WindowLabels {
+    pub(crate) accessible: FxHashSet<i64>,
+    pub(crate) titles: FxHashMap<i64, String>,
 }
 
 pub(crate) fn read_until(
@@ -19,6 +29,7 @@ pub(crate) fn read_until(
     let focused = focused_identity(&app, pid, deadline)?;
     let mut minimized_by_id = FxHashMap::default();
     let mut accessible_window_ids = FxHashSet::default();
+    let mut titles_by_id = FxHashMap::default();
     for_each_window(pid, hidden, (deadline, deadline), |window, window_id| {
         accessible_window_ids.insert(window_id);
         if let Some(minimized) =
@@ -26,13 +37,26 @@ pub(crate) fn read_until(
         {
             minimized_by_id.insert(window_id, minimized);
         }
+        if let Some(title) = ax_title(window, deadline) {
+            titles_by_id.insert(window_id, title);
+        }
         Ok(())
     })?;
     Ok(WindowAxState {
         focused,
         minimized_by_id,
         accessible_window_ids,
+        titles_by_id,
     })
+}
+
+/// A window's nonempty accessibility title. A failed read is no title, never a
+/// failed inventory: the window keeps the name the window server gave it.
+fn ax_title(window: &crate::tree::AXElement, deadline: Deadline) -> Option<String> {
+    crate::tree::surface_read::string(window, "AXTitle", deadline)
+        .ok()
+        .flatten()
+        .filter(|title| !title.trim().is_empty())
 }
 
 pub(crate) fn read_frontmost_until(
@@ -42,23 +66,25 @@ pub(crate) fn read_frontmost_until(
     let app = crate::tree::element_for_pid(pid);
     Ok(WindowAxState {
         focused: focused_identity(&app, pid, deadline)?,
-        minimized_by_id: FxHashMap::default(),
-        accessible_window_ids: FxHashSet::default(),
+        ..WindowAxState::default()
     })
 }
 
-pub(crate) fn accessible_window_ids_until(
+pub(crate) fn window_labels_until(
     pid: i32,
     hidden: &[i64],
     deadline: Deadline,
-) -> Result<FxHashSet<i64>, AdapterError> {
-    let mut ids = FxHashSet::default();
+) -> Result<WindowLabels, AdapterError> {
+    let mut labels = WindowLabels::default();
     let reads = deadline.capped(LABEL_READ_BUDGET);
-    for_each_window(pid, hidden, (reads, deadline), |_, id| {
-        ids.insert(id);
+    for_each_window(pid, hidden, (reads, deadline), |window, id| {
+        labels.accessible.insert(id);
+        if let Some(title) = ax_title(window, reads) {
+            labels.titles.insert(id, title);
+        }
         Ok(())
     })?;
-    Ok(ids)
+    Ok(labels)
 }
 
 /// Visits the windows an app lists. A number in `hidden` that the list lacks is
@@ -136,7 +162,7 @@ const LABEL_READ_BUDGET: std::time::Duration = std::time::Duration::from_millis(
 
 pub(crate) fn label_accessibility_until(windows: &mut [WindowInfo], deadline: Deadline) {
     label_accessibility(windows, |pid, hidden| {
-        accessible_window_ids_until(pid, hidden, deadline)
+        window_labels_until(pid, hidden, deadline)
     });
 }
 
@@ -148,24 +174,31 @@ fn hidden_numbers(windows: &[WindowInfo], pid: agent_desktop_core::ProcessId) ->
         .collect()
 }
 
+/// Marks which windows the owner lists and names the windows the window server
+/// left unnamed. An unnamed window carries its owner's name, so only a window
+/// titled exactly like its app takes the title the window itself publishes.
 pub(crate) fn label_accessibility(
     windows: &mut [WindowInfo],
-    mut read: impl FnMut(i32, &[i64]) -> Result<FxHashSet<i64>, AdapterError>,
+    mut read: impl FnMut(i32, &[i64]) -> Result<WindowLabels, AdapterError>,
 ) {
     let mut pids = windows.iter().map(|window| window.pid).collect::<Vec<_>>();
     pids.sort_unstable();
     pids.dedup();
     for pid in pids {
-        let Some(accessible_ids) = crate::system::process::process_identity::to_pid_t(pid)
+        let Some(labels) = crate::system::process::process_identity::to_pid_t(pid)
             .ok()
             .and_then(|owner| read(owner, &hidden_numbers(windows, pid)).ok())
         else {
             continue;
         };
         for window in windows.iter_mut().filter(|window| window.pid == pid) {
-            window.state.accessible =
-                crate::system::window::window_resolve::parse_window_number(&window.id)
-                    .is_some_and(|id| accessible_ids.contains(&id));
+            let number = crate::system::window::window_resolve::parse_window_number(&window.id);
+            window.state.accessible = number.is_some_and(|id| labels.accessible.contains(&id));
+            if let Some(title) = number.and_then(|id| labels.titles.get(&id))
+                && window.title == window.app
+            {
+                window.title.clone_from(title);
+            }
         }
     }
 }
@@ -311,7 +344,7 @@ mod tests {
 
         label_accessibility(&mut windows, |pid, _| {
             if pid == 10 {
-                Ok(FxHashSet::default())
+                Ok(super::WindowLabels::default())
             } else {
                 Err(agent_desktop_core::AdapterError::timeout("busy"))
             }
@@ -319,6 +352,27 @@ mod tests {
 
         assert!(!windows[0].state.accessible);
         assert!(windows[1].state.accessible);
+    }
+
+    #[test]
+    fn only_a_window_named_after_its_app_takes_its_accessibility_title() {
+        let mut unnamed = window(10, "w-1");
+        unnamed.title = "Fixture".into();
+        let mut no_title = window(10, "w-3");
+        no_title.title = "Fixture".into();
+        let mut windows = vec![unnamed, window(10, "w-2"), no_title];
+
+        label_accessibility(&mut windows, |_, _| {
+            Ok(super::WindowLabels {
+                accessible: FxHashSet::from_iter([1, 2, 3]),
+                titles: [(1, "Report.txt".into()), (2, "Other".into())]
+                    .into_iter()
+                    .collect(),
+            })
+        });
+
+        let titles: Vec<&str> = windows.iter().map(|w| w.title.as_str()).collect();
+        assert_eq!(titles, ["Report.txt", "Main", "Fixture"]);
     }
 
     fn window(pid: u32, id: &str) -> WindowInfo {

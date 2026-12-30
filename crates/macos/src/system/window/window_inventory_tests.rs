@@ -35,8 +35,7 @@ fn ax_state(
 ) -> crate::system::window::window_ax_state::WindowAxState {
     crate::system::window::window_ax_state::WindowAxState {
         focused,
-        minimized_by_id: FxHashMap::default(),
-        accessible_window_ids: rustc_hash::FxHashSet::default(),
+        ..Default::default()
     }
 }
 

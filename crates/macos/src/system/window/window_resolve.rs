@@ -71,10 +71,11 @@ pub(crate) fn resolve_window_strict(
     win: &WindowInfo,
     deadline: Deadline,
 ) -> Result<WindowInfo, AdapterError> {
-    let (window_number, record) = locate_verified_record_until(win, deadline)?;
+    let (window_number, mut record) = locate_verified_record_until(win, deadline)?;
     let ax_state =
         crate::system::window::window_ax_state::read_until(record.pid, &[window_number], deadline)?;
     verify_window_record(win, &record)?;
+    record.adopt_ax_title(&ax_state.titles_by_id);
     let mut resolved = window_info_from_record(win, &record)?;
     resolved.state.minimized = ax_state.minimized_by_id.get(&window_number).copied();
     resolved.state.is_focused = matches!(

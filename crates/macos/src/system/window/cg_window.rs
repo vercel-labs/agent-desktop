@@ -21,6 +21,14 @@ impl WindowRecord {
         self.title.as_deref().unwrap_or(&self.app_name)
     }
 
+    /// Names a window the window server left unnamed, as it does for a caller
+    /// without Screen Recording access, with the title the window publishes.
+    pub(crate) fn adopt_ax_title(&mut self, titles: &rustc_hash::FxHashMap<i64, String>) {
+        if self.title.is_none() {
+            self.title = titles.get(&self.window_number).cloned();
+        }
+    }
+
     pub(crate) fn into_window_info(
         self,
         is_focused: bool,
