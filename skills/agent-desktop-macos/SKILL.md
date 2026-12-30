@@ -31,6 +31,7 @@ symlink resolves to the file macOS records the grant against). Automation may re
 
 - Native AX element tokens identify individual controls, including twins, and name the process that owns the element, so a hosted control such as a permission password field works while its owner runs. A stale token never falls back to a look-alike search; refs from older binaries keep the host check. Elements without a token follow the core skill's uniqueness rule.
 - A snapshot of an `AXTable` or `AXOutline` keeps only the rows on screen, reports the total in `children_count` and sets `data.complete` false. `snapshot --root <ref>`, `find` and `wait` read every row.
+- An expanded `AXComboBox`, `AXPopUpButton` or `AXMenuButton` also carries, as its last child, the popup container it links through `AXLinkedUIElements`, so the options of an open web combobox sit under the control that owns them. A collapsed control, or one whose children already hold that container, reads as before.
 - `launch` takes a display name, the name in the Mac's own language (`Calculadora`) or a bundle ID. On a running app, `--env` and a non-path `--arg` refuse with `not_delivered`.
 - `list-windows` also lists a floating or panel window an app raises above the normal level, as accessory apps do with settings and panels, while it is on screen.
 - `list-windows` also lists a window on another Space or in full screen. `snapshot` and ref actions reach it without switching Spaces; `screenshot` returns `ACTION_FAILED` until its Space is active.

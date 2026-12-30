@@ -114,11 +114,12 @@ mod imp {
         index: usize,
         deadline: Deadline,
     ) -> ChildRead {
-        super::super::child_source::read_resilient(
+        let base = super::super::child_source::read_resilient(
             crate::tree::properties::element::child_attributes(role),
             deadline,
             |attribute| read_attribute_child_at_for(element, attribute, role, index, deadline),
-        )
+        );
+        super::super::popup_children::linked_child_at(element, role, index, base, deadline)
     }
 
     pub(crate) fn read_attribute_children(
