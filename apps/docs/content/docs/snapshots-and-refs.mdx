@@ -215,3 +215,5 @@ An unknown, expired or pruned baseline is `SNAPSHOT_NOT_FOUND`. A baseline of an
     <tr><td>Saved snapshots per namespace</td><td>128</td><td>When a save pushes the count past 128, the oldest are removed until 96 remain. The snapshot just written is never removed.</td></tr>
   </tbody>
 </table>
+
+Legacy `last_refmap.json` state is not migrated. A direct upgrade that leaves only `last_refmap.json` in the state root, with no saved snapshot pointer, returns `SNAPSHOT_NOT_FOUND` when a command loads the latest snapshot until you take a fresh `snapshot`. Refs saved in the legacy file cannot be used.
