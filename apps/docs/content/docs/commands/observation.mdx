@@ -15,7 +15,7 @@ Captures an application's accessibility tree as JSON. Window-owned surfaces are 
 ```bash
 agent-desktop snapshot [--app NAME] [--window-id ID] [-i] [--compact] [--skeleton] \
                        [--root REF] [--surface KIND] [--max-depth N] [--include-bounds] \
-                       [--timeout-ms MS] [--force-electron-a11y] [--since SNAPSHOT_ID]
+                       [--timeout-ms MS] [--force-electron-a11y] [--since SNAPSHOT_ID] [--relations]
 ```
 
 <table>
@@ -35,6 +35,7 @@ agent-desktop snapshot [--app NAME] [--window-id ID] [-i] [--compact] [--skeleto
     <tr><td><code>--surface KIND</code></td><td><code>window</code></td><td>Read the selected UI surface. On macOS, <code>menu</code> and <code>menubar</code> are application-owned, and <code>notification-center</code> reads the open Notification Center panel. A closed center returns <code>WINDOW_NOT_FOUND</code>. See <a href="/desktop/surfaces#surface-kinds">Surface kinds</a>.</td></tr>
     <tr><td><code>--since SNAPSHOT_ID</code></td><td>none</td><td>Return only what changed since that snapshot of the same target. See <a href="/desktop/snapshots-and-refs#read-only-the-changes">Read only the changes</a>.</td></tr>
     <tr><td><code>--force-electron-a11y</code></td><td>off</td><td>Assume Chromium renderer accessibility is already forced, which skips the activation guidance.</td></tr>
+    <tr><td><code>--relations</code></td><td>off</td><td>Read cross-node accessibility relations (<code>error_message</code>, <code>described_by</code>, <code>controls</code>) across every node instead of the default selective gate.</td></tr>
   </tbody>
 </table>
 

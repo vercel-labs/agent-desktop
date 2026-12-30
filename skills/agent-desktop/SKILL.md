@@ -56,7 +56,7 @@ replace `<...>` with values from real output and use `--help` only for anything 
 
 ```bash
 agent-desktop launch <program>                 # data.window means a window is ready; without it, wait --window
-agent-desktop snapshot -i --app "<app>"        # interactive elements with refs
+agent-desktop snapshot -i --app "<app>"        # interactive elements with refs (add --relations for full-tree relation reads)
 agent-desktop find --app "<app>" --role button --name "<label>"   # matching elements with refs, no full tree
 agent-desktop click '@s8f3k2p9:e12' --wait-for "<role>:<text>"   # act, then return the snapshot showing the result
 agent-desktop set-value '@s8f3k2p9:e4' "<text>"  # replaces the whole value; the headless route

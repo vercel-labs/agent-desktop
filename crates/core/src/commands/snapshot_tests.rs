@@ -3,8 +3,7 @@ use crate::adapter::NoopAdapter as DefaultSurfaceAdapter;
 use crate::adapter::{ActionOps, InputOps, ObservationOps, SystemOps, WindowFilter};
 use crate::context::{CommandContext, WaitSelector};
 use crate::refs::refs_test_support::HomeGuard;
-use crate::{AccessibilityNode, WindowInfo};
-use crate::{AdapterError, ErrorCode};
+use crate::{AccessibilityNode, AdapterError, ErrorCode, WindowInfo};
 struct NoopAdapter;
 impl ObservationOps for NoopAdapter {}
 
@@ -156,6 +155,7 @@ fn base_args() -> SnapshotArgs {
         timeout_ms: None,
         force_electron_a11y: false,
         since: None,
+        relations: false,
     }
 }
 

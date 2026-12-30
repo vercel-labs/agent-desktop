@@ -236,6 +236,7 @@ pub(super) fn snapshot_args() -> SnapshotArgs {
         timeout_ms: None,
         force_electron_a11y: false,
         since: None,
+        relations: false,
     }
 }
 

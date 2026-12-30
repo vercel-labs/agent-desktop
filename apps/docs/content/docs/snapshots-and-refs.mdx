@@ -131,6 +131,10 @@ An element gets a ref when either condition holds:
 
 A container cut off by a skeleton can also receive a ref as a drill target. See [Find the drill target](/desktop/skeleton-and-drill-down#find-the-drill-target).
 
+## Cross-node relations
+
+When a platform publishes semantic links between elements, the owning snapshot node adds a `relations` object with any non-empty subset of `error_message`, `described_by`, and `controls`. Targets with a ref appear as qualified refs; ref-less `error_message` and `described_by` targets inline up to 120 characters of text (unless `secure`). Nodes with no resolved edges omit `relations`.
+
 ## What a ref stores
 
 Each ref maps to a `RefEntry`: the evidence needed to find the same element again. The ref map holds evidence, not live objects.

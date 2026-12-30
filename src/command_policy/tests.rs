@@ -116,6 +116,7 @@ fn invalid_snapshot_root_is_rejected_before_permission_preflight() {
             interactive_only: false,
             compact: false,
             skeleton: false,
+            relations: false,
         },
         surface: crate::cli_args::Surface::Window,
         root: Some("bad-root".into()),

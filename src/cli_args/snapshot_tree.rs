@@ -29,4 +29,10 @@ pub(crate) struct SnapshotTreeArgs {
     )]
     #[serde(default)]
     pub skeleton: bool,
+    #[arg(
+        long,
+        help = "Read cross-node accessibility relations across all nodes"
+    )]
+    #[serde(default)]
+    pub relations: bool,
 }
