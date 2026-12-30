@@ -7,6 +7,9 @@ pub(crate) struct NodeAttrs {
     pub(crate) subrole: Option<String>,
     pub(crate) value: Option<String>,
     pub(crate) name_evidence: NameEvidence,
+    /// The description published apart from every name source, which only
+    /// ever describes the element and never names it.
+    pub(crate) described_by: Option<String>,
     pub(crate) states: NodeAttrStates,
     pub(crate) bounds: Option<Rect>,
     pub(crate) bars: crate::tree::scroll_clip::ScrollBars,

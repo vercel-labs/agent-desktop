@@ -48,12 +48,25 @@ pub(crate) fn name_borrowed(
     name_is_borrowed(evidence, &slot_status(status, role, children_complete))
 }
 
+/// The description: the one published apart from every name source when there
+/// is one, since it cannot be the name, and otherwise core's resolution.
 pub(crate) fn description_field(
     evidence: &NameEvidence,
+    described_by: Option<&str>,
     status: &NodeAttributeStatus,
     role: Option<&str>,
     children_complete: bool,
 ) -> LocatorField<String> {
+    if let Some(text) = described_by.filter(|text| !text.trim().is_empty()) {
+        return if status.field_unknown(DESCRIPTION) {
+            LocatorField::Unknown
+        } else {
+            LocatorField::Known(text.to_owned())
+        };
+    }
+    if status.described_by_unknown() {
+        return LocatorField::Unknown;
+    }
     resolve_description(evidence, &slot_status(status, role, children_complete))
 }
 
@@ -158,7 +171,7 @@ mod tests {
             LocatorField::Unknown
         );
         assert_eq!(
-            description_field(&evidence, &status, Some("AXButton"), true),
+            description_field(&evidence, None, &status, Some("AXButton"), true),
             LocatorField::Unknown
         );
     }
@@ -176,7 +189,7 @@ mod tests {
             LocatorField::Known("scroll-area".into())
         );
         assert_eq!(
-            description_field(&evidence, &status, Some("AXScrollArea"), true),
+            description_field(&evidence, None, &status, Some("AXScrollArea"), true),
             LocatorField::Absent
         );
     }
@@ -195,7 +208,7 @@ mod tests {
             LocatorField::Known("Save".into())
         );
         assert_eq!(
-            description_field(&evidence, &status, Some("AXButton"), true),
+            description_field(&evidence, None, &status, Some("AXButton"), true),
             LocatorField::Known("Saves the draft".into())
         );
     }
@@ -214,7 +227,7 @@ mod tests {
             LocatorField::Known("Save".into())
         );
         assert_eq!(
-            description_field(&evidence, &status, Some("AXButton"), true),
+            description_field(&evidence, None, &status, Some("AXButton"), true),
             LocatorField::Known("Saves the draft".into())
         );
     }
@@ -313,5 +326,68 @@ mod tests {
             name_field(&evidence, &status, Some("AXRow"), true),
             LocatorField::Absent
         );
+    }
+
+    #[test]
+    fn a_description_published_apart_from_the_name_sources_is_the_description() {
+        let evidence = NameEvidence {
+            native_title: Some("Connection".into()),
+            description: Some("Connection".into()),
+            ..NameEvidence::default()
+        };
+        let status = NodeAttributeStatus::default();
+
+        assert_eq!(
+            description_field(
+                &evidence,
+                Some("Online, 1 peer connected"),
+                &status,
+                Some("AXButton"),
+                true,
+            ),
+            LocatorField::Known("Online, 1 peer connected".into())
+        );
+        assert_eq!(
+            name_field(&evidence, &status, Some("AXButton"), true),
+            LocatorField::Known("Connection".into())
+        );
+    }
+
+    #[test]
+    fn an_unread_custom_content_slot_leaves_the_description_unknown() {
+        let evidence = NameEvidence {
+            native_title: Some("Connection".into()),
+            ..NameEvidence::default()
+        };
+        let mut status = NodeAttributeStatus::default();
+        status.record_slot_error(
+            crate::tree::properties::node_attribute_status::CUSTOM_CONTENT,
+            accessibility_sys::kAXErrorCannotComplete,
+        );
+
+        assert_eq!(
+            description_field(&evidence, None, &status, Some("AXButton"), true),
+            LocatorField::Unknown
+        );
+    }
+
+    #[test]
+    fn an_unread_custom_content_slot_keeps_a_name_read_from_a_weaker_source() {
+        let mut status = NodeAttributeStatus::default();
+        status.record_slot_error(
+            crate::tree::properties::node_attribute_status::CUSTOM_CONTENT,
+            accessibility_sys::kAXErrorCannotComplete,
+        );
+        let mut sources = [(); 3].map(|()| NameEvidence::default());
+        sources[0].description = Some("Open Aurora".into());
+        sources[1].child_label = Some("Open Aurora".into());
+        sources[2].placeholder = Some("Open Aurora".into());
+
+        for evidence in sources {
+            assert_eq!(
+                name_field(&evidence, &status, Some("AXButton"), true),
+                LocatorField::Known("Open Aurora".into())
+            );
+        }
     }
 }

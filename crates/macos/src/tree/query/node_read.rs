@@ -193,6 +193,7 @@ pub(crate) fn read_node(
     } else {
         description_field(
             &name_evidence,
+            attrs.described_by.as_deref(),
             &read.status,
             attrs.role.as_deref(),
             children_complete,

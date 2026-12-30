@@ -71,6 +71,7 @@ fn attrs_with_bounds(bounds: Rect) -> NodeAttrs {
             native_title: Some("Target".into()),
             ..agent_desktop_core::NameEvidence::default()
         },
+        described_by: None,
         states: NodeAttrStates::default(),
         bounds: Some(bounds),
         bars: Default::default(),

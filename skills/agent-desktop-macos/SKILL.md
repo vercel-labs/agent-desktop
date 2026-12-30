@@ -57,6 +57,10 @@ symlink resolves to the file macOS records the grant against). Automation may re
   crashes Chromium); if a web tab ignores that press, report it and use `click --headed` only when the user asked.
 - Chromium accessibility is enabled by the adapter when needed. A sparse or incomplete read still needs another
   observation, not an assumption of absence.
+- A web element's `aria-describedby` text is its `description`. Chromium publishes it as custom content rather than
+  `AXDescription`, and hides a button's children, so text inside a button is readable only when the button names it
+  as its description.
+  A changed description changes the element's identity, so take a fresh snapshot before acting on a ref to it.
 - A table cell carries its grid address in `native_id` (kind `grid_cell`, for example `B7`), or its own identifier when
   it has one; the address finds it either way. Get one cell with `find --role cell --native-id B7 --root '<table ref>'`.
   A cell that spans several rows or columns has no address.
