@@ -124,7 +124,7 @@ pub use response::adapter_error::AdapterError;
 pub use response::app_error::AppError;
 pub use response::delivery_disposition::DeliveryDisposition;
 pub use response::error_code::ErrorCode;
-pub use response::headed_mode::headed_mode_suggestion;
+pub use response::headed_mode::{focus_mode_suggestion, headed_mode_suggestion};
 pub use response::output::{ErrorPayload, Response};
 pub use response::recovery_hint::RecoveryHint;
 pub use response::retry_disposition::RetryDisposition;

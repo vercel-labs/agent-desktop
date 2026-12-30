@@ -68,7 +68,8 @@ Each command prints one JSON envelope. A trimmed snapshot:
 - **Dense apps:** map first with `snapshot --skeleton --app Slack -i --compact`, then drill into one region with
   `snapshot --root @s8f3k2p9:e3 -i --compact`.
 - **Headless by default.** Ref actions use the accessibility API without moving the pointer or taking focus. The global
-  `--headed` flag allows physical input.
+  `--allow-focus` flag permits focus changes and real keyboard input without moving the pointer, and `--headed` adds
+  pointer movement and clipboard writes.
 - **Post-action waits** observe the ref's original process. Window-owned refs stay pinned to their original window,
   including refs captured from a sheet, alert, popover, focused view, or Linux menu. macOS application menus keep
   their application-owned surface and need no document window. The wait reads the whole pinned window, so overlay
@@ -121,7 +122,7 @@ Retry a failed command only when `error.disposition.retry` is `safe`. See [JSON 
 { "mcpServers": { "agent-desktop": { "command": "agent-desktop", "args": ["mcp"] } } }
 ```
 
-Global flags given to `mcp`, such as `--session` or `--trace`, apply to every call except `sandbox exec`, whose guest command takes its own flags. `--headed` also applies except for the observation-only calls described below. A server started without `--session` acts in the session its own `desktop_session_start` created, until `desktop_session_end` or exit. Add `--read-only` to serve only the commands that can change nothing. Read-only server calls and compact `desktop_observe` calls always run with strict headless policy, even if the server has `--headed`. Notification reads can inspect an open notification center but cannot open a closed one on macOS or Windows.
+Global flags given to `mcp`, such as `--session` or `--trace`, apply to every call except `sandbox exec`, whose guest command takes its own flags. `--allow-focus` and `--headed` also apply except for the observation-only calls described below. A server started without `--session` acts in the session its own `desktop_session_start` created, until `desktop_session_end` or exit. Add `--read-only` to serve only the commands that can change nothing. Read-only server calls and compact `desktop_observe` calls always run with strict headless policy, even if the server has `--allow-focus` or `--headed`. Notification reads can inspect an open notification center but cannot open a closed one on macOS or Windows.
 
 ## Commands
 

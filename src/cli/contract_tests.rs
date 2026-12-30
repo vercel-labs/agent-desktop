@@ -318,3 +318,28 @@ fn negative_coordinate_flags_state_the_equals_form_in_help() {
         assert!(help.contains(example), "{command} --{arg}: {help}");
     }
 }
+
+#[test]
+fn allow_focus_parses_globally_and_conflicts_with_headed() {
+    let before = Cli::try_parse_from([
+        "agent-desktop",
+        "--allow-focus",
+        "focus-window",
+        "--app",
+        "Finder",
+    ])
+    .expect("--allow-focus before subcommand parses");
+    assert!(before.interaction.allow_focus);
+    assert!(!before.interaction.headed);
+
+    let after = Cli::try_parse_from(["agent-desktop", "click", "@s8f3k2p9:e1", "--allow-focus"])
+        .expect("--allow-focus after subcommand parses");
+    assert!(after.interaction.allow_focus);
+    assert!(!after.interaction.headed);
+
+    let conflict = Cli::try_parse_from(["agent-desktop", "--allow-focus", "--headed", "version"]);
+    assert!(
+        conflict.is_err(),
+        "--allow-focus and --headed must conflict"
+    );
+}

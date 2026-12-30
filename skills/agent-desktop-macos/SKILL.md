@@ -48,7 +48,10 @@ symlink resolves to the file macOS records the grant against). Automation may re
 - Notifications read Notification Center. `list-notifications` refuses with `POLICY_DENIED` while Notification Center is closed because opening it takes focus, and works headless once the panel is open. Use `snapshot --surface notification-center` to read the open panel; a closed center returns `WINDOW_NOT_FOUND` with an open suggestion. Detection checks the panel's `AXSystemDialog` window and ignores desktop widgets. On layouts with a grouped menu bar clock, a headed open requires the clock to be visible and unobstructed. `dismiss-notification`, `dismiss-all-notifications` and `notification-action` always require `--headed`; use `--headed` only when the user asks.
 - Headless menu-opening and dialog-opening actions can refuse before delivery. A label ending in an ellipsis predicts a
   dialog; it does not prove one exists. A click on a button inside a popover refuses with `kind: popover_command`: a
-  share item starts a service whose window takes the front. Stop on a headed-only refusal rather than changing mode.
+  share item starts a service whose window takes the front. Stop on a foreground or headed-only refusal rather than
+  changing mode; when the user allows focus changes and real keyboard input without pointer movement, `--allow-focus`
+  permits those accessibility actions, `focus-window`, and keyboard input while still refusing cursor movement and
+  clipboard writes with `POLICY_DENIED`.
   Headless `restore` of a minimized window and headless `minimize` of the focused window refuse with `POLICY_DENIED`;
   the system raises or moves focus.
 - A file-name text field is not a file-system rename interface. Value-write actions refuse it because a changed field

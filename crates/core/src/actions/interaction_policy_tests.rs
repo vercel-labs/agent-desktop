@@ -118,6 +118,11 @@ fn each_effect_is_allowed_only_by_the_policies_that_grant_it() {
                 assert_eq!(error.disposition, crate::DeliverySemantics::not_delivered());
                 let suggestion = error.suggestion.unwrap_or_default();
                 assert!(suggestion.contains("--headed"), "{suggestion}");
+                assert_eq!(
+                    suggestion.contains("--allow-focus"),
+                    effect == FocusSteal,
+                    "{effect:?}: {suggestion}"
+                );
                 assert!(!suggestion.contains("snapshot"), "{suggestion}");
             }
         }

@@ -121,6 +121,33 @@ fn reports_focused_window_after_os_confirms_focus() {
 }
 
 #[test]
+fn focus_fallback_policy_allows_focus_window() {
+    let target = window("w1", false);
+    let adapter = FocusAdapter {
+        windows: vec![target.clone()],
+        focused_windows: Mutex::new(vec![window("w1", true)]),
+        focused_window_calls: Mutex::new(0),
+        focused_window_supported: true,
+        focus_sent: Mutex::new(false),
+        focused_before: false,
+        focus_delivery: DeliverySemantics::delivered_unverified(),
+    };
+
+    let value = execute(
+        FocusWindowArgs {
+            window_id: Some(target.id),
+            app: None,
+            title: None,
+        },
+        &adapter,
+        crate::InteractionPolicy::focus_fallback(),
+    )
+    .unwrap();
+
+    assert_eq!(value["focused"]["id"], "w1");
+}
+
+#[test]
 fn errors_when_focus_does_not_settle_on_requested_window() {
     let _clock = crate::wait::deadline::VirtualClock::freeze();
     let target = window("w1", false);

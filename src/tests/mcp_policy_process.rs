@@ -155,3 +155,59 @@ fn a_compact_server_serves_three_tools_and_runs_a_command_by_name() {
     assert_eq!(responses[2]["error"]["code"], -32602, "{responses:?}");
     assert_eq!(responses[3]["error"]["code"], -32602, "{responses:?}");
 }
+
+#[test]
+fn allow_focus_server_serves_focus_window_and_cli_still_refuses_pointer_and_clipboard_ops() {
+    let responses = serve(
+        &[
+            list_request(),
+            call(2, "desktop_hover", json!({ "xy": "5,5" })),
+        ],
+        &["--allow-focus"],
+    );
+    let names = tool_names(&responses[0]);
+    assert!(names.contains(&"desktop_focus_window"), "{names:?}");
+    assert!(!names.contains(&"desktop_hover"), "{names:?}");
+    assert!(!names.contains(&"desktop_clipboard_set"), "{names:?}");
+    assert_eq!(responses[1]["error"]["code"], -32602, "{responses:?}");
+
+    for args in [
+        &["--allow-focus", "hover", "--xy", "5,5"][..],
+        &["--allow-focus", "mouse-move", "--xy", "5,5"][..],
+        &["--allow-focus", "mouse-wheel", "--x", "5", "--y", "5"][..],
+        &[
+            "--allow-focus",
+            "drag",
+            "--from-xy",
+            "1,1",
+            "--to-xy",
+            "2,2",
+        ][..],
+        &["--allow-focus", "clipboard-set", "x"][..],
+        &["--allow-focus", "clipboard-clear"][..],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_agent-desktop"))
+            .args(args)
+            .output()
+            .expect("binary runs");
+        let envelope: Value = serde_json::from_slice(&output.stdout).expect("valid JSON envelope");
+        assert_eq!(envelope["ok"], false, "{args:?}: {envelope}");
+        assert_eq!(
+            envelope["error"]["code"], "POLICY_DENIED",
+            "{args:?}: {envelope}"
+        );
+        assert_eq!(
+            envelope["error"]["disposition"]["delivery"], "not_delivered",
+            "{args:?}: {envelope}"
+        );
+    }
+
+    let conflict = Command::new(env!("CARGO_BIN_EXE_agent-desktop"))
+        .args(["--allow-focus", "--headed", "version"])
+        .output()
+        .expect("binary runs");
+    assert!(!conflict.status.success());
+    let conflict_env: Value =
+        serde_json::from_slice(&conflict.stdout).expect("conflict JSON envelope");
+    assert_eq!(conflict_env["error"]["code"], "INVALID_ARGS");
+}

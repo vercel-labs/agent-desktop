@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use super::headed_mode_suggestion;
+use super::{focus_mode_suggestion, headed_mode_suggestion, window_focus_suggestion};
+use crate::InteractionPolicy;
 
 #[test]
 fn headed_guidance_requires_the_users_request_and_names_the_effect() {
@@ -20,6 +21,29 @@ fn headed_guidance_requires_the_users_request_and_names_the_effect() {
             suggestion.contains("otherwise report this limitation to the user"),
             "{suggestion}"
         );
+    }
+}
+
+#[test]
+fn focus_guidance_and_window_focus_suggestion_respect_allow_focus() {
+    let focus_hint = focus_mode_suggestion("takes key focus");
+    assert!(focus_hint.contains("--allow-focus"), "{focus_hint}");
+    assert!(
+        focus_hint.contains("only if the user explicitly asked"),
+        "{focus_hint}"
+    );
+
+    let headless = window_focus_suggestion(InteractionPolicy::headless());
+    assert!(headless.contains("--allow-focus"), "{headless}");
+    assert!(headless.contains("--headed"), "{headless}");
+
+    for policy in [
+        InteractionPolicy::focus_fallback(),
+        InteractionPolicy::headed(),
+    ] {
+        let hint = window_focus_suggestion(policy);
+        assert!(!hint.contains("--allow-focus"), "{hint}");
+        assert!(!hint.contains("--headed"), "{hint}");
     }
 }
 

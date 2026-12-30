@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use std::any::TypeId;
 
 use crate::cli::Cli;
-use crate::command_policy::{CommandAccess, command_access, needs_headed};
+use crate::command_policy::{CommandAccess, admitted_for_policy, command_access};
 
 const TOOL_PREFIX: &str = "desktop";
 const CLAP_HELP_SUBCOMMAND: &str = "help";
@@ -39,6 +39,7 @@ pub(crate) enum HeadedMode {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Admission {
     pub read_only: bool,
+    pub allow_focus: bool,
     pub headed: HeadedMode,
 }
 
@@ -47,7 +48,8 @@ pub(crate) struct Tool {
     pub name: String,
     pub path: Vec<String>,
     pub output: Output,
-    per_call_headed: bool,
+    pub(super) per_call_headed: bool,
+    requires_headed_arg: bool,
     command: Command,
 }
 
@@ -62,21 +64,20 @@ pub(crate) fn tools() -> Vec<Tool> {
     found
 }
 
-/// The tools `admission` serves, so that each listed tool has a way to succeed. A read-only server serves only
-/// the commands that can change nothing, as `command_policy` classifies them; `Tool::mutates` then refuses the
-/// calls that would. A server that cannot run headed drops the commands that fail without it. A server that lets
-/// a call choose headed gives mutating envelope tools a `headed` argument.
+/// Tools `admission` serves so each can succeed. Read-only serves read-only commands;
+/// without headed, headed-only tools drop (keeping `focus-window` under `--allow-focus`).
 pub(crate) fn admitted(admission: Admission) -> Vec<Tool> {
     let mut found = tools();
+    let headed = admission.headed != HeadedMode::Off;
     found.retain(|tool| {
-        let access = command_access(&tool.path);
-        (!admission.read_only || access == CommandAccess::ReadOnly)
-            && (admission.headed != HeadedMode::Off || !needs_headed(&tool.path))
+        (!admission.read_only || command_access(&tool.path) == CommandAccess::ReadOnly)
+            && admitted_for_policy(&tool.path, admission.allow_focus, headed)
     });
     for tool in &mut found {
         tool.per_call_headed = admission.headed == HeadedMode::PerCall
             && command_access(&tool.path) == CommandAccess::Mutating
             && tool.output != Output::Passthrough;
+        tool.requires_headed_arg = !admitted_for_policy(&tool.path, admission.allow_focus, false);
     }
     found
 }
@@ -104,6 +105,7 @@ fn collect(command: &Command, mut path: Vec<String>, found: &mut Vec<Tool>) {
         name,
         output: output_for(&path),
         per_call_headed: false,
+        requires_headed_arg: false,
         path,
         command: command.clone(),
     });
@@ -147,7 +149,7 @@ impl Tool {
     }
 
     fn headed_property(&self) -> Value {
-        let description = match needs_headed(&self.path) {
+        let description = match self.requires_headed_arg {
             true => "Must be true: this command is refused without headed policy",
             false => "Prefer physical delivery and allow focus and pointer changes for this call",
         };

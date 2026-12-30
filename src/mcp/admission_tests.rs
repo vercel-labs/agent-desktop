@@ -1,5 +1,6 @@
 use super::tests::sample;
 use super::*;
+use crate::command_policy::needs_headed;
 
 fn served(admission: Admission) -> Vec<Tool> {
     admitted(admission)
@@ -192,5 +193,56 @@ fn an_always_headed_server_serves_headed_tools_without_a_per_call_argument() {
     );
     assert!(
         headed_argument(&tools, "desktop_clipboard_set").is_some_and(|argument| argument.is_null())
+    );
+}
+
+#[test]
+fn a_focus_only_server_admits_focus_window_and_hides_pointer_and_clipboard_tools() {
+    let tools = served(Admission {
+        allow_focus: true,
+        ..Default::default()
+    });
+    assert!(tools.iter().any(|tool| tool.name == "desktop_focus_window"));
+    assert!(tools.iter().any(|tool| tool.name == "desktop_click"));
+    for hidden in [
+        "desktop_hover",
+        "desktop_drag",
+        "desktop_mouse_move",
+        "desktop_mouse_wheel",
+        "desktop_double_click",
+        "desktop_triple_click",
+        "desktop_clipboard_set",
+        "desktop_clipboard_clear",
+        "desktop_dismiss_notification",
+        "desktop_dismiss_all_notifications",
+        "desktop_notification_action",
+    ] {
+        assert!(!tools.iter().any(|tool| tool.name == hidden), "{hidden}");
+    }
+}
+
+#[test]
+fn allow_focus_with_per_call_headed_marks_focus_window_headed_optional() {
+    let tools = served(Admission {
+        allow_focus: true,
+        headed: HeadedMode::PerCall,
+        ..Default::default()
+    });
+    let focus_desc = headed_argument(&tools, "desktop_focus_window").expect("focus_window served")
+        ["description"]
+        .as_str()
+        .expect("description")
+        .to_string();
+    assert!(
+        !focus_desc.contains("Must be true"),
+        "desktop_focus_window succeeds under --allow-focus without headed: {focus_desc}"
+    );
+    let hover_desc = headed_argument(&tools, "desktop_hover").expect("hover served")["description"]
+        .as_str()
+        .expect("description")
+        .to_string();
+    assert!(
+        hover_desc.contains("Must be true"),
+        "desktop_hover still requires headed: {hover_desc}"
     );
 }

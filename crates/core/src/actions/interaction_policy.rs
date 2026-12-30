@@ -46,11 +46,15 @@ impl InteractionPolicy {
         if allowed {
             return Ok(());
         }
+        let suggestion = match effect {
+            Effect::FocusSteal => crate::focus_mode_suggestion(what),
+            Effect::CursorMove | Effect::ClipboardWrite => crate::headed_mode_suggestion(what),
+        };
         Err(AdapterError::policy_denied_for_policy(
             format!("{operation} {what}, which the interaction policy does not allow"),
             self,
         )
-        .with_suggestion(crate::headed_mode_suggestion(what))
+        .with_suggestion(suggestion)
         .with_details(serde_json::json!({ "effect": effect })))
     }
 

@@ -169,7 +169,7 @@ fn unreadable(policy: InteractionPolicy) -> AdapterError {
         "front-guard",
         policy,
     )
-    .with_suggestion(crate::headed_mode_suggestion(
+    .with_suggestion(crate::focus_mode_suggestion(
         "may take the focus from the user's window",
     ))
 }

@@ -194,9 +194,14 @@ fn execute_with_deadline(
                 std::env::var("AGENT_DESKTOP_SESSION").ok().as_deref(),
             )
             .map_err(pre_dispatch_error)?;
+            let policy = match (cli.interaction.headed, cli.interaction.allow_focus) {
+                (true, _) => agent_desktop_core::InteractionPolicy::headed(),
+                (false, true) => agent_desktop_core::InteractionPolicy::focus_fallback(),
+                (false, false) => agent_desktop_core::InteractionPolicy::headless(),
+            };
             let context = CommandContext::new(session_id, cli.trace, cli.trace_strict)
                 .map_err(pre_dispatch_error)?
-                .with_headed(cli.interaction.headed)
+                .with_interaction_policy(policy)
                 .with_wait_selector(wait_selector.clone());
             let agent_id = cli
                 .identity

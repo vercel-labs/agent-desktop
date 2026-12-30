@@ -51,3 +51,13 @@ pub(crate) fn needs_headed(path: &[String]) -> bool {
             | "notification-action"]
     )
 }
+
+/// Whether `path` can run under `--allow-focus` without full `--headed` policy.
+pub(crate) fn allows_focus_only(path: &[String]) -> bool {
+    matches!(path, [name] if name == "focus-window")
+}
+
+/// Whether a server started with `allow_focus` and `headed` availability can succeed on `path`.
+pub(crate) fn admitted_for_policy(path: &[String], allow_focus: bool, headed: bool) -> bool {
+    headed || !needs_headed(path) || (allow_focus && allows_focus_only(path))
+}

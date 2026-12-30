@@ -75,16 +75,20 @@ pub(crate) fn require_declared(
         .policy
         .require(declared.effect, operation)
         .map_err(|refusal| {
-            refusal
-                .with_suggestion(crate::headed_mode_suggestion(
+            let suggestion = match declared.effect {
+                Effect::FocusSteal => crate::focus_mode_suggestion(
                     "opens a popup, menu or window that takes the foreground",
-                ))
-                .with_details(json!({
-                    "check": "foreground",
-                    "kind": declared.kind,
-                    "foreground_effect": true,
-                    "mechanisms": [operation],
-                }))
+                ),
+                Effect::CursorMove | Effect::ClipboardWrite => crate::headed_mode_suggestion(
+                    "opens a popup, menu or window that takes the foreground",
+                ),
+            };
+            refusal.with_suggestion(suggestion).with_details(json!({
+                "check": "foreground",
+                "kind": declared.kind,
+                "foreground_effect": true,
+                "mechanisms": [operation],
+            }))
         })
 }
 

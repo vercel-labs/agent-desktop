@@ -7,7 +7,7 @@ use crate::{
 };
 use serde_json::Value;
 
-const UNTARGETED_PRESS_SUGGESTION: &str = "Name the target with --app <name> or --window-id <id>: the key then goes to the element that holds the keyboard focus inside that application, and the application stays in the background where the platform can deliver it there. Use --headed only if the user explicitly asked for it.";
+const UNTARGETED_PRESS_SUGGESTION: &str = "Name the target with --app <name> or --window-id <id>: the key then goes to the element that holds the keyboard focus inside that application, and the application stays in the background where the platform can deliver it there. Use --allow-focus (or --headed) only if the user explicitly asked for it.";
 
 pub struct PressArgs {
     pub combo: String,
@@ -36,7 +36,8 @@ pub fn execute(
         )?;
         let process = crate::commands::helpers::process_identity(&live)?;
         pressed_process = Some(process.pid);
-        if context.physical_input_policy().is_headed() {
+        let policy = context.physical_input_policy();
+        if policy.allow_focus_steal {
             match &window {
                 Some(window) => crate::actions::headed_focus::focus_exact_window(
                     window, adapter, context, &lease,
@@ -50,9 +51,8 @@ pub fn execute(
                 )?,
             };
         }
-        let policy = context.physical_input_policy();
         let keyed = match &window {
-            Some(window) if !policy.is_headed() => {
+            Some(window) if !policy.allow_focus_steal => {
                 adapter.press_key_for_window(window, &combo, policy, &lease)
             }
             _ => adapter.press_key_for_app(process.clone(), &combo, policy, &lease),

@@ -30,7 +30,7 @@ the guest's exit status. Read \
 desktop_skills_get with name \"desktop\" first for the observe-act loop, and with name \
 \"platform\" for what differs on this OS. The skills use CLI syntax: `agent-desktop snapshot \
 --app Finder` is desktop_snapshot with {\"app\": \"Finder\"}, and the input schema replaces \
---help. Global flags (--session, --agent-id, --headed, --wait-for, --trace) are fixed \
+--help. Global flags (--session, --agent-id, --allow-focus, --headed, --wait-for, --trace) are fixed \
 by how this server was started and cannot be passed per call, except that a tool with a headed \
 argument takes headed: true. A --read-only server always runs calls headless. \
 desktop_sandbox_exec gets none of them, so put the guest command's flags in its args. Refs such as @s8f3k2p9:e1 come from \
@@ -341,6 +341,7 @@ fn admission(matches: &ArgMatches) -> catalog::Admission {
     };
     catalog::Admission {
         read_only: matches.get_flag("read-only"),
+        allow_focus: matches.get_flag("allow_focus"),
         headed,
     }
 }

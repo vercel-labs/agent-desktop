@@ -25,6 +25,7 @@ fn reject_outer_options(cli: &crate::Cli) -> Result<(), AppError> {
         cli.trace.is_some(),
         cli.trace_strict,
         cli.interaction.headed,
+        cli.interaction.allow_focus,
         cli.post_action_wait.wait_for.is_some(),
         cli.post_action_wait.wait_for_gone.is_some(),
         cli.post_action_wait.wait_timeout.is_some(),

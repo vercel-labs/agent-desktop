@@ -254,7 +254,16 @@ fn exact_window_refusal_respects_the_actual_interaction_mode() {
             .unwrap_err();
         assert_eq!(error.disposition, crate::DeliverySemantics::not_delivered());
         let hint = error.suggestion.unwrap();
-        assert_eq!(hint.contains("--headed"), !policy.is_headed(), "{hint}");
+        assert_eq!(
+            hint.contains("--allow-focus"),
+            !policy.allow_focus_steal,
+            "{hint}"
+        );
+        assert_eq!(
+            hint.contains("--headed"),
+            !policy.allow_focus_steal,
+            "{hint}"
+        );
         assert!(adapter.pressed_pid.lock().unwrap().is_none());
     }
 }
@@ -263,6 +272,21 @@ fn exact_window_refusal_respects_the_actual_interaction_mode() {
 fn headed_brings_the_named_window_forward_instead_of_refusing() {
     let adapter = with_active("w-42", 42);
     let context = CommandContext::default().with_headed(true);
+
+    press_with(None, Some("w-42-prefs"), &adapter, &context).unwrap();
+
+    assert_eq!(
+        adapter.focused_window.lock().unwrap().as_deref(),
+        Some("w-42-prefs")
+    );
+    assert_eq!(*adapter.pressed_pid.lock().unwrap(), Some(42));
+}
+
+#[test]
+fn allow_focus_brings_the_named_window_forward_without_headed() {
+    let adapter = with_active("w-42", 42);
+    let context = CommandContext::default()
+        .with_interaction_policy(crate::InteractionPolicy::focus_fallback());
 
     press_with(None, Some("w-42-prefs"), &adapter, &context).unwrap();
 

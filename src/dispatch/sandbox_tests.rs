@@ -30,6 +30,21 @@ fn outer_global_options_are_rejected_before_sandbox_exec() {
         error.suggestion.is_some(),
         "the refusal must say where the options go"
     );
+
+    let outer_focus = crate::Cli::try_parse_from([
+        "agent-desktop",
+        "--allow-focus",
+        "sandbox",
+        "exec",
+        "dev",
+        "--",
+        "version",
+    ])
+    .unwrap();
+    let AppError::Adapter(focus_error) = reject_outer_options(&outer_focus).unwrap_err() else {
+        panic!("outer --allow-focus must be an adapter error");
+    };
+    assert_eq!(focus_error.code, ErrorCode::InvalidArgs);
 }
 
 struct IdleAdapter;

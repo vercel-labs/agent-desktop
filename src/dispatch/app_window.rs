@@ -44,11 +44,7 @@ pub(super) fn close_app(
             app: args.target.required("close-app")?,
             window_id: args.window_id,
             force: args.force,
-            policy: if context.is_headed() {
-                agent_desktop_core::InteractionPolicy::headed()
-            } else {
-                agent_desktop_core::InteractionPolicy::headless()
-            },
+            policy: context.physical_input_policy(),
         },
         adapter,
     )

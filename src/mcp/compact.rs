@@ -16,7 +16,7 @@ pub(crate) const INSTRUCTIONS: &str = "\
 agent-desktop reads native accessibility trees and operates desktop apps through three tools: \
 desktop_observe (commands that can only read), desktop_act (every command that changes something) \
 and desktop_batch (several commands in order). desktop_observe always runs headless, even with \
-server-level --headed. Pass `command`, such as \"snapshot\" or \"session \
+server-level --allow-focus or --headed. Pass `command`, such as \"snapshot\" or \"session \
 start\", and that command's arguments either at the top level or inside `arguments`. Call \
 desktop_observe with {\"command\": \"skills get\", \"name\": \"desktop\"} first for the observe-act \
 loop, and with name \"platform\" for what differs on this OS. Refs such as @s8f3k2p9:e1 come from \

@@ -7,7 +7,11 @@ use crate::cli::Commands;
 
 mod tool_policy;
 
-pub(crate) use tool_policy::{CommandAccess, command_access, has_mutating_variant, needs_headed};
+#[cfg(test)]
+pub(crate) use tool_policy::needs_headed;
+pub(crate) use tool_policy::{
+    CommandAccess, admitted_for_policy, command_access, has_mutating_variant,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PermissionNeed {

@@ -12,11 +12,19 @@ fn tool_at(path: &[&str]) -> Tool {
 fn child_args(tool: &Tool, arguments: Value, globals: &[&str]) -> Vec<String> {
     let arguments = arguments.as_object().expect("arguments object");
     let argv = tool.argv(arguments).expect("arguments build argv");
+    let per_call_headed =
+        tool.per_call_headed && arguments.get("headed") == Some(&Value::Bool(true));
     let globals = globals.iter().map(ToString::to_string).collect::<Vec<_>>();
-    child_command(Path::new("agent-desktop"), tool, argv, &globals)
-        .get_args()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect()
+    child_command(
+        Path::new("agent-desktop"),
+        tool,
+        argv,
+        &globals,
+        per_call_headed,
+    )
+    .get_args()
+    .map(|arg| arg.to_string_lossy().into_owned())
+    .collect()
 }
 
 #[test]
@@ -145,7 +153,8 @@ fn observation_only_notification_calls_parse_with_strict_headless_policy() {
                 let argv = tool
                     .argv(arguments.as_object().expect("arguments"))
                     .expect("argv");
-                let command = child_command(Path::new("agent-desktop"), &tool, argv, &globals);
+                let command =
+                    child_command(Path::new("agent-desktop"), &tool, argv, &globals, false);
                 let cli = Cli::try_parse_from(
                     std::iter::once(command.get_program()).chain(command.get_args()),
                 )
@@ -169,4 +178,58 @@ fn compact_actions_and_batches_keep_headed_and_other_globals() {
             globals
         );
     }
+}
+
+#[test]
+fn observation_only_calls_strip_allow_focus_and_per_call_headed_drops_allow_focus() {
+    let stripped_ro = interaction_globals(
+        vec!["--allow-focus".into(), "--session=abc".into()],
+        true,
+        false,
+        "desktop_snapshot",
+    );
+    assert_eq!(stripped_ro, ["--session=abc"]);
+
+    let stripped_compact = interaction_globals(
+        vec!["--allow-focus".into(), "--session=abc".into()],
+        false,
+        true,
+        "desktop_observe",
+    );
+    assert_eq!(stripped_compact, ["--session=abc"]);
+
+    let kept_act = interaction_globals(
+        vec!["--allow-focus".into(), "--session=abc".into()],
+        false,
+        true,
+        "desktop_act",
+    );
+    assert_eq!(kept_act, ["--allow-focus", "--session=abc"]);
+
+    let hover = super::super::catalog::admitted(super::super::catalog::Admission {
+        allow_focus: true,
+        headed: super::super::catalog::HeadedMode::PerCall,
+        ..Default::default()
+    })
+    .into_iter()
+    .find(|tool| tool.name == "desktop_hover")
+    .expect("hover served");
+    let args = child_args(
+        &hover,
+        json!({ "xy": "5,5", "headed": true }),
+        &["--allow-focus", "--session=abc"],
+    );
+    assert!(!args.iter().any(|arg| arg == "--allow-focus"), "{args:?}");
+    assert!(args.iter().any(|arg| arg == "--headed"), "{args:?}");
+
+    let type_tool = tool_at(&["type"]);
+    let literal_headed_args = child_args(
+        &type_tool,
+        json!({ "ref_id": "@s8f3k2p9:e1", "text": "--headed" }),
+        &["--allow-focus", "--session=abc"],
+    );
+    assert!(
+        literal_headed_args.iter().any(|arg| arg == "--allow-focus"),
+        "literal '--headed' text must keep server --allow-focus: {literal_headed_args:?}"
+    );
 }

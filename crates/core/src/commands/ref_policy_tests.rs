@@ -182,6 +182,32 @@ fn run(
     ref_action_command::execute(ref_args(snapshot_id), action, adapter, context)
 }
 
+fn run_select(snapshot_id: &str, adapter: &RecordingAdapter, context: &CommandContext) {
+    select::execute(
+        select::SelectArgs {
+            ref_id: format!("@{snapshot_id}:e1"),
+            value: "choice".into(),
+            timeout_ms: None,
+        },
+        adapter,
+        context,
+    )
+    .unwrap();
+}
+
+fn run_set_value(snapshot_id: &str, adapter: &RecordingAdapter, context: &CommandContext) {
+    set_value::execute(
+        set_value::SetValueArgs {
+            ref_id: format!("@{snapshot_id}:e1"),
+            value: "value".into(),
+            timeout_ms: None,
+        },
+        adapter,
+        context,
+    )
+    .unwrap();
+}
+
 fn assert_headless(request: &ActionRequest) {
     assert_eq!(request.policy, InteractionPolicy::headless());
 }
@@ -213,26 +239,8 @@ fn default_ref_commands_use_least_permissive_supported_policy() {
     run(&snapshot_id, Action::Expand, &adapter, &context).unwrap();
     run(&snapshot_id, Action::Collapse, &adapter, &context).unwrap();
     run(&snapshot_id, Action::ScrollTo, &adapter, &context).unwrap();
-    set_value::execute(
-        set_value::SetValueArgs {
-            ref_id: format!("@{}:e1", snapshot_id.clone()),
-            value: "value".into(),
-            timeout_ms: None,
-        },
-        &adapter,
-        &context,
-    )
-    .unwrap();
-    select::execute(
-        select::SelectArgs {
-            ref_id: format!("@{}:e1", snapshot_id.clone()),
-            value: "choice".into(),
-            timeout_ms: None,
-        },
-        &adapter,
-        &context,
-    )
-    .unwrap();
+    run_set_value(&snapshot_id, &adapter, &context);
+    run_select(&snapshot_id, &adapter, &context);
     let before_type = adapter.requests.lock().unwrap().len();
     type_text::execute(
         type_text::TypeArgs {
@@ -289,26 +297,8 @@ fn headed_context_reaches_every_ref_action_without_policy_downgrade() {
     run(&snapshot_id, Action::Collapse, &adapter, &context).unwrap();
     run(&snapshot_id, Action::ScrollTo, &adapter, &context).unwrap();
     run(&snapshot_id, Action::SetFocus, &adapter, &context).unwrap();
-    set_value::execute(
-        set_value::SetValueArgs {
-            ref_id: format!("@{}:e1", snapshot_id.clone()),
-            value: "value".into(),
-            timeout_ms: None,
-        },
-        &adapter,
-        &context,
-    )
-    .unwrap();
-    select::execute(
-        select::SelectArgs {
-            ref_id: format!("@{}:e1", snapshot_id.clone()),
-            value: "choice".into(),
-            timeout_ms: None,
-        },
-        &adapter,
-        &context,
-    )
-    .unwrap();
+    run_set_value(&snapshot_id, &adapter, &context);
+    run_select(&snapshot_id, &adapter, &context);
     type_text::execute(
         type_text::TypeArgs {
             ref_id: format!("@{}:e1", snapshot_id.clone()),
@@ -338,6 +328,34 @@ fn headed_context_reaches_every_ref_action_without_policy_downgrade() {
             InteractionPolicy::headed(),
             "unexpected policy for {:?}",
             request.action
+        );
+    }
+}
+
+#[test]
+fn focus_fallback_context_reaches_semantic_ref_actions_and_refuses_cursor_only_gestures() {
+    let _guard = HomeGuard::new();
+    let sid = snapshot_id();
+    let adapter = RecordingAdapter::new();
+    let ctx =
+        CommandContext::default().with_interaction_policy(InteractionPolicy::focus_fallback());
+    for action in [
+        Action::Click,
+        Action::Toggle,
+        Action::Check,
+        Action::Uncheck,
+        Action::Expand,
+    ] {
+        run(&sid, action, &adapter, &ctx).unwrap();
+    }
+    run_select(&sid, &adapter, &ctx);
+    for request in adapter.requests.lock().unwrap().iter() {
+        assert_eq!(request.policy, InteractionPolicy::focus_fallback());
+    }
+    for gesture in [Action::DoubleClick, Action::TripleClick] {
+        assert_eq!(
+            run(&sid, gesture, &adapter, &ctx).unwrap_err().code(),
+            "POLICY_DENIED"
         );
     }
 }
