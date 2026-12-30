@@ -1,40 +1,33 @@
 //! A click at a window-relative point, delivered without raising the window,
 //! moving the pointer or taking focus. The ladder: resolve the live window,
 //! refuse a point outside it, press the accessibility element under the point,
-//! and only when nothing there can be pressed (or the click is not a plain left
-//! click) refuse a covered point and post a PID-targeted click stamped with the
-//! window. A click that would show a menu or open a dialog is refused unsent
-//! with `POLICY_DENIED` before either mechanism runs, unless the policy allows
-//! taking the foreground.
+//! and only when nothing there can be pressed (or a press would lose the point,
+//! or the click is not a plain left click) refuse a covered point and post a
+//! PID-targeted click stamped with the window. A click that would show a menu or
+//! open a dialog is refused unsent with `POLICY_DENIED` before either mechanism
+//! runs, unless the policy allows taking the foreground.
 
 use agent_desktop_core::{
     ActionResult, ActionStep, AdapterError, Deadline, DeliveryObservation, DeliveryOutcome,
-    DeliverySemantics, ErrorCode, InteractionPolicy, MouseEvent, MouseEventKind, OperationReport,
-    OperationTarget, Point, Rect, StepMechanism, covered, find_actionable, is_plain_click, soft,
-    to_screen,
+    DeliverySemantics, ErrorCode, InteractionPolicy, MouseEvent, OperationReport, OperationTarget,
+    Point, Rect, StepMechanism, covered, find_actionable, is_plain_click, soft, to_screen,
 };
-use core_graphics::event::{CGEventType, EventField};
-use std::time::Duration;
 
 use super::DeliveryTracker;
 use super::ax_perform::{advertises_action, perform_observed_action};
+use super::point_press::stands_in_for_click;
+use super::window_click_delivery::{deliver, recheck_target};
+use super::window_click_hit::settled_hit;
 use super::window_click_policy::{ClickForeground, deliver_pid_click, refuse_press};
 use crate::input::mouse::window_click_pid::WindowClickRoute;
-use crate::input::mouse::{
-    create_event_with_source, down_type, ensure_budget, event_flags, event_source, sleep_bounded,
-    to_cg_button, up_type,
-};
 use crate::system::window::cg_window::WindowRecord;
 use crate::system::window::cg_window_stack::capture_stack_once;
 use crate::system::window::stack_window::StackWindow;
 use crate::system::window::window_address::{WindowUse, elements_for_known_number};
 use crate::system::window::window_resolve::{exact_record, parse_window_number, window_not_found};
-use crate::tree::hit_test::hit_at_position;
-use crate::tree::{AXElement, element_for_pid, properties::ax_ipc, surface_read};
+use crate::tree::{AXElement, properties::ax_ipc, same_element, surface_read};
 
 const PRESS: &str = "AXPress";
-const PRESS_HOLD: Duration = Duration::from_millis(10);
-const REPEAT_GAP: Duration = Duration::from_millis(30);
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Refusal {
@@ -61,6 +54,11 @@ pub(crate) fn click_window(
         .map_err(|error| DeliveryTracker::default().annotate(error))
 }
 
+/// A click whose point has no readable element of the window reaches delivery
+/// only when the policy already allows the foreground: `ClickForeground::read`
+/// refuses it otherwise, before the move. There is then no element to compare
+/// before each press and no foreground refusal to repeat, so that click rests on
+/// the window check alone.
 fn click_resolved(
     window_id: &str,
     event: MouseEvent,
@@ -72,20 +70,32 @@ fn click_resolved(
     let window = record.into_window_info(false, None, false)?;
     let screen = to_screen(&frame, &event.point)?;
     let target = OperationTarget::for_window(&window)?;
-    let probe = probe_at(pid, number, &screen, deadline)?;
+    let plain = is_plain_click(&event);
+    let probe = probe_at(pid, number, &screen, plain, deadline)?;
     let landed = run(
-        is_plain_click(&event),
+        plain,
         || press_rung(probe.as_ref(), policy, deadline),
         || {
             let hit = probe.as_ref().map(|probe| &probe.hit);
             let effects = ClickForeground::read(&event, hit, policy, deadline)?;
             deliver_pid_click(effects, policy, || {
                 let route = WindowClickRoute::new(pid, number, &event.point, &screen)?;
-                deliver(&route, &event, deadline, &mut || {
+                let recheck = || {
+                    let Some(probe) = probe.as_ref() else {
+                        return Ok(());
+                    };
+                    recheck_target(
+                        &probe.hit,
+                        || settled_hit(pid, &screen, deadline),
+                        || refuse_probe(probe, policy, deadline),
+                    )
+                };
+                let admit = || {
                     let stack = capture_stack_once(deadline)?;
                     admit(&stack, number, &frame, &screen)
                         .map_err(|refusal| refusal.into_error(window_id))
-                })
+                };
+                deliver(&route, &event, deadline, recheck, admit)
             })
         },
     )?;
@@ -101,7 +111,7 @@ fn live_record(window_id: &str, deadline: Deadline) -> Result<WindowRecord, Adap
 
 /// The press rung runs for a plain left click only, because a press cannot
 /// carry a button, a count or modifiers. The PID event runs only when the press
-/// rung found nothing pressable; a press failure ends the ladder.
+/// rung pressed nothing; a press failure ends the ladder.
 pub(super) fn run(
     plain_click: bool,
     press: impl FnOnce() -> Result<Option<DeliveryObservation>, AdapterError>,
@@ -202,10 +212,11 @@ fn press_step() -> ActionStep {
     ActionStep::succeeded(PRESS).with_mechanism(StepMechanism::SemanticApi)
 }
 
-/// The element under a screen point of the window, and the nearest ancestor of
-/// it that advertises `AXPress`. The hit element must belong to the target
-/// window and process, so a popup or a window of another application at the
-/// same point is never pressed or read for its foreground effect.
+/// The element under a screen point of the window, and for a plain click the
+/// nearest ancestor of it that advertises `AXPress`. The hit element must belong
+/// to the target window and process, so a popup or a window of another
+/// application at the same point is never pressed or read for its foreground
+/// effect.
 struct HitProbe {
     hit: AXElement,
     pressable: Option<AXElement>,
@@ -215,6 +226,7 @@ fn probe_at(
     pid: i32,
     number: i64,
     screen: &Point,
+    plain_click: bool,
     deadline: Deadline,
 ) -> Result<Option<HitProbe>, AdapterError> {
     let listed = soft(elements_for_known_number(
@@ -226,11 +238,17 @@ fn probe_at(
     let Some(window) = listed.and_then(|windows| windows.into_iter().next()) else {
         return Ok(None);
     };
-    let Some(hit) = hit_at_position(&element_for_pid(pid), screen, deadline) else {
+    let Some(hit) = settled_hit(pid, screen, deadline) else {
         return Ok(None);
     };
     if !belongs_to(&hit, pid, &window, deadline)? {
         return Ok(None);
+    }
+    if !plain_click {
+        return Ok(Some(HitProbe {
+            hit,
+            pressable: None,
+        }));
     }
     let pressable = find_actionable(
         hit.clone(),
@@ -245,9 +263,8 @@ fn probe_at(
 }
 
 /// Presses the element under the point, unless the policy refuses what that
-/// press would show the user. Both the element under the point and the element
-/// whose press is sent are read, so a label on one and `AXPress` on the other
-/// are each caught. `None` means nothing there can be pressed.
+/// press would show the user. `None` means nothing was pressed: nothing there
+/// can be, or the press would lose the point.
 fn press_rung(
     probe: Option<&HitProbe>,
     policy: InteractionPolicy,
@@ -259,14 +276,30 @@ fn press_rung(
     let Some(element) = probe.pressable.as_ref() else {
         return Ok(None);
     };
-    refuse_press(&probe.hit, policy, deadline)?;
-    if !crate::tree::properties::capabilities::same_element(&probe.hit, element) {
-        refuse_press(element, policy, deadline)?;
+    refuse_probe(probe, policy, deadline)?;
+    if !stands_in_for_click(&probe.hit, element, deadline)? {
+        return Ok(None);
     }
     Ok(match perform_observed_action(element, PRESS, deadline)? {
         DeliveryOutcome::Delivered(observation) => Some(observation),
         _ => None,
     })
+}
+
+/// Reads both the element under the point and the element whose press would be
+/// sent, so a label on one and `AXPress` on the other are each caught.
+fn refuse_probe(
+    probe: &HitProbe,
+    policy: InteractionPolicy,
+    deadline: Deadline,
+) -> Result<(), AdapterError> {
+    refuse_press(&probe.hit, policy, deadline)?;
+    match probe.pressable.as_ref() {
+        Some(element) if !same_element(&probe.hit, element) => {
+            refuse_press(element, policy, deadline)
+        }
+        _ => Ok(()),
+    }
 }
 
 fn belongs_to(
@@ -284,56 +317,7 @@ fn belongs_to(
     } else {
         soft(surface_read::element(hit, "AXWindow", deadline))?.flatten()
     };
-    Ok(owner
-        .is_some_and(|owner| crate::tree::properties::capabilities::same_element(&owner, window)))
-}
-
-fn deliver(
-    route: &WindowClickRoute,
-    event: &MouseEvent,
-    deadline: Deadline,
-    verify: &mut dyn FnMut() -> Result<(), AdapterError>,
-) -> Result<(), AdapterError> {
-    let MouseEventKind::Click { count } = event.kind else {
-        return Err(AdapterError::new(
-            ErrorCode::InvalidArgs,
-            "Window input requires a mouse click",
-        )
-        .unsent());
-    };
-    let source = event_source()?;
-    let cg_button = to_cg_button(&event.button);
-    let (down_type, up_type) = (down_type(&event.button), up_type(&event.button));
-    let flags = event_flags(&event.modifiers);
-    let make = |event_type| {
-        create_event_with_source(&source, event_type, route.screen(), cg_button, flags)
-    };
-    let mut delivery = DeliveryTracker::default();
-    let moved = make(CGEventType::MouseMoved)?;
-    verify()?;
-    route.stamp(&moved);
-    moved.post_to_pid(route.pid());
-    delivery.mark_delivered();
-    sleep_bounded(deadline, REPEAT_GAP, delivery)?;
-    for state in 1..=count {
-        ensure_budget(deadline, delivery)?;
-        let down = make(down_type).map_err(|error| delivery.annotate(error))?;
-        let up = make(up_type).map_err(|error| delivery.annotate(error))?;
-        down.set_integer_value_field(EventField::MOUSE_EVENT_CLICK_STATE, i64::from(state));
-        up.set_integer_value_field(EventField::MOUSE_EVENT_CLICK_STATE, i64::from(state));
-        verify().map_err(|error| delivery.annotate(error))?;
-        route.stamp(&down);
-        down.post_to_pid(route.pid());
-        delivery.mark_delivered();
-        let held = sleep_bounded(deadline, PRESS_HOLD, delivery);
-        route.stamp(&up);
-        up.post_to_pid(route.pid());
-        held?;
-        if state < count {
-            sleep_bounded(deadline, REPEAT_GAP, delivery)?;
-        }
-    }
-    Ok(())
+    Ok(owner.is_some_and(|owner| same_element(&owner, window)))
 }
 
 #[cfg(test)]
