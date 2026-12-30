@@ -8,6 +8,7 @@ pub mod cursor_overlay;
 pub mod dismiss_all_notifications;
 pub mod dismiss_notification;
 pub mod drag;
+pub mod element_at;
 pub(crate) mod escape_route;
 pub mod execute_by_ref;
 pub mod find;
