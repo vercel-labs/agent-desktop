@@ -21,6 +21,15 @@ pub(crate) fn is_native_content_role(role: &str) -> bool {
     NATIVE_CONTENT_ROLES.contains(&role)
 }
 
+/// Whether a node proves the window holds native content. A scroll area that
+/// is a direct child of a tab list is the tab strip's own overflow, window
+/// chrome rather than content, so it proves nothing; what it scrolls still can.
+/// Counting it kept a browser whose page was never published from asking for
+/// renderer accessibility.
+pub(crate) fn proves_native_content(role: &str, parent_is_tab_list: bool) -> bool {
+    is_native_content_role(role) && !(parent_is_tab_list && role == "scrollarea")
+}
+
 #[cfg(test)]
 #[path = "renderer_evidence_tests.rs"]
 mod tests;
