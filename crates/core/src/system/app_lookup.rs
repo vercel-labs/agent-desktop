@@ -32,7 +32,11 @@ pub(crate) fn resolve_app(
     deadline: Deadline,
 ) -> Result<AppInfo, AppError> {
     if let Some(name) = app {
-        let candidates = exact_apps(adapter, name, None, deadline)?;
+        let query = crate::AppInventoryQuery::Exact {
+            name,
+            bundle_id: None,
+        };
+        let candidates = query.prefer_foreground(exact_apps(adapter, name, None, deadline)?);
         return select_unique_app(candidates, name);
     }
     let focused = adapter.list_windows(
@@ -263,3 +267,7 @@ pub(crate) fn exact_apps(
 #[cfg(test)]
 #[path = "app_lookup_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "app_lookup_presentation_tests.rs"]
+mod presentation_tests;

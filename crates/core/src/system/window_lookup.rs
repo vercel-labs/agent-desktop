@@ -54,6 +54,82 @@ pub(crate) fn find_window_for_process(
     )
 }
 
+/// Whether `windows` spans more than one owning process.
+pub(crate) fn has_multiple_pids(windows: &[WindowInfo]) -> bool {
+    let Some(first) = windows.first() else {
+        return false;
+    };
+    windows[1..].iter().any(|window| window.pid != first.pid)
+}
+
+/// Narrows `windows` to the preferred application owners for `app` when
+/// `query_app_inventory` distinguishes them (for example, preferring a regular
+/// foreground app over an accessory helper sharing its display name, or a
+/// genuine bundle-ID owner over a display-name impostor). Leaves `windows`
+/// unchanged when the adapter lacks an app inventory or no candidate outranks
+/// another.
+pub(crate) fn narrow_windows_to_preferred_app(
+    mut windows: Vec<WindowInfo>,
+    app: &str,
+    adapter: &dyn PlatformAdapter,
+    deadline: crate::Deadline,
+) -> Result<Vec<WindowInfo>, AppError> {
+    if windows.is_empty() {
+        return Ok(windows);
+    }
+    let apps = match crate::system::app_lookup::exact_apps(adapter, app, None, deadline) {
+        Ok(apps) => apps,
+        Err(AppError::Adapter(error)) if error.code == ErrorCode::PlatformNotSupported => {
+            return Ok(windows);
+        }
+        Err(error) => return Err(error),
+    };
+    let query = crate::AppInventoryQuery::Exact {
+        name: app,
+        bundle_id: None,
+    };
+    let preferred = query.prefer_foreground(apps.clone());
+    if preferred.len() == apps.len() {
+        return Ok(windows);
+    }
+    windows.retain(|window| {
+        preferred.iter().any(|owner| {
+            window.pid == owner.pid
+                && (window.process_instance.is_none()
+                    || owner.process_instance.is_none()
+                    || window.process_instance == owner.process_instance)
+        })
+    });
+    Ok(windows)
+}
+
+/// Selects a single window for `app`, narrowing across owning processes via
+/// [`narrow_windows_to_preferred_app`] only when multiple processes make
+/// selection ambiguous.
+pub(crate) fn select_window_for_app(
+    windows: Vec<WindowInfo>,
+    app: &str,
+    adapter: &dyn PlatformAdapter,
+    deadline: crate::Deadline,
+) -> Result<WindowInfo, AppError> {
+    let pick = |candidates| {
+        select_window(
+            candidates,
+            crate::AdapterError::app_has_no_window(app),
+            "More than one window matches the target",
+        )
+    };
+    if !has_multiple_pids(&windows) {
+        return pick(windows);
+    }
+    match pick(windows.clone()) {
+        Err(AppError::Adapter(error)) if error.code == ErrorCode::AmbiguousTarget => pick(
+            narrow_windows_to_preferred_app(windows, app, adapter, deadline)?,
+        ),
+        other => other,
+    }
+}
+
 /// A menu bar, menu, or alert belongs to the application, not to one of its
 /// windows, so several open windows are not an ambiguity for those surfaces —
 /// any window of the app names the same process. Prefers a focused or visible

@@ -39,6 +39,16 @@ pub fn execute(
             "Provide --window-id, --app, or --title to identify the window",
         ));
     };
+    let candidates = if args.window_id.is_none()
+        && let Some(app) = args.app.as_deref()
+        && (args.title.is_none() || crate::system::window_lookup::has_multiple_pids(&candidates))
+    {
+        crate::system::window_lookup::narrow_windows_to_preferred_app(
+            candidates, app, adapter, deadline,
+        )?
+    } else {
+        candidates
+    };
     let window = crate::system::window_lookup::select_window(
         candidates,
         crate::AdapterError::new(crate::ErrorCode::WindowNotFound, "No matching window found")
@@ -67,3 +77,7 @@ pub fn execute(
 #[cfg(test)]
 #[path = "focus_window_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "focus_window_presentation_tests.rs"]
+mod presentation_tests;

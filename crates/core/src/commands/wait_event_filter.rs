@@ -83,12 +83,13 @@ pub(crate) fn process_from_baseline(
     baseline: &SignalBaseline,
     app: &str,
 ) -> Result<Option<crate::ProcessIdentity>, AppError> {
-    let mut matches = crate::AppInventoryQuery::Exact {
+    let query = crate::AppInventoryQuery::Exact {
         name: app,
         bundle_id: None,
-    }
-    .select(baseline.apps.clone())
-    .into_iter();
+    };
+    let mut matches = query
+        .prefer_foreground(query.select(baseline.apps.clone()))
+        .into_iter();
     let Some(first) = matches.next() else {
         return Ok(None);
     };

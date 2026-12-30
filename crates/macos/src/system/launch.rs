@@ -5,12 +5,14 @@ use agent_desktop_core::{
 };
 use std::time::Duration;
 
+#[cfg(test)]
+use super::launch_plan::launch_query;
 use super::launch_plan::{
     LaunchArguments, LaunchPlan, looks_like_bundle_id, plan, requires_bundle_id_match,
-    validate_app_identifier,
+    select_launch_apps, validate_app_identifier,
 };
 use super::launch_window::exact_window;
-use super::launch_workspace::{WorkspaceTarget, has_installed_bundle_id, holds_bundle_id};
+use super::launch_workspace::{WorkspaceTarget, has_installed_bundle_id};
 
 const MAX_ARGUMENT_COUNT: usize = 256;
 const MAX_ENVIRONMENT_COUNT: usize = 256;
@@ -284,34 +286,16 @@ fn matching_apps(
     ensure_launch_budget(deadline, id)?;
     let until = deadline;
     let installed = looks_like_bundle_id(id) && has_installed_bundle_id(id);
+    let must_pin = requires_bundle_id_match(id, has_documents, installed, false);
     crate::system::app::app_inventory::stabilize_apps_until(until, || {
-        let inventory = super::app::workspace_apps::list_apps_scoped_until(id, None, until)?;
-        let running = inventory.apps.iter().any(|app| holds_bundle_id(app, id));
-        let pin = requires_bundle_id_match(id, has_documents, installed, running);
-        let query = launch_query(id, pin);
-        if inventory.apps.is_empty() {
+        let inventory =
+            super::app::workspace_apps::list_apps_scoped_until(id, must_pin.then_some(id), until)?;
+        let (query, selected) = select_launch_apps(inventory.apps, id, has_documents, installed);
+        if selected.is_empty() {
             super::app::workspace_apps::require_complete_for(&inventory.skipped, query)?;
         }
-        Ok(inventory
-            .apps
-            .into_iter()
-            .filter(|app| query.admits(app))
-            .collect())
+        Ok(selected)
     })
-}
-
-/// The inventory query a launch sends for `id`. When `id` is known to be a
-/// bundle identifier it is also a requirement on the application's own bundle
-/// identifier, so an application that merely calls itself `com.example.genuine`
-/// cannot answer for that identifier and take the documents addressed to it.
-/// A display name that merely contains a dot is not a bundle identifier, so it
-/// still matches by name.
-#[cfg(target_os = "macos")]
-fn launch_query(id: &str, pin_bundle_id: bool) -> agent_desktop_core::AppInventoryQuery<'_> {
-    agent_desktop_core::AppInventoryQuery::Exact {
-        name: id,
-        bundle_id: pin_bundle_id.then_some(id),
-    }
 }
 
 #[cfg(target_os = "macos")]
@@ -392,3 +376,7 @@ pub(super) fn after_launch(error: AdapterError) -> AdapterError {
 #[cfg(test)]
 #[path = "launch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "launch_presentation_tests.rs"]
+mod presentation_tests;

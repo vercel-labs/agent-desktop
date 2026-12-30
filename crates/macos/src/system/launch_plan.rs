@@ -182,6 +182,45 @@ pub(crate) fn requires_bundle_id_match(
             || is_reverse_dns_bundle_id(id))
 }
 
+/// The inventory query a launch sends for `id`. When `id` is known to be a
+/// bundle identifier it is also a requirement on the application's own bundle
+/// identifier, so an application that merely calls itself `com.example.genuine`
+/// cannot answer for that identifier and take the documents addressed to it.
+/// A display name that merely contains a dot is not a bundle identifier, so it
+/// still matches by name.
+#[cfg(target_os = "macos")]
+pub(crate) fn launch_query(
+    id: &str,
+    pin_bundle_id: bool,
+) -> agent_desktop_core::AppInventoryQuery<'_> {
+    agent_desktop_core::AppInventoryQuery::Exact {
+        name: id,
+        bundle_id: pin_bundle_id.then_some(id),
+    }
+}
+
+/// Selects the running applications a macOS launch considers for `id`: pins
+/// bundle-identifier matches when required, then prefers foreground apps over
+/// accessory helpers that share the display name.
+#[cfg(target_os = "macos")]
+pub(crate) fn select_launch_apps(
+    apps: Vec<agent_desktop_core::AppInfo>,
+    id: &str,
+    has_documents: bool,
+    installed_bundle_id: bool,
+) -> (
+    agent_desktop_core::AppInventoryQuery<'_>,
+    Vec<agent_desktop_core::AppInfo>,
+) {
+    let running = apps
+        .iter()
+        .any(|app| super::launch_workspace::holds_bundle_id(app, id));
+    let pin = requires_bundle_id_match(id, has_documents, installed_bundle_id, running);
+    let query = launch_query(id, pin);
+    let selected = query.prefer_foreground(query.select(apps));
+    (query, selected)
+}
+
 #[cfg(test)]
 #[path = "launch_plan_tests.rs"]
 mod tests;

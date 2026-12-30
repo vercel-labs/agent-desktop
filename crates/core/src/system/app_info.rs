@@ -42,11 +42,14 @@ impl AppInfo {
     /// Whether `id` is this application's own name or bundle identifier,
     /// which outranks an alias another application also answers to.
     pub fn is_named(&self, id: &str) -> bool {
-        app_name_matches(&self.name, id)
-            || self
-                .bundle_id
-                .as_deref()
-                .is_some_and(|bundle_id| bundle_id.eq_ignore_ascii_case(id))
+        app_name_matches(&self.name, id) || self.has_bundle_id(id)
+    }
+
+    /// Whether `id` equals this application's own bundle identifier.
+    pub fn has_bundle_id(&self, id: &str) -> bool {
+        self.bundle_id
+            .as_deref()
+            .is_some_and(|bundle_id| bundle_id.eq_ignore_ascii_case(id))
     }
 }
 

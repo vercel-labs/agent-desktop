@@ -66,6 +66,29 @@ impl AppInventoryQuery<'_> {
         }
         apps
     }
+
+    /// Narrows a matched set for single-target resolution. When the query is
+    /// `Exact` and at least one candidate owns the requested identifier as its
+    /// `bundle_id`, candidates that only matched by display name or alias are
+    /// dropped first so a foreground display-name impostor cannot hijack a
+    /// bundle-ID lookup. Within the remaining tier, if at least one candidate
+    /// is foreground, non-foreground helpers are dropped; when none is
+    /// foreground, every candidate stays so accessory-only apps still resolve
+    /// and multiple foreground or multiple background instances stay ambiguous.
+    pub fn prefer_foreground(self, mut apps: Vec<AppInfo>) -> Vec<AppInfo> {
+        if let Self::Exact { name, .. } = self
+            && apps.iter().any(|app| app.has_bundle_id(name))
+        {
+            apps.retain(|app| app.has_bundle_id(name));
+        }
+        if apps
+            .iter()
+            .any(|app| app.presentation == Some(crate::AppPresentation::Foreground))
+        {
+            apps.retain(|app| app.presentation == Some(crate::AppPresentation::Foreground));
+        }
+        apps
+    }
 }
 
 #[cfg(test)]

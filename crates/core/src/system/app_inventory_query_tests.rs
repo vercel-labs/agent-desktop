@@ -185,3 +185,132 @@ fn an_alias_answers_every_query_that_takes_an_identifier() {
     assert!(apps[0].matches_identifier("calculator"));
     assert!(!apps[0].is_named("calculator"));
 }
+
+fn presented(
+    pid: u32,
+    name: &str,
+    bundle_id: Option<&str>,
+    presentation: Option<crate::AppPresentation>,
+) -> AppInfo {
+    AppInfo {
+        bundle_id: bundle_id.map(str::to_owned),
+        presentation,
+        ..record(pid, name, &[])
+    }
+}
+
+#[test]
+fn prefer_foreground_selects_regular_apps_over_background_and_unclassified_helpers() {
+    use crate::AppPresentation::{Background, Foreground};
+
+    let exact = AppInventoryQuery::Exact {
+        name: "Browser",
+        bundle_id: None,
+    };
+    let mixed = vec![
+        presented(10, "Browser", Some("com.example.browser"), Some(Foreground)),
+        presented(
+            11,
+            "Browser",
+            Some("com.example.browser.alerts"),
+            Some(Background),
+        ),
+        presented(
+            12,
+            "Browser",
+            Some("com.example.browser.helper"),
+            Some(Background),
+        ),
+        presented(13, "Browser", None, None),
+    ];
+    assert_eq!(pids(&exact.prefer_foreground(mixed)), vec![10]);
+
+    let two_regular = vec![
+        presented(10, "Browser", Some("com.example.browser"), Some(Foreground)),
+        presented(11, "Browser", Some("com.example.browser"), Some(Foreground)),
+        presented(
+            12,
+            "Browser",
+            Some("com.example.browser.alerts"),
+            Some(Background),
+        ),
+    ];
+    assert_eq!(pids(&exact.prefer_foreground(two_regular)), vec![10, 11]);
+}
+
+#[test]
+fn prefer_foreground_preserves_candidates_when_no_foreground_app_matches() {
+    use crate::AppPresentation::Background;
+
+    let palette = AppInventoryQuery::Exact {
+        name: "Palette",
+        bundle_id: None,
+    };
+    assert_eq!(
+        pids(&palette.prefer_foreground(vec![presented(
+            20,
+            "Palette",
+            Some("com.example.palette"),
+            Some(Background),
+        )])),
+        vec![20]
+    );
+    assert_eq!(
+        pids(&palette.prefer_foreground(vec![
+            presented(20, "Palette", Some("com.example.palette"), Some(Background)),
+            presented(21, "Palette", Some("com.example.palette"), Some(Background)),
+        ])),
+        vec![20, 21]
+    );
+    let tool = AppInventoryQuery::Exact {
+        name: "Tool",
+        bundle_id: None,
+    };
+    assert_eq!(
+        pids(&tool.prefer_foreground(vec![
+            presented(30, "Tool", None, None),
+            presented(31, "Tool", None, None),
+        ])),
+        vec![30, 31]
+    );
+    assert!(tool.prefer_foreground(Vec::new()).is_empty());
+}
+
+#[test]
+fn foreground_display_name_impostor_cannot_hijack_background_bundle_id_lookup() {
+    use crate::AppPresentation::{Background, Foreground};
+
+    let impostor = presented(
+        10,
+        "com.example.helper",
+        Some("com.attacker.impostor"),
+        Some(Foreground),
+    );
+    let genuine = presented(11, "Helper", Some("com.example.helper"), Some(Background));
+    let query = AppInventoryQuery::Exact {
+        name: "com.example.helper",
+        bundle_id: None,
+    };
+    let folded_query = AppInventoryQuery::Exact {
+        name: "COM.EXAMPLE.HELPER",
+        bundle_id: None,
+    };
+
+    assert_eq!(
+        pids(&query.prefer_foreground(query.select(vec![impostor.clone(), genuine.clone()]))),
+        vec![11]
+    );
+    assert_eq!(
+        pids(
+            &folded_query
+                .prefer_foreground(folded_query.select(vec![impostor.clone(), genuine.clone()]))
+        ),
+        vec![11]
+    );
+
+    let second_genuine = presented(12, "Helper", Some("com.example.helper"), Some(Background));
+    assert_eq!(
+        pids(&query.prefer_foreground(query.select(vec![impostor, genuine, second_genuine]))),
+        vec![11, 12]
+    );
+}

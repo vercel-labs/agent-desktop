@@ -331,3 +331,31 @@ fn a_surface_window_is_resolved_only_for_the_instance_that_presents_it() {
     assert_eq!(error.code(), "WINDOW_NOT_FOUND");
     assert_eq!(error.to_string(), "Window 'w-60' was not found");
 }
+
+#[test]
+fn bundle_id_and_explicit_window_id_reach_accessory_window_under_shared_display_name() {
+    let regular = AppInfo {
+        bundle_id: Some("com.example.browser".into()),
+        presentation: Some(crate::AppPresentation::Foreground),
+        ..app_info(700)
+    };
+    let accessory = AppInfo {
+        bundle_id: Some("com.example.browser.alerts".into()),
+        presentation: Some(crate::AppPresentation::Background),
+        ..app_info(701)
+    };
+    let windows = vec![window("w-10", 700), window("w-11", 701)];
+    let desktop = Desktop::new(vec![regular, accessory], windows.clone(), windows);
+
+    let by_name = resolve(&desktop, None, Some("Example")).unwrap();
+    assert_eq!(by_name.id, "w-10");
+    assert_eq!(by_name.pid, crate::ProcessId::new(700));
+
+    let by_bundle = resolve(&desktop, None, Some("com.example.browser.alerts")).unwrap();
+    assert_eq!(by_bundle.id, "w-11");
+    assert_eq!(by_bundle.pid, crate::ProcessId::new(701));
+
+    let by_window_id = resolve(&desktop, Some("w-11"), Some("Example")).unwrap();
+    assert_eq!(by_window_id.id, "w-11");
+    assert_eq!(by_window_id.pid, crate::ProcessId::new(701));
+}

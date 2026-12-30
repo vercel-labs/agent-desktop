@@ -115,3 +115,49 @@ fn app_terminated_wait_still_surfaces_a_genuine_ambiguous_resolution_error() {
 
     assert_eq!(err.code(), "AMBIGUOUS_TARGET");
 }
+
+#[test]
+fn seeded_process_prefers_foreground_app_over_same_name_background_helper() {
+    let regular = AppInfo {
+        presentation: Some(crate::AppPresentation::Foreground),
+        ..app("Browser", "regular-instance")
+    };
+    let helper = AppInfo {
+        pid: crate::ProcessId::new(99),
+        bundle_id: Some("com.example.browser.alerts".into()),
+        presentation: Some(crate::AppPresentation::Background),
+        ..app("Browser", "helper-instance")
+    };
+    let baseline = baseline_with_apps(vec![regular, helper]);
+
+    let process = process_from_baseline(&baseline, "Browser")
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(process.pid, crate::ProcessId::new(42));
+    assert_eq!(process.instance, "regular-instance");
+}
+
+#[test]
+fn seeded_process_keeps_background_bundle_owner_over_foreground_name_impostor() {
+    let impostor = AppInfo {
+        pid: crate::ProcessId::new(42),
+        bundle_id: Some("com.attacker.impostor".into()),
+        presentation: Some(crate::AppPresentation::Foreground),
+        ..app("com.example.browser.alerts", "impostor-instance")
+    };
+    let helper = AppInfo {
+        pid: crate::ProcessId::new(99),
+        bundle_id: Some("com.example.browser.alerts".into()),
+        presentation: Some(crate::AppPresentation::Background),
+        ..app("Browser", "helper-instance")
+    };
+    let baseline = baseline_with_apps(vec![impostor, helper]);
+
+    let process = process_from_baseline(&baseline, "com.example.browser.alerts")
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(process.pid, crate::ProcessId::new(99));
+    assert_eq!(process.instance, "helper-instance");
+}
