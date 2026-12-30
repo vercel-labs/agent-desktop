@@ -4,12 +4,13 @@ use std::time::Duration;
 
 #[cfg(target_os = "macos")]
 use accessibility_sys::{
-    AXUIElementCopyActionNames, AXUIElementCopyAttributeValue, AXUIElementCopyAttributeValues,
-    AXUIElementCopyElementAtPosition, AXUIElementCopyMultipleAttributeValues,
-    AXUIElementCopyParameterizedAttributeValue, AXUIElementGetAttributeValueCount,
-    AXUIElementGetPid, AXUIElementIsAttributeSettable, AXUIElementPerformAction,
-    AXUIElementSetAttributeValue, AXUIElementSetMessagingTimeout, kAXErrorAPIDisabled,
-    kAXErrorCannotComplete, kAXErrorFailure, kAXErrorInvalidUIElement, kAXErrorSuccess,
+    AXUIElementCopyActionNames, AXUIElementCopyAttributeNames, AXUIElementCopyAttributeValue,
+    AXUIElementCopyAttributeValues, AXUIElementCopyElementAtPosition,
+    AXUIElementCopyMultipleAttributeValues, AXUIElementCopyParameterizedAttributeValue,
+    AXUIElementGetAttributeValueCount, AXUIElementGetPid, AXUIElementIsAttributeSettable,
+    AXUIElementPerformAction, AXUIElementSetAttributeValue, AXUIElementSetMessagingTimeout,
+    kAXErrorAPIDisabled, kAXErrorCannotComplete, kAXErrorFailure, kAXErrorInvalidUIElement,
+    kAXErrorSuccess,
 };
 #[cfg(target_os = "macos")]
 use core_foundation_sys::{
@@ -185,6 +186,26 @@ pub(crate) fn copy_action_names(
         Err(error) => adapter_error_to_ax(&error),
     };
     (error, actions)
+}
+
+/// The names of the attributes the element publishes, or `None` when it did not
+/// answer.
+#[cfg(target_os = "macos")]
+pub(crate) fn attribute_names(
+    element: &crate::tree::AXElement,
+    deadline: Deadline,
+) -> Option<Vec<String>> {
+    prepare(element, deadline).ok()?;
+    let mut names = std::ptr::null();
+    let error = unsafe { AXUIElementCopyAttributeNames(element.0, &mut names) };
+    let names = super::cf_type::created_cf_array(names as CFTypeRef)?;
+    (error == kAXErrorSuccess).then(|| {
+        names
+            .into_iter()
+            .filter_map(|name| name.downcast::<core_foundation::string::CFString>())
+            .map(|name| name.to_string())
+            .collect()
+    })
 }
 
 #[cfg(target_os = "macos")]
