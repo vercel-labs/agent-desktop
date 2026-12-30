@@ -113,3 +113,28 @@ fn ensure_directory_path(path: &Path) -> std::io::Result<()> {
     }
     std::fs::create_dir_all(path)
 }
+
+/// `path` with its leading `..` components taken off the working directory, so
+/// an output named `../shot.png` lands where a shell would put it. The working
+/// directory is a physical path, so no symlink is followed to get there, and a
+/// `..` anywhere else is left for the parent check to refuse.
+pub(crate) fn from_working_directory(path: &Path) -> std::path::PathBuf {
+    use std::path::Component;
+
+    let mut rest = path.components();
+    let mut up = 0_usize;
+    loop {
+        let mut ahead = rest.clone();
+        match ahead.next() {
+            Some(Component::ParentDir) => up += 1,
+            Some(Component::CurDir) => {}
+            _ => break,
+        }
+        rest = ahead;
+    }
+    let base = (up > 0)
+        .then(|| std::env::current_dir().ok())
+        .flatten()
+        .and_then(|directory| directory.ancestors().nth(up).map(Path::to_path_buf));
+    base.map_or_else(|| path.to_path_buf(), |base| base.join(rest.as_path()))
+}

@@ -139,7 +139,8 @@ pub(crate) fn write_cache_atomic_portable(path: &Path, bytes: &[u8]) -> std::io:
 /// `ReplaceFileW` fails over a destination another process holds open — a
 /// limitation of user output, not of private artifacts.
 pub(crate) fn write_user_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    write_atomic_with(path, bytes, &super::atomic_write::USER_WRITE)
+    let path = super::private_file_parent::from_working_directory(path);
+    write_atomic_with(&path, bytes, &super::atomic_write::USER_WRITE)
 }
 
 /// `Path::parent` yields `Some("")` for a bare relative filename, and both

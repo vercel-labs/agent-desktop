@@ -244,3 +244,30 @@ fn any_other_private_file_failure_stays_internal_on_both_routes() {
     assert_eq!(inner.code, crate::ErrorCode::Internal);
     assert_eq!(crate::AppError::Io(failed).code(), "INTERNAL");
 }
+
+#[test]
+fn only_leading_parent_components_are_taken_off_the_working_directory() {
+    use crate::storage::private_file_parent::from_working_directory;
+    use std::path::Path;
+
+    let here = std::env::current_dir().expect("a working directory");
+    let above = here.parent().expect("a parent directory");
+
+    assert_eq!(
+        from_working_directory(Path::new("../a.png")),
+        above.join("a.png")
+    );
+    assert_eq!(
+        from_working_directory(Path::new("./../out/a.png")),
+        above.join("out/a.png")
+    );
+    for kept in [
+        "a.png",
+        "./out/a.png",
+        "/tmp/a.png",
+        "out/../a.png",
+        "/tmp/../a.png",
+    ] {
+        assert_eq!(from_working_directory(Path::new(kept)), Path::new(kept));
+    }
+}
