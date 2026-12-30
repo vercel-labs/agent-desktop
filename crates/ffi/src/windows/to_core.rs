@@ -5,8 +5,8 @@ use agent_desktop_core::{AdapterError, Rect, WindowInfo};
 pub(crate) fn ad_exact_window_to_core(
     exact: &AdExactWindowInfo,
 ) -> Result<WindowInfo, AdapterError> {
-    if exact.version != crate::types::exact_window_info::AD_EXACT_WINDOW_INFO_VERSION
-        || exact.size as usize != crate::types::exact_window_info::AD_EXACT_WINDOW_INFO_SIZE
+    if exact.version != crate::types::surfaces::AD_EXACT_WINDOW_INFO_VERSION
+        || exact.size as usize != crate::types::surfaces::AD_EXACT_WINDOW_INFO_SIZE
     {
         return Err(AdapterError::new(
             agent_desktop_core::ErrorCode::InvalidArgs,
@@ -110,7 +110,7 @@ mod tests {
     fn exact_window_rejects_unknown_layout_version() {
         let mut exact = unsafe { std::mem::zeroed::<AdExactWindowInfo>() };
         exact.version = u32::MAX;
-        exact.size = crate::types::exact_window_info::AD_EXACT_WINDOW_INFO_SIZE as u32;
+        exact.size = crate::types::surfaces::AD_EXACT_WINDOW_INFO_SIZE as u32;
 
         let error = ad_exact_window_to_core(&exact).unwrap_err();
 
@@ -148,8 +148,8 @@ mod tests {
         app_name: *const std::os::raw::c_char,
     ) -> AdExactWindowInfo {
         AdExactWindowInfo {
-            version: crate::types::exact_window_info::AD_EXACT_WINDOW_INFO_VERSION,
-            size: crate::types::exact_window_info::AD_EXACT_WINDOW_INFO_SIZE as u32,
+            version: crate::types::surfaces::AD_EXACT_WINDOW_INFO_VERSION,
+            size: crate::types::surfaces::AD_EXACT_WINDOW_INFO_SIZE as u32,
             window: AdWindowInfo {
                 id,
                 title,

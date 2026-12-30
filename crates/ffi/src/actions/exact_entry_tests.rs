@@ -10,8 +10,8 @@ fn test_ref_entry() -> AdRefEntry {
 
 fn decode(entry: AdRefEntry) -> Result<CoreRefEntry, AdapterError> {
     let exact = AdExactRefEntry {
-        version: crate::types::exact_ref_entry::AD_EXACT_REF_ENTRY_VERSION,
-        size: crate::types::exact_ref_entry::AD_EXACT_REF_ENTRY_SIZE as u32,
+        version: crate::types::refs::AD_EXACT_REF_ENTRY_VERSION,
+        size: crate::types::refs::AD_EXACT_REF_ENTRY_SIZE as u32,
         entry,
         process_instance: c"42:100".as_ptr(),
         identifier_kind: AdIdentifierKind::AxIdentifier as i32,
@@ -247,7 +247,7 @@ fn string_array_of(len: usize) -> (Vec<CString>, Vec<*const std::os::raw::c_char
 #[test]
 fn ffi_ref_entry_rejects_oversized_state_count() {
     let role = CString::new("button").unwrap();
-    let (_owned, ptrs) = string_array_of(crate::types::ref_entry::AD_MAX_REF_STATES + 1);
+    let (_owned, ptrs) = string_array_of(crate::types::refs::AD_MAX_REF_STATES + 1);
     let mut entry = test_ref_entry();
     entry.identity.role = role.as_ptr();
     entry.capabilities.states.items = ptrs.as_ptr();
@@ -262,7 +262,7 @@ fn ffi_ref_entry_rejects_oversized_state_count() {
 #[test]
 fn ffi_ref_entry_rejects_oversized_action_count() {
     let role = CString::new("button").unwrap();
-    let (_owned, ptrs) = string_array_of(crate::types::ref_entry::AD_MAX_REF_ACTIONS + 1);
+    let (_owned, ptrs) = string_array_of(crate::types::refs::AD_MAX_REF_ACTIONS + 1);
     let mut entry = test_ref_entry();
     entry.identity.role = role.as_ptr();
     entry.capabilities.available_actions.items = ptrs.as_ptr();
@@ -277,7 +277,7 @@ fn ffi_ref_entry_rejects_oversized_action_count() {
 #[test]
 fn ffi_ref_entry_rejects_oversized_path_count() {
     let role = CString::new("button").unwrap();
-    let path: Vec<u32> = (0..(crate::types::ref_entry::AD_MAX_REF_PATH_DEPTH as u32 + 1)).collect();
+    let path: Vec<u32> = (0..(crate::types::refs::AD_MAX_REF_PATH_DEPTH as u32 + 1)).collect();
     let mut entry = test_ref_entry();
     entry.identity.role = role.as_ptr();
     entry.scope.path = path.as_ptr();
@@ -312,8 +312,8 @@ fn exact_ref_entry_preserves_typed_identifier_atomically() {
     entry.identity.role = role.as_ptr();
     entry.identity.native_id = native_id.as_ptr();
     let exact = AdExactRefEntry {
-        version: crate::types::exact_ref_entry::AD_EXACT_REF_ENTRY_VERSION,
-        size: crate::types::exact_ref_entry::AD_EXACT_REF_ENTRY_SIZE as u32,
+        version: crate::types::refs::AD_EXACT_REF_ENTRY_VERSION,
+        size: crate::types::refs::AD_EXACT_REF_ENTRY_SIZE as u32,
         entry,
         process_instance: c"42:100".as_ptr(),
         identifier_kind: AdIdentifierKind::AxDomIdentifier as i32,
@@ -339,7 +339,7 @@ fn exact_with_version(version: u32) -> AdExactRefEntry {
     entry.identity.name = c"target".as_ptr();
     AdExactRefEntry {
         version,
-        size: crate::types::exact_ref_entry::AD_EXACT_REF_ENTRY_SIZE as u32,
+        size: crate::types::refs::AD_EXACT_REF_ENTRY_SIZE as u32,
         entry,
         process_instance: c"42:100".as_ptr(),
         identifier_kind: AdIdentifierKind::AxIdentifier as i32,
@@ -348,7 +348,7 @@ fn exact_with_version(version: u32) -> AdExactRefEntry {
 
 #[test]
 fn exact_ref_entry_refuses_the_version_that_predates_the_geometry_frame() {
-    let current = exact_with_version(crate::types::exact_ref_entry::AD_EXACT_REF_ENTRY_VERSION);
+    let current = exact_with_version(crate::types::refs::AD_EXACT_REF_ENTRY_VERSION);
     assert!(unsafe { core_ref_entry_from_exact(&current) }.is_ok());
 
     let stale = exact_with_version(EXACT_REF_ENTRY_VERSION_WITHOUT_GEOMETRY_FRAME);

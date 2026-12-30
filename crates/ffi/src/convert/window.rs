@@ -31,8 +31,8 @@ pub(crate) fn window_info_to_c(w: &WindowInfo) -> AdWindowInfo {
 
 pub(crate) fn exact_window_info_to_c(w: &WindowInfo) -> AdExactWindowInfo {
     AdExactWindowInfo {
-        version: crate::types::exact_window_info::AD_EXACT_WINDOW_INFO_VERSION,
-        size: crate::types::exact_window_info::AD_EXACT_WINDOW_INFO_SIZE as u32,
+        version: crate::types::surfaces::AD_EXACT_WINDOW_INFO_VERSION,
+        size: crate::types::surfaces::AD_EXACT_WINDOW_INFO_SIZE as u32,
         window: window_info_to_c(w),
         process_instance: opt_string_to_c(w.process_instance.as_deref()),
         accessible: w.state.accessible,

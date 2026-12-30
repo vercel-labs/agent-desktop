@@ -166,7 +166,7 @@ unsafe fn decode_locator(
     depth: usize,
     ancestors: &mut HashSet<usize>,
 ) -> Result<LocatorQuery, AdapterError> {
-    if query.control.version != crate::types::find_query::AD_FIND_QUERY_VERSION {
+    if query.control.version != crate::types::queries::AD_FIND_QUERY_VERSION {
         return Err(AdapterError::new(
             ErrorCode::InvalidArgs,
             "Unsupported find query version",
@@ -286,7 +286,7 @@ mod tests {
 
     fn query() -> AdFindQuery {
         let mut query = unsafe { std::mem::zeroed::<AdFindQuery>() };
-        query.control.version = crate::types::find_query::AD_FIND_QUERY_VERSION;
+        query.control.version = crate::types::queries::AD_FIND_QUERY_VERSION;
         query
     }
 

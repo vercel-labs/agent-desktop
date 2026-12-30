@@ -1,6 +1,7 @@
 use crate::convert::string::{free_c_string, opt_string_to_c, string_to_c_lossy};
 use crate::types::{
-    AdActionResult, AdElementState, action_step::AdActionStep, step_mechanism::AdStepMechanism,
+    AdActionResult, AdElementState,
+    actions::{AdActionStep, AdStepMechanism},
 };
 use agent_desktop_core::actions::action_result::ActionResult as CoreActionResult;
 use agent_desktop_core::actions::action_step_outcome::ActionStepOutcome;
@@ -340,11 +341,11 @@ mod tests {
 
         assert_eq!(
             result.disposition.delivery,
-            crate::types::AdDeliveryDisposition::DeliveredUnverified as i32
+            crate::types::actions::AdDeliveryDisposition::DeliveredUnverified as i32
         );
         assert_eq!(
             result.disposition.retry,
-            crate::types::AdRetryDisposition::Unsafe as i32
+            crate::types::actions::AdRetryDisposition::Unsafe as i32
         );
         unsafe { ad_free_action_result(&mut result) };
     }

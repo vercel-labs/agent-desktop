@@ -14,8 +14,8 @@ pub(crate) fn surface_info_to_c(s: &SurfaceInfo) -> AdSurfaceInfo {
 
 pub(crate) fn exact_surface_info_to_c(surface: &SurfaceInfo) -> AdExactSurfaceInfo {
     AdExactSurfaceInfo {
-        version: crate::types::exact_surface_info::AD_EXACT_SURFACE_INFO_VERSION,
-        size: crate::types::exact_surface_info::AD_EXACT_SURFACE_INFO_SIZE as u32,
+        version: crate::types::surfaces::AD_EXACT_SURFACE_INFO_VERSION,
+        size: crate::types::surfaces::AD_EXACT_SURFACE_INFO_SIZE as u32,
         id: string_to_c_lossy(&surface.id),
         surface: surface_info_to_c(surface),
         unclassified: if surface.unclassified.is_empty() {
@@ -129,11 +129,11 @@ mod tests {
 
         assert_eq!(
             exact.version,
-            crate::types::exact_surface_info::AD_EXACT_SURFACE_INFO_VERSION
+            crate::types::surfaces::AD_EXACT_SURFACE_INFO_VERSION
         );
         assert_eq!(
             exact.size as usize,
-            crate::types::exact_surface_info::AD_EXACT_SURFACE_INFO_SIZE
+            crate::types::surfaces::AD_EXACT_SURFACE_INFO_SIZE
         );
         assert_eq!(
             unsafe { c_to_string(exact.id) }.as_deref(),

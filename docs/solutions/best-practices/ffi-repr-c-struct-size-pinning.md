@@ -38,7 +38,7 @@ Pin each `repr(C)` struct that crosses the ABI at four layers. Each layer
 catches drift for a different consumer.
 
 1. **Rust.** A `pub const` size, a `const _` assert on `size_of`, and an
-   `extern "C"` size getter (`crates/ffi/src/types/action.rs`).
+   `extern "C"` size getter (`crates/ffi/src/types/actions.rs`).
 2. **C header.** The size macro is emitted from the Rust const. The
    `_Static_assert` lines come from the `trailer` in `crates/ffi/cbindgen.toml`.
 3. **Integration test.** Size, alignment, field offsets, and a zeroed-read check

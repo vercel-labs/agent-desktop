@@ -31,8 +31,8 @@ pub(crate) fn exact_entry_unsupported() -> AdapterError {
 pub(crate) unsafe fn core_ref_entry_from_exact(
     exact: &AdExactRefEntry,
 ) -> Result<CoreRefEntry, AdapterError> {
-    if exact.version != crate::types::exact_ref_entry::AD_EXACT_REF_ENTRY_VERSION
-        || exact.size as usize != crate::types::exact_ref_entry::AD_EXACT_REF_ENTRY_SIZE
+    if exact.version != crate::types::refs::AD_EXACT_REF_ENTRY_VERSION
+        || exact.size as usize != crate::types::refs::AD_EXACT_REF_ENTRY_SIZE
     {
         return Err(AdapterError::new(
             ErrorCode::InvalidArgs,
@@ -98,7 +98,7 @@ unsafe fn decode_core_ref_entry(
             entry.capabilities.states.count,
             "states",
             "AD_MAX_REF_STATES",
-            crate::types::ref_entry::AD_MAX_REF_STATES,
+            crate::types::refs::AD_MAX_REF_STATES,
         )
     }?;
     let available_actions = unsafe {
@@ -107,7 +107,7 @@ unsafe fn decode_core_ref_entry(
             entry.capabilities.available_actions.count,
             "available_actions",
             "AD_MAX_REF_ACTIONS",
-            crate::types::ref_entry::AD_MAX_REF_ACTIONS,
+            crate::types::refs::AD_MAX_REF_ACTIONS,
         )
     }?;
     let bounds = if entry.geometry.has_bounds {
@@ -325,7 +325,7 @@ unsafe fn ref_path(
         ptr.is_null(),
         "path",
         "AD_MAX_REF_PATH_DEPTH",
-        crate::types::ref_entry::AD_MAX_REF_PATH_DEPTH,
+        crate::types::refs::AD_MAX_REF_PATH_DEPTH,
     )?;
     let mut path = smallvec::SmallVec::new();
     path.extend(
