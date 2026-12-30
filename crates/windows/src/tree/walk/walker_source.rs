@@ -95,19 +95,23 @@ mod imp {
 
     impl UiaTreeSource {
         pub fn for_root(root: &UIAElement) -> Result<Self, AdapterError> {
-            Self::for_root_reading(root, false)
+            let chromium_provenance = crate::tree::chromium::is_chromium_root(root);
+            Self::for_root_reading(root, false, chromium_provenance)
         }
 
         /// A source for a walk that needs identity evidence only
         /// (`identity_only`) or publishes a snapshot. `ReadSet::for_walk` alone
         /// chooses the set; a saved-ref read and a locator whose requirements
         /// ask for no geometry, states or actions both set the flag.
+        ///
+        /// `chromium_provenance` is passed by the caller so the root's
+        /// `ClassName` is read once per observation instead of twice.
         pub fn for_root_reading(
             root: &UIAElement,
             identity_only: bool,
+            chromium_provenance: bool,
         ) -> Result<Self, AdapterError> {
             let client = automation_client()?;
-            let chromium_provenance = crate::tree::chromium::is_chromium_root(root);
             let read_set = ReadSet::for_walk(identity_only, chromium_provenance);
             let walker = client
                 .get_raw_view_walker()
@@ -179,6 +183,20 @@ mod imp {
             }
             .map(UIAElement::from)
             .map_err(|error| failure_of(&error))
+        }
+
+        fn first_child_uncached(&self, node: &UIAElement) -> Result<UIAElement, UiaFailure> {
+            self.walker
+                .get_first_child(&node.0)
+                .map(UIAElement::from)
+                .map_err(|error| failure_of(&error))
+        }
+
+        fn next_sibling_uncached(&self, node: &UIAElement) -> Result<UIAElement, UiaFailure> {
+            self.walker
+                .get_next_sibling(&node.0)
+                .map(UIAElement::from)
+                .map_err(|error| failure_of(&error))
         }
 
         fn refreshed(&self, node: &UIAElement) -> Result<UIAElement, UiaFailure> {
@@ -262,6 +280,7 @@ mod imp {
         pub fn for_root_reading(
             _root: &UIAElement,
             _identity_only: bool,
+            _chromium_provenance: bool,
         ) -> Result<Self, AdapterError> {
             Ok(Self)
         }
@@ -348,12 +367,10 @@ pub fn walk_uia_subtree(
     surface: SnapshotSurface,
     budget: WalkBudget,
     identity_only: bool,
+    chromium_provenance: bool,
 ) -> Result<WalkOutcome, AdapterError> {
-    let source = UiaTreeSource::for_root_reading(root, identity_only)?.noting_owner_minimized(
-        root,
-        budget.deadline,
-        identity_only,
-    );
+    let source = UiaTreeSource::for_root_reading(root, identity_only, chromium_provenance)?
+        .noting_owner_minimized(root, budget.deadline, identity_only);
     let prepared = source.prepare_root(root)?;
     walk_from_root(&source, &prepared, root_source, surface, budget)
 }

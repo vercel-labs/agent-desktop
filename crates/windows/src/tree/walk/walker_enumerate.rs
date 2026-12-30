@@ -157,7 +157,7 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
         } else {
             self.budget.deadline
         };
-        let read = self.read_children(node, raw_depth, read_deadline);
+        let read = self.read_children(node, raw_depth, read_deadline, boundary_candidate);
         let truncated_by_raw_depth =
             raw_depth >= self.budget.max_raw_depth && !read.elements.is_empty();
         let at_boundary =
@@ -219,10 +219,16 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
         node: &S::Node,
         raw_depth: u8,
         deadline: Deadline,
+        count_only: bool,
     ) -> ChildRead<S::Node> {
         let mut elements = Vec::new();
         let mut complete = true;
-        match self.source.first_child(node) {
+        let first = if count_only {
+            self.source.first_child_uncached(node)
+        } else {
+            self.source.first_child(node)
+        };
+        match first {
             Ok(first) => {
                 let mut current = first;
                 loop {
@@ -236,7 +242,11 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
                         complete = false;
                         break;
                     }
-                    let next = self.source.next_sibling(&current);
+                    let next = if count_only {
+                        self.source.next_sibling_uncached(&current)
+                    } else {
+                        self.source.next_sibling(&current)
+                    };
                     elements.push(current);
                     match next {
                         Ok(sibling) => current = sibling,

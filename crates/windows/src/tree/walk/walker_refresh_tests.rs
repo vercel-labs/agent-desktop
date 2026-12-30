@@ -108,3 +108,106 @@ fn a_row_that_cannot_be_read_again_reports_the_fault_and_omits_stale_identity() 
             .all(|child| child.identity.name.as_deref() != Some(STALE))
     );
 }
+
+#[test]
+fn a_boundary_node_counts_children_without_prefetching_cache() {
+    use std::cell::Cell;
+
+    struct CountingSource {
+        inner: FakeTree,
+        cached_first: Cell<usize>,
+        cached_next: Cell<usize>,
+        uncached_first: Cell<usize>,
+        uncached_next: Cell<usize>,
+    }
+
+    impl crate::tree::walk::walker::TreeSource for CountingSource {
+        type Node = i32;
+
+        fn first_child(&self, node: &i32) -> Result<i32, crate::tree::automation::UiaFailure> {
+            self.cached_first.set(self.cached_first.get() + 1);
+            self.inner.first_child(node)
+        }
+
+        fn next_sibling(&self, node: &i32) -> Result<i32, crate::tree::automation::UiaFailure> {
+            self.cached_next.set(self.cached_next.get() + 1);
+            self.inner.next_sibling(node)
+        }
+
+        fn first_child_uncached(
+            &self,
+            node: &i32,
+        ) -> Result<i32, crate::tree::automation::UiaFailure> {
+            self.uncached_first.set(self.uncached_first.get() + 1);
+            self.inner.first_child(node)
+        }
+
+        fn next_sibling_uncached(
+            &self,
+            node: &i32,
+        ) -> Result<i32, crate::tree::automation::UiaFailure> {
+            self.uncached_next.set(self.uncached_next.get() + 1);
+            self.inner.next_sibling(node)
+        }
+
+        fn refreshed(&self, node: &i32) -> Result<i32, crate::tree::automation::UiaFailure> {
+            self.inner.refreshed(node)
+        }
+
+        fn identity(&self, node: &i32) -> crate::tree::walk::walker::NodeKey {
+            self.inner.identity(node)
+        }
+
+        fn same_element(&self, left: &i32, right: &i32) -> bool {
+            self.inner.same_element(left, right)
+        }
+
+        fn evidence(
+            &self,
+            node: &i32,
+        ) -> (
+            crate::tree::properties::ElementProperties,
+            agent_desktop_core::LocatorEvidence,
+            u64,
+        ) {
+            self.inner.evidence(node)
+        }
+
+        fn is_web_wrapper(
+            &self,
+            node: &i32,
+            properties: &crate::tree::properties::ElementProperties,
+        ) -> bool {
+            self.inner.is_web_wrapper(node, properties)
+        }
+    }
+
+    let source = CountingSource {
+        inner: FakeTree::default().with_children(1, &[2, 3]),
+        cached_first: Cell::new(0),
+        cached_next: Cell::new(0),
+        uncached_first: Cell::new(0),
+        uncached_next: Cell::new(0),
+    };
+    let window = crate::tree::walk::walker_fake::window();
+    let outcome = crate::tree::walk::walker::walk_from_root(
+        &source,
+        &1,
+        &agent_desktop_core::ObservationRoot::Window(&window),
+        agent_desktop_core::SnapshotSurface::Window,
+        budget(0),
+    )
+    .expect("boundary walk succeeds");
+
+    let (root, complete, _) = outcome
+        .tree
+        .into_accessibility_tree_partial()
+        .expect("boundary walk projects");
+    assert!(complete);
+    assert!(root.children.is_empty());
+    assert_eq!(root.children_count, Some(2));
+    assert_eq!(source.cached_first.get(), 0);
+    assert_eq!(source.cached_next.get(), 0);
+    assert_eq!(source.uncached_first.get(), 1);
+    assert_eq!(source.uncached_next.get(), 2);
+}

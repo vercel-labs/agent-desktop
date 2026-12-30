@@ -248,7 +248,10 @@ mod imp {
         let Some(target) = element_of(&variant) else {
             return LabelOutcome::Unlabelled;
         };
-        label_from_target(is_secure(&target), read_name(&target))
+        if is_secure(&target) {
+            return LabelOutcome::Withheld;
+        }
+        label_from_target(false, read_name(&target))
     }
 
     fn read_name(target: &UIElement) -> Result<String, ()> {

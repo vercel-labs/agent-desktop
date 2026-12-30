@@ -64,7 +64,14 @@ pub(crate) fn observe_tree(
     );
     let identity_only = request.observation_mode.identity_only || read_set == ReadSet::Identity;
     let walk_started = Instant::now();
-    let outcome = walk_uia_subtree(&element, &root, request.surface, budget, identity_only)?;
+    let outcome = walk_uia_subtree(
+        &element,
+        &root,
+        request.surface,
+        budget,
+        identity_only,
+        chromium_root,
+    )?;
     super::observe_integrity::require_tree_readable(
         root_process_identity(root).pid,
         outcome.stats.traversal.nodes_visited,

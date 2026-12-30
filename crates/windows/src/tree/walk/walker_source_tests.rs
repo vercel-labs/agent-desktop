@@ -99,6 +99,7 @@ mod non_windows_only {
             SnapshotSurface::Window,
             budget(10),
             false,
+            false,
         )
         .expect("the canned walk assembles an observation");
 

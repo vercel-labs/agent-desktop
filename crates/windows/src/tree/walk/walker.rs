@@ -82,6 +82,19 @@ pub trait TreeSource {
     /// ends the list; anything else is a genuine fault.
     fn next_sibling(&self, node: &Self::Node) -> Result<Self::Node, UiaFailure>;
 
+    /// Descends one level without prefetching cached properties. Used at
+    /// depth boundaries where children are enumerated solely to count them and
+    /// are immediately discarded.
+    fn first_child_uncached(&self, node: &Self::Node) -> Result<Self::Node, UiaFailure> {
+        self.first_child(node)
+    }
+
+    /// Advances along a sibling list without prefetching cached properties.
+    /// Used at depth boundaries alongside [`TreeSource::first_child_uncached`].
+    fn next_sibling_uncached(&self, node: &Self::Node) -> Result<Self::Node, UiaFailure> {
+        self.next_sibling(node)
+    }
+
     /// Reads `node` again, so its evidence comes from the same moment as the
     /// child list read right before.
     ///
