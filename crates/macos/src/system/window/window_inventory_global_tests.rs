@@ -9,6 +9,9 @@ mod focus;
 #[path = "window_inventory_global_owner_tests.rs"]
 mod owner;
 
+#[path = "window_inventory_global_generation_tests.rs"]
+mod generation;
+
 #[derive(Clone)]
 struct Owners {
     launches: FxHashMap<i32, Option<f64>>,
@@ -107,35 +110,6 @@ fn window_owner_without_launch_date_uses_live_process_generation() {
     .unwrap();
 
     assert_eq!(windows.len(), 1);
-}
-
-#[test]
-fn live_generation_rejects_stale_tokens() {
-    let pid = i32::try_from(std::process::id()).expect("test pid fits macOS pid_t");
-    let process_instance = crate::system::process::process_identity::token_for_pid(pid)
-        .unwrap()
-        .expect("current process token");
-    let mut parts = process_instance.split(':');
-    let prefix = parts.next().unwrap();
-    let seconds = parts.next().unwrap().parse::<u64>().unwrap();
-    let microseconds = parts.next().unwrap();
-    let stale = format!("{prefix}:{}:{microseconds}", seconds + 1);
-    let owners = Owners {
-        launches: FxHashMap::from_iter([(pid, None)]),
-        frontmost: None,
-    };
-    let mut stale_record = record(pid, 1, "Current");
-    stale_record.process_instance = Some(stale);
-
-    let error = assemble_global_windows(vec![stale_record], &owners, false, |_| {
-        panic!("no AX probe without a frontmost owner")
-    })
-    .unwrap_err();
-
-    assert_eq!(
-        error.details.unwrap()["phase"],
-        "process_generation_changed"
-    );
 }
 
 #[test]
