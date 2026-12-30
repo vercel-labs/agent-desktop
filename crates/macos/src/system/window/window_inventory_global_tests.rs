@@ -342,7 +342,7 @@ fn post_ax_snapshot_is_captured_and_churn_wins_over_stale_ax_failure() {
 }
 
 #[test]
-fn scoped_pid_selection_is_still_bound_to_the_owner_generation() {
+fn a_selected_pid_generation_change_between_snapshots_is_churn() {
     let snapshots = std::cell::RefCell::new(std::collections::VecDeque::from([
         owners(&[(10, 100.0), (20, 200.0)], Some(10)),
         owners(&[(10, 106.0), (20, 200.0)], Some(10)),

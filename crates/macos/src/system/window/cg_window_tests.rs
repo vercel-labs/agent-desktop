@@ -75,7 +75,7 @@ fn deadline_expired_before_any_capture_omits_the_unstable_inventory_kind() {
 
 #[test]
 fn expired_deadline_before_any_attempt_is_a_plain_timeout() {
-    let error = expired_deadline_error(0, 0, None);
+    let error = expired_deadline_error(0, None);
 
     assert_eq!(error.code, ErrorCode::Timeout);
     assert!(error.details.is_none());
@@ -83,12 +83,12 @@ fn expired_deadline_before_any_attempt_is_a_plain_timeout() {
 
 #[test]
 fn expired_deadline_after_attempts_still_reports_unstable_inventory() {
-    let error = expired_deadline_error(3, 2, None);
+    let error = expired_deadline_error(3, None);
 
     let details = error.details.unwrap();
     assert_eq!(details["kind"], "core_graphics_window_inventory_unstable");
     assert_eq!(details["attempts"], 3);
-    assert_eq!(details["churn_events"], 2);
+    assert!(details.get("churn_events").is_none());
 }
 
 #[test]
@@ -112,78 +112,94 @@ fn inventory_includes_offscreen_and_minimized_windows() {
 }
 
 #[test]
-fn changing_inventory_retries_until_two_consecutive_captures_match() {
-    let mut attempt = 0;
-    let stable = records_fixture(true);
-    let result = stabilize_records_until(Deadline::after(1000).unwrap(), || {
-        attempt += 1;
-        Ok(if attempt == 1 {
-            records_fixture(false)
-        } else {
-            stable.clone()
-        })
+fn a_successful_read_is_not_repeated_on_a_volatile_desktop() {
+    let mut reads = 0;
+    let records = capture_retrying_until(Deadline::after(1000).unwrap(), || {
+        reads += 1;
+        Ok(records_fixture(reads % 2 == 1))
     })
     .unwrap();
 
-    assert_eq!(attempt, 3);
-    assert_eq!(result, stable);
+    assert_eq!(reads, 1);
+    assert_eq!(records, records_fixture(true));
 }
 
 #[test]
-fn persistent_window_churn_times_out_with_exact_attempt_metrics() {
-    let mut visible = false;
+fn a_failing_read_retries_until_the_deadline_and_reports_its_attempts() {
     let mut attempts = 0_u64;
-    let error = stabilize_records_until(Deadline::after(20).unwrap(), || {
+    let error = capture_retrying_until(Deadline::after(150).unwrap(), || {
         attempts += 1;
-        visible = !visible;
-        Ok(records_fixture(visible))
+        Err(inventory_error("unavailable"))
     })
     .unwrap_err();
-
-    assert_eq!(error.code, ErrorCode::Timeout);
     let details = error.details.unwrap();
-    assert!(attempts >= 1);
     assert_eq!(details["attempts"].as_u64(), Some(attempts));
+    assert!(attempts > 1);
     assert_eq!(
-        details["churn_events"].as_u64(),
-        Some(attempts.saturating_sub(1))
+        details["last_failure_details"]["source"],
+        "core_graphics_windows"
     );
 }
 
 #[test]
-fn pid_set_scope_keeps_all_matching_processes_and_ignores_unrelated_churn() {
+fn pid_set_scope_keeps_selected_owners_and_drops_a_same_name_owner() {
     let eligible = rustc_hash::FxHashSet::from_iter([10, 11]);
-    let scope = WindowRecordScope::Pids(&eligible);
-    let first = scoped_records(
+    let records = scoped_records(
         vec![
             window_dictionary("Target", 10, 7, true),
-            window_dictionary("Other", 20, 8, false),
-            window_dictionary("Target", 11, 9, true),
+            window_dictionary("Target", 20, 8, true),
+            window_dictionary("Other", 21, 9, true),
+            window_dictionary("Target", 11, 10, true),
         ],
-        scope,
-    );
-    let second = scoped_records(
-        vec![
-            window_dictionary("Target", 10, 7, true),
-            window_dictionary("Other", 20, 8, true),
-            window_dictionary("Target", 11, 9, true),
-        ],
-        scope,
+        WindowRecordScope::Pids(&eligible),
     );
 
-    assert_eq!(first.len(), 2);
-    assert_eq!(inventory_signature(&first), inventory_signature(&second));
+    let pids = records.iter().map(|record| record.pid).collect::<Vec<_>>();
+    assert_eq!(pids, [10, 11]);
 }
 
 #[test]
-fn target_churn_remains_visible_after_scoping() {
-    let eligible = rustc_hash::FxHashSet::from_iter([10]);
-    let scope = WindowRecordScope::Pids(&eligible);
-    let first = scoped_records(vec![window_dictionary("Target", 10, 7, false)], scope);
-    let second = scoped_records(vec![window_dictionary("Target", 10, 7, true)], scope);
+fn a_scoped_read_skips_a_dictionary_it_cannot_use_for_another_owner() {
+    use core_foundation::{base::TCFType, number::CFNumber};
 
-    assert_eq!(first.len(), 1);
-    assert_ne!(inventory_signature(&first), inventory_signature(&second));
+    let unusable = CFDictionary::from_CFType_pairs(&[
+        (
+            CFString::new("kCGWindowOwnerPID"),
+            CFNumber::from(20).as_CFType(),
+        ),
+        (
+            CFString::new("kCGWindowNumber"),
+            CFNumber::from(8).as_CFType(),
+        ),
+    ]);
+    let records = records_from_dictionaries(
+        vec![unusable, window_dictionary("Target", 10, 7, true)],
+        WindowRecordScope::Pid(10),
+    )
+    .unwrap();
+
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].window_number, 7);
+}
+
+#[test]
+fn a_scoped_read_still_fails_on_a_dictionary_it_cannot_use_for_the_target() {
+    use core_foundation::{base::TCFType, number::CFNumber};
+
+    let unusable = CFDictionary::from_CFType_pairs(&[
+        (
+            CFString::new("kCGWindowOwnerPID"),
+            CFNumber::from(10).as_CFType(),
+        ),
+        (
+            CFString::new("kCGWindowNumber"),
+            CFNumber::from(7).as_CFType(),
+        ),
+    ]);
+    let error = records_from_dictionaries(vec![unusable], WindowRecordScope::Pid(10)).unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::AppUnresponsive);
+    assert_eq!(error.details.unwrap()["source"], "core_graphics_windows");
 }
 
 fn records_fixture(visible: bool) -> Vec<WindowRecord> {
@@ -259,16 +275,16 @@ pub(in crate::system::window) fn record(
 }
 
 #[test]
-fn persistent_capture_failure_is_not_window_churn() {
+fn persistent_capture_failure_names_its_last_failure() {
     let mut attempts = 0;
-    let error = stabilize_records_until(Deadline::after(20).unwrap(), || {
+    let error = capture_retrying_until(Deadline::after(20).unwrap(), || {
         attempts += 1;
         Err(inventory_error("unavailable"))
     })
     .unwrap_err();
     let details = error.details.unwrap();
-    assert_eq!(details["attempts"], attempts);
-    assert_eq!(details["churn_events"], 0);
+    assert_eq!(details["attempts"].as_u64(), Some(attempts));
+    assert_eq!(details["last_failure"], "unavailable");
     assert_eq!(
         details["last_failure_details"]["source"],
         "core_graphics_windows"
