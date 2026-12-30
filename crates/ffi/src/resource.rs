@@ -8,6 +8,7 @@ pub(crate) enum AllocationKind {
     ActionStateStrings,
     ActionSteps,
     CString,
+    ImageBuffer,
     NotificationActions,
     TreeNodes,
     TreeStateStrings,

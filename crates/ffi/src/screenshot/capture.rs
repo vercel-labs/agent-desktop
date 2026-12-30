@@ -83,6 +83,14 @@ pub unsafe extern "C" fn ad_screenshot_window_exact(
     })
 }
 
+/// Hands an owned image buffer to C and records it as a live FFI allocation.
+/// The returned handle must be released with `ad_image_buffer_free`.
+pub(crate) fn publish_image_buffer(buffer: AdImageBuffer) -> *mut AdImageBuffer {
+    let ptr = Box::into_raw(Box::new(buffer));
+    crate::resource::register_allocation(crate::resource::AllocationKind::ImageBuffer, ptr, 1);
+    ptr
+}
+
 unsafe fn capture(
     adapter: *const AdAdapter,
     target: CoreScreenshotTarget,
@@ -96,7 +104,7 @@ unsafe fn capture(
                 set_last_error(&error);
                 return crate::error::last_error_code();
             }
-            let buffer = Box::new(AdImageBuffer {
+            let buffer = AdImageBuffer {
                 data: image.data.into_boxed_slice(),
                 width: image.width,
                 height: image.height,
@@ -105,8 +113,8 @@ unsafe fn capture(
                     ImageFormat::Jpg => AdImageFormat::Jpg,
                 },
                 scale_factor: image.scale_factor,
-            });
-            unsafe { *out = Box::into_raw(buffer) };
+            };
+            unsafe { *out = publish_image_buffer(buffer) };
             AdResult::Ok
         }
         Err(error) => {
