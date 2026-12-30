@@ -7,15 +7,18 @@ use crate::{AccessibilityNode, WindowInfo};
 use crate::{AdapterError, ErrorCode};
 struct NoopAdapter;
 impl ObservationOps for NoopAdapter {}
-
 impl ActionOps for NoopAdapter {}
-
 impl InputOps for NoopAdapter {}
-
 impl SystemOps for NoopAdapter {
     fn supported_surfaces(&self) -> Vec<SnapshotSurface> {
         vec![SnapshotSurface::Window]
     }
+}
+
+fn present_json(result: &crate::snapshot::SnapshotResult) -> serde_json::Value {
+    let mut p = SnapshotPresentation::request(SnapshotFormat::Json, None).unwrap();
+    p.on_snapshot(result, PresentationTiming::default())
+        .unwrap()
 }
 
 struct WaitSnapshotAdapter;
@@ -375,18 +378,18 @@ fn an_unproven_capture_is_flagged_in_the_payload() {
         nodes_observed: 1,
         identity_unproven: None,
     };
-    let proven = format_snapshot_fields(&result, None, None, false).unwrap();
+    let proven = present_json(&result);
     assert!(proven.get("identity_unproven").is_none());
     assert_eq!(proven["window"]["id"], "w-1");
     let crate::SnapshotOwner::Window(window) = &mut result.owner else {
         panic!("expected a window owner");
     };
     window.id.clear();
-    let cleared = format_snapshot_fields(&result, None, None, false).unwrap();
+    let cleared = present_json(&result);
     assert!(cleared.get("window").is_none());
 
     result.identity_unproven = Some("the whole-window read was cut short".into());
-    let unproven = format_snapshot_fields(&result, None, None, false).unwrap();
+    let unproven = present_json(&result);
     assert_eq!(unproven["identity_unproven"], true);
     assert_eq!(
         unproven["identity_unproven_reason"],
