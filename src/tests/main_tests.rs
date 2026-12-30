@@ -63,3 +63,24 @@ fn pre_dispatch_failures_are_always_safe_to_retry() {
         );
     }
 }
+
+#[test]
+fn cursor_overlay_child_failure_message_includes_detail_when_present() {
+    let without_detail = AdapterError::internal("protocol mismatch");
+    assert_eq!(
+        crate::diagnostic::format_cursor_overlay_child_failure(&without_detail),
+        "agent-desktop cursor overlay child failed (INTERNAL): protocol mismatch"
+    );
+
+    let with_detail = AdapterError::internal("window failed").with_platform_detail("Win32 error 5");
+    assert_eq!(
+        crate::diagnostic::format_cursor_overlay_child_failure(&with_detail),
+        "agent-desktop cursor overlay child failed (INTERNAL): window failed (Win32 error 5)"
+    );
+
+    let with_empty_detail = AdapterError::internal("window failed").with_platform_detail("");
+    assert_eq!(
+        crate::diagnostic::format_cursor_overlay_child_failure(&with_empty_detail),
+        "agent-desktop cursor overlay child failed (INTERNAL): window failed"
+    );
+}

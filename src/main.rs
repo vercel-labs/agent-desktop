@@ -45,10 +45,9 @@ fn run_command() -> ExitCode {
         agent_desktop_windows::WindowsPrivateFile,
     ));
     if let Some(result) = build_adapter().run_cursor_overlay_child() {
-        return if result.is_ok() {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
+        return match result {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => diagnostic::report_cursor_overlay_child_failure(&error),
         };
     }
     #[cfg(target_os = "macos")]

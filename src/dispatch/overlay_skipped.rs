@@ -4,10 +4,21 @@ use agent_desktop_core::{AdapterError, ErrorCode};
 /// overlay is an expected outcome that the response already reports as
 /// `rendered: false`, so only an unexpected failure reaches standard error.
 pub(super) fn log(error: &AdapterError) {
+    let detail = error.platform_detail.as_deref().unwrap_or("");
     if error.code == ErrorCode::PlatformNotSupported {
-        tracing::debug!(code = %error.code.as_str(), "cursor overlay lifecycle update was skipped");
+        tracing::debug!(
+            code = %error.code.as_str(),
+            message = %error.message,
+            detail,
+            "cursor overlay lifecycle update was skipped"
+        );
     } else {
-        tracing::warn!(code = %error.code.as_str(), "cursor overlay lifecycle update was skipped");
+        tracing::warn!(
+            code = %error.code.as_str(),
+            message = %error.message,
+            detail,
+            "cursor overlay lifecycle update was skipped"
+        );
     }
 }
 
