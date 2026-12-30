@@ -137,12 +137,10 @@ pub(crate) fn read_node(
         deadline,
     )
     .unwrap_or_else(|| {
-        crate::tree::query::child_read::read_children(
-            element,
-            attrs.role.as_deref(),
-            budget,
-            deadline,
-        )
+        let role = attrs.role.as_deref();
+        let children =
+            crate::tree::query::child_read::read_children(element, role, budget, deadline);
+        crate::tree::query::table_axes::rows_only(element, role, children, deadline)
     });
     stats.reads.counts.child_reads += child_read.status.attempts;
     stats.reads.health.cannot_complete += child_read.status.health.cannot_complete;
