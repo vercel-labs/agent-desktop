@@ -166,10 +166,10 @@ agent-desktop --headed mouse-down --xy 500,300 [--button NAME] [--modifiers NAME
 
 ## mouse-up
 
-Reserved name for releasing a held button. It fails closed the same way as [`mouse-down`](#mouse-down).
+Reserved name for releasing a held button. It takes the same `--xy`, `--button` and `--modifiers` as [`mouse-down`](#mouse-down), and fails closed the same way.
 
 ```bash
-agent-desktop --headed mouse-up --xy 500,300
+agent-desktop --headed mouse-up --xy 500,300 [--button NAME] [--modifiers NAME]...
 ```
 
 ## mouse-wheel
