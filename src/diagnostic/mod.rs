@@ -133,7 +133,7 @@ pub(crate) fn clap_error_summary(message: &str) -> String {
 /// `UNKNOWN_COMMAND_NAME` there means no command was identified, so the
 /// pointer is dropped. `None` when there is nothing to say.
 pub(crate) fn clap_error_suggestion(message: &str, command_name: &str) -> Option<String> {
-    suggestion_with(message, command_name, |_| None)
+    suggestion_with(message, command_name, |_, _| None)
 }
 
 /// `clap_error_suggestion` plus, after clap's tips, the options the failing
@@ -144,46 +144,59 @@ pub(crate) fn clap_error_suggestion_listing_options(
     command_name: &str,
     root: &clap::Command,
 ) -> Option<String> {
-    suggestion_with(message, command_name, |path| {
-        command_options_line(root, path)
+    suggestion_with(message, command_name, |path, max_chars| {
+        command_options_line(root, path, max_chars)
     })
 }
 
+/// The usage line and the `--help` pointer are reserved first, then the tips,
+/// and the options take what is left of `SUGGESTION_CHARS`, so the caller never
+/// loses the usage or the pointer to a long command. A tip that does not fit is
+/// dropped whole: only one that echoes an oversized argument can be that long.
 fn suggestion_with(
     message: &str,
     command_name: &str,
-    options_for: impl FnOnce(&str) -> Option<String>,
+    options_for: impl FnOnce(&str, usize) -> Option<String>,
 ) -> Option<String> {
-    let mut parts = Vec::new();
-    let mut usage = None;
-    for line in message.lines() {
-        let line = line.trim();
-        if line.starts_with("tip:") {
-            parts.push(line.to_owned());
-        } else if usage.is_none() && line.starts_with("Usage:") {
-            usage = Some(line.to_owned());
-        }
-    }
+    let lines = || message.lines().map(str::trim);
+    let usage = lines().find(|line| line.starts_with("Usage:"));
     let help_path = usage
-        .as_deref()
         .and_then(usage_command_path)
         .or_else(|| (command_name != UNKNOWN_COMMAND_NAME).then(|| command_name.to_owned()));
-    parts.extend(help_path.as_deref().and_then(options_for));
-    parts.extend(usage);
-    if let Some(path) = help_path {
-        parts.push(format!(
-            "Run `agent-desktop {path} --help` for every argument."
-        ));
+    let help = help_path
+        .as_deref()
+        .map(|path| format!("Run `agent-desktop {path} --help` for every argument."));
+    let closing = usage.map(str::to_owned).into_iter().chain(help);
+    let closing = closing.collect::<Vec<_>>();
+    let mut left = closing.iter().fold(SUGGESTION_CHARS, |left, line| {
+        left.saturating_sub(line.chars().count() + 1)
+    });
+    let mut parts = Vec::new();
+    for tip in lines().filter(|line| line.starts_with("tip:")) {
+        if let Some(rest) = left.checked_sub(tip.chars().count() + 1) {
+            left = rest;
+            parts.push(tip.to_owned());
+        }
     }
+    parts.extend(help_path.and_then(|path| options_for(&path, left)));
+    parts.extend(closing);
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
-const OPTIONS_LINE_CHARS: usize = 360;
+/// The bound on `error.suggestion` for a parse failure.
+pub(crate) const SUGGESTION_CHARS: usize = 512;
+const MORE_OPTIONS: &str = ", …";
 const LISTED_VALUES: usize = 8;
 
 /// One line naming the arguments `path` takes. Global options are left out:
-/// they are the same for every command and `--help` lists them.
-pub(crate) fn command_options_line(root: &clap::Command, path: &str) -> Option<String> {
+/// they are the same for every command and `--help` lists them. Arguments that
+/// do not fit in `max_chars` are dropped whole, from the end, behind `, …`;
+/// `None` when not even one fits.
+pub(crate) fn command_options_line(
+    root: &clap::Command,
+    path: &str,
+    max_chars: usize,
+) -> Option<String> {
     let mut command = root;
     for name in path.split_whitespace() {
         command = command
@@ -196,11 +209,15 @@ pub(crate) fn command_options_line(root: &clap::Command, path: &str) -> Option<S
         .filter(|arg| !matches!(arg.get_id().as_str(), "help" | "version"))
         .map(describe_argument)
         .collect::<Vec<_>>();
-    if arguments.is_empty() {
-        return None;
-    }
-    let line = format!("`{path}` takes: {}", arguments.join(", "));
-    Some(bounded_text(&line, OPTIONS_LINE_CHARS))
+    (1..=arguments.len()).rev().find_map(|count| {
+        let more = if count < arguments.len() {
+            MORE_OPTIONS
+        } else {
+            ""
+        };
+        let line = format!("`{path}` takes: {}{more}", arguments[..count].join(", "));
+        (line.chars().count() <= max_chars).then_some(line)
+    })
 }
 
 fn describe_argument(arg: &clap::Arg) -> String {

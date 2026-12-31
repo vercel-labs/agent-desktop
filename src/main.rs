@@ -145,7 +145,7 @@ fn report_parse_failure(e: clap::Error) -> ExitCode {
     let error = match suggestion {
         Some(suggestion) => AppError::invalid_input_with_suggestion(
             message,
-            diagnostic::bounded_text(&suggestion, 512),
+            diagnostic::bounded_text(&suggestion, diagnostic::SUGGESTION_CHARS),
         ),
         None => AppError::invalid_input(message),
     };
