@@ -41,6 +41,7 @@ pub(crate) struct Script {
     synced_before_close: std::sync::atomic::AtomicBool,
     areas: Mutex<Option<Vec<Area>>>,
     start: Mutex<Option<StartAnswer>>,
+    fault_start: Mutex<Option<AdapterError>>,
     pending_at_start: std::sync::atomic::AtomicBool,
     keymap: Mutex<Option<Option<String>>>,
     dir: PathBuf,
@@ -73,6 +74,10 @@ impl Script {
 
     pub(crate) fn answering(&self, answer: StartAnswer) {
         *self.start.lock().expect("start") = Some(answer);
+    }
+
+    pub(crate) fn fault_start(&self, error: AdapterError) {
+        *self.fault_start.lock().expect("fault start") = Some(error);
     }
 
     pub(crate) fn with_keymap(&self, text: Option<String>) {
@@ -164,6 +169,9 @@ impl EisConnection for ScriptedWire {
             Request::Create => Reply::Created,
             Request::Select(_) => Reply::Selected,
             Request::Start { .. } => {
+                if let Some(error) = self.script.fault_start.lock().expect("fault start").take() {
+                    return Reply::Fault(error);
+                }
                 let pending = crate::system::permissions::consent_record::pending_alive(
                     &self.script.dir,
                     crate::system::permissions::consent_record::now_ms(),

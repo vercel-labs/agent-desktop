@@ -60,6 +60,24 @@ fn a_refusal_and_an_unanswered_dialog_are_recorded() {
     assert_eq!(read_result(&dir), Some(ConsentResult::Unanswered));
 }
 
+#[test]
+fn a_failed_request_is_recorded_with_its_error_code() {
+    let dir = ScratchDir::new("ad-consent-run-failed");
+    let script = Script::in_dir(&dir);
+    script.fault_start(AdapterError::new(
+        ErrorCode::ActionNotSupported,
+        "The EIS socket does not belong to the compositor of this Wayland session",
+    ));
+    let live = Deadline::after(10_000).expect("a deadline");
+    let outcome = consent(ScriptedWire::of(&script), &dir, live, live);
+    assert_eq!(outcome, Outcome::Failed(ErrorCode::ActionNotSupported));
+    assert_eq!(
+        read_result(&dir),
+        Some(ConsentResult::Failed(ErrorCode::ActionNotSupported))
+    );
+    assert!(!pending_alive(&dir, now_ms()));
+}
+
 fn no_grant() -> Facts {
     Facts {
         remote_desktop: ServiceFact::Absent,

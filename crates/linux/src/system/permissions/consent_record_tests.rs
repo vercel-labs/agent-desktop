@@ -120,3 +120,26 @@ fn a_result_is_kept_until_the_next_request_clears_it() {
     clear_result(&dir);
     assert_eq!(read_result(&dir), None);
 }
+
+#[test]
+fn a_failed_result_keeps_its_error_code_and_names_it_in_the_suggestion() {
+    let dir = scratch("failed-result");
+    write_result(&dir, ConsentResult::Failed(ErrorCode::ActionNotSupported)).unwrap();
+    assert_eq!(
+        read_result(&dir),
+        Some(ConsentResult::Failed(ErrorCode::ActionNotSupported))
+    );
+    let none = facts(
+        ServiceFact::Absent,
+        ServiceFact::Absent,
+        ServiceFact::Absent,
+        ServiceFact::Absent,
+    );
+    let PermissionState::Denied { suggestion } = automation_state(&none, false, read_result(&dir))
+    else {
+        panic!("no grant is a denial");
+    };
+    assert!(
+        suggestion.contains("permissions --request") && suggestion.contains("ACTION_NOT_SUPPORTED")
+    );
+}

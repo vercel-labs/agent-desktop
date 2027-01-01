@@ -13,6 +13,7 @@ use crate::system::display::session_capabilities::{
 };
 use crate::system::display::wayland_registry;
 use crate::system::process::ownership::Ownership;
+use crate::system::process::proc_stat;
 use crate::system::process::process_facts;
 use crate::system::process::process_instance::same_run;
 use crate::system::process::process_lookup::Lookup;
@@ -111,7 +112,10 @@ impl<'a> DisplayOwner<'a> {
 
     pub(in crate::system) fn is_owner(&self, pid: u32) -> Result<bool, AdapterError> {
         let inodes = match self.sockets.as_ref().map_err(Clone::clone)? {
-            SocketOwner::Peer(peer) => return peer.map(|peer| peer == pid).ok_or_else(unknown),
+            SocketOwner::Peer(peer) => {
+                let peer = peer.ok_or_else(unknown)?;
+                return Ok(serves_display(pid, peer));
+            }
             SocketOwner::Inodes(inodes) => inodes,
         };
         if holds_any(pid, inodes)? {
@@ -137,6 +141,44 @@ impl<'a> DisplayOwner<'a> {
             Ok(SocketOwner::Peer(Some(_)) | SocketOwner::Inodes(_))
         )
     }
+}
+
+/// Whether `pid` is the process that serves the Wayland socket whose peer is
+/// `peer`: the peer itself, or on KDE Plasma the `kwin_wayland` compositor
+/// that `kwin_wayland_wrapper` starts after creating and listening on the
+/// socket. Plasma passes the listening socket to its child, so `SO_PEERCRED`
+/// names the wrapper while the compositor is the child; only that exact
+/// parent and executable pair is accepted.
+fn serves_display(pid: u32, peer: u32) -> bool {
+    let parent = || {
+        proc_stat::read_stat(pid)
+            .ok()
+            .flatten()
+            .map(|stat| stat.parent)
+    };
+    let exe_name = |process: u32| {
+        std::fs::read_link(format!("/proc/{process}/exe"))
+            .ok()
+            .and_then(|path| {
+                path.file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            })
+    };
+    peer_serves_display(pid, peer, parent, exe_name)
+}
+
+fn peer_serves_display(
+    pid: u32,
+    peer: u32,
+    parent_of: impl FnOnce() -> Option<u32>,
+    exe_name_of: impl Fn(u32) -> Option<String>,
+) -> bool {
+    if pid == peer {
+        return true;
+    }
+    parent_of() == Some(peer)
+        && exe_name_of(pid).as_deref() == Some("kwin_wayland")
+        && exe_name_of(peer).as_deref() == Some("kwin_wayland_wrapper")
 }
 
 fn manager_owner(

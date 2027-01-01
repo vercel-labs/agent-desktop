@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use agent_desktop_core::{Deadline, PermissionState};
+use agent_desktop_core::{Deadline, ErrorCode, PermissionState};
 
 use crate::system::display::session_services::{Facts, ServiceFact};
 use crate::system::process::{identity::Identity, liveness, process_facts};
@@ -13,35 +13,45 @@ use crate::system::process::{identity::Identity, liveness, process_facts};
 const PENDING: &str = "consent-pending";
 const RESULT: &str = "consent-result";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ConsentResult {
     NotPersisted,
     Refused,
     Unanswered,
+    Failed(ErrorCode),
 }
 
 impl ConsentResult {
-    fn name(self) -> &'static str {
+    fn record(&self) -> String {
         match self {
-            Self::NotPersisted => "not_persisted",
-            Self::Refused => "refused",
-            Self::Unanswered => "unanswered",
+            Self::NotPersisted => "not_persisted".to_owned(),
+            Self::Refused => "refused".to_owned(),
+            Self::Unanswered => "unanswered".to_owned(),
+            Self::Failed(code) => format!("failed:{}", code.as_str()),
         }
     }
 
-    fn of(name: &str) -> Option<Self> {
-        [Self::NotPersisted, Self::Refused, Self::Unanswered]
-            .into_iter()
-            .find(|result| result.name() == name.trim())
+    fn of(text: &str) -> Option<Self> {
+        match text.trim() {
+            "not_persisted" => Some(Self::NotPersisted),
+            "refused" => Some(Self::Refused),
+            "unanswered" => Some(Self::Unanswered),
+            other => other
+                .strip_prefix("failed:")
+                .and_then(|code| ErrorCode::ALL.iter().find(|known| known.as_str() == code))
+                .cloned()
+                .map(Self::Failed),
+        }
     }
 
-    fn explanation(self) -> &'static str {
+    fn explanation(&self) -> String {
         match self {
             Self::NotPersisted => {
-                "the last request was granted but no restore token was kept: keep 'remember' on in the dialog"
+                "the last request was granted but no restore token was kept: keep 'remember' on in the dialog".to_owned()
             }
-            Self::Refused => "the last request was refused in the dialog",
-            Self::Unanswered => "the last request ended with no answer",
+            Self::Refused => "the last request was refused in the dialog".to_owned(),
+            Self::Unanswered => "the last request ended with no answer".to_owned(),
+            Self::Failed(code) => format!("the last request failed: {}", code.as_str()),
         }
     }
 }
@@ -146,7 +156,7 @@ impl Drop for PendingConsent {
 }
 
 pub(crate) fn write_result(dir: &Path, result: ConsentResult) -> std::io::Result<()> {
-    super::grant_token::write_named(dir, RESULT, result.name().as_bytes())
+    super::grant_token::write_named(dir, RESULT, result.record().as_bytes())
 }
 
 pub(crate) fn clear_result(dir: &Path) {

@@ -250,3 +250,40 @@ fn the_display_socket_peer_names_the_process_that_listens() {
     child.wait().unwrap();
     drop(listener);
 }
+
+fn kwin_names(pid: u32) -> Option<String> {
+    match pid {
+        10 => Some("kwin_wayland".to_owned()),
+        11 => Some("kwin_wayland_wrapper".to_owned()),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_plasma_compositor_child_of_the_socket_peer_owns_the_display() {
+    assert!(peer_serves_display(10, 11, || Some(11), kwin_names));
+    assert!(peer_serves_display(11, 11, || Some(1), kwin_names));
+}
+
+#[test]
+fn a_child_of_the_socket_peer_with_another_executable_does_not_own_the_display() {
+    let other_child = |pid: u32| match pid {
+        10 => Some("sleep".to_owned()),
+        11 => Some("kwin_wayland_wrapper".to_owned()),
+        _ => None,
+    };
+    assert!(!peer_serves_display(10, 11, || Some(11), other_child));
+    let other_peer = |pid: u32| match pid {
+        10 => Some("kwin_wayland".to_owned()),
+        11 => Some("plasmashell".to_owned()),
+        _ => None,
+    };
+    assert!(!peer_serves_display(10, 11, || Some(11), other_peer));
+}
+
+#[test]
+fn a_kwin_wayland_that_is_not_a_child_of_the_peer_does_not_own_the_display() {
+    assert!(!peer_serves_display(10, 11, || Some(1), kwin_names));
+    assert!(!peer_serves_display(10, 11, || None, kwin_names));
+    assert!(!peer_serves_display(12, 11, || Some(11), kwin_names));
+}

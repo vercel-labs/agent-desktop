@@ -68,8 +68,14 @@ pub(crate) fn consent<W: EisConnection>(
         Ok(_) => Outcome::Ended(ConsentResult::NotPersisted),
         Err(error) => outcome_of(&error),
     };
-    if let Outcome::Ended(result) = &outcome {
-        let _ = write_result(dir, *result);
+    match &outcome {
+        Outcome::Ended(result) => {
+            let _ = write_result(dir, result.clone());
+        }
+        Outcome::Failed(code) => {
+            let _ = write_result(dir, ConsentResult::Failed(code.clone()));
+        }
+        Outcome::Granted => {}
     }
     clear_pending(dir, std::process::id());
     outcome
