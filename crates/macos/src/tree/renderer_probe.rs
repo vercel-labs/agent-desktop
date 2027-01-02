@@ -40,7 +40,7 @@ fn activation_needed(
         return Ok(false);
     };
     if attribute == MANUAL {
-        return Ok(!web_surface && absence_proven);
+        return Ok(!web_surface && absence_proven && enabled(MANUAL)? != Some(true));
     }
     let enabled = enabled(attribute)?;
     if !web_surface {
@@ -218,11 +218,25 @@ mod tests {
 
     #[test]
     fn legacy_renderer_without_a_web_surface_keeps_activation_retry() {
+        for enabled in [Some(false), None] {
+            assert!(
+                activation_needed(
+                    ev(false, true),
+                    |attribute| Ok(attribute == MANUAL),
+                    |_| Ok(enabled),
+                )
+                .unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn an_enabled_manual_flag_accepts_a_complete_tree_without_a_web_surface() {
         assert!(
-            activation_needed(
+            !activation_needed(
                 ev(false, true),
                 |attribute| Ok(attribute == MANUAL),
-                |_| panic!("a missing renderer must continue waiting for its tree"),
+                |_| Ok(Some(true)),
             )
             .unwrap()
         );
